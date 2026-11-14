@@ -491,6 +491,15 @@
           <div class="ops-steps"><button type="button" class="ops-btn" data-ops-lock-restore>${icon('plug-zap')} Restore service</button></div>
         </div>
       </div>
+      <div class="ops-panel ops-announce" data-ann>
+        <div class="ops-panel-head"><div><strong>Global message</strong><small class="ops-note">A banner at the top of the app for every member, until each one dismisses it.</small></div></div>
+        <label class="ops-inputlabel">Title</label>
+        <input class="ops-input" data-ann-title maxlength="60" placeholder="Optional heading">
+        <label class="ops-inputlabel">Message</label>
+        <textarea class="ops-input" data-ann-msg rows="2" placeholder="What should everyone know?"></textarea>
+        <div class="ops-steps"><button type="button" class="ops-btn" data-ann-send>${icon('megaphone')} Publish to everyone</button></div>
+        <div class="ops-ann-list" data-ann-list></div>
+      </div>
     </section>`;
 
     const accessPane = `<section class="ops-section${state.section === 'access' ? ' active' : ''}" data-ops-section="access">${codesHTML(dev, codes)}</section>`;
@@ -783,6 +792,72 @@
         } catch (error) { toast('Restore failed', error.message || 'Firebase rejected the change.', 'error'); }
       };
     }
+    wireAnnouncements(target);
+  }
+
+  /* ----- global messages ----- */
+  async function wireAnnouncements(target) {
+    const panel = $('[data-ann]', target);
+    if (!panel) return;
+    const store = db();
+    const listEl = $('[data-ann-list]', panel);
+
+    const paintList = (items, problem = '') => {
+      if (!listEl) return;
+      listEl.innerHTML = problem
+        ? `<p class="ops-note ops-ann-alert">${icon('triangle-alert')} ${esc(problem)}</p>`
+        : items.length
+          ? items.map((a) => `<div class="ops-ann-row"><div><strong>${esc(a.title || 'Message')}</strong><p>${esc(a.message || '')}</p><small>${new Date(Number(a.createdAt) || Date.now()).toLocaleString()}</small></div><button type="button" class="ops-btn" data-ann-off="${esc(a.id)}">${icon('x')} Take down</button></div>`).join('')
+          : '<p class="ops-note">No global message is live.</p>';
+      icons(listEl);
+      listEl.querySelectorAll('[data-ann-off]').forEach((button) => {
+        button.onclick = async () => {
+          if (!store) return;
+          try {
+            await store.collection('announcements').doc(button.dataset.annOff).update({ active: false, removedAt: Date.now(), removedBy: currentUid() });
+            button.closest('.ops-ann-row')?.remove();
+            toast('Message taken down', 'It disappears for everyone on their next load.', 'success');
+          } catch (error) { toast('Could not take it down', error.message || 'Firebase rejected the change.', 'error'); }
+        };
+      });
+    };
+
+    const load = async () => {
+      if (!store) return paintList([], 'Firebase is not available, so live messages cannot be listed.');
+      try {
+        const snap = await store.collection('announcements').limit(20).get();
+        paintList(snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((a) => a && a.active !== false)
+          .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0)));
+      } catch (error) { paintList([], `Could not load live messages: ${error?.message || 'Firebase rejected the read.'}`); }
+    };
+
+    const send = $('[data-ann-send]', panel);
+    send.onclick = async () => {
+      const title = $('[data-ann-title]', panel).value.trim();
+      const message = $('[data-ann-msg]', panel).value.trim();
+      if (!message) { toast('Write a message', 'The banner needs some text first.', 'info'); return; }
+      if (!store) { toast('Firebase offline', 'Global messages need a database connection.', 'error'); return; }
+      const label = send.innerHTML;
+      send.disabled = true;
+      send.textContent = 'Publishing…';
+      try {
+        /* A write that never settles must still surface: 8 seconds of silence
+         * is a failed publish from the admin's point of view. */
+        await Promise.race([
+          store.collection('announcements').add({ title: title || 'Flash Games', message, level: 'info', active: true, createdAt: Date.now(), createdBy: currentUid() }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Firebase did not answer within 8 seconds. Check your connection and try again.')), 8000))
+        ]);
+        $('[data-ann-title]', panel).value = '';
+        $('[data-ann-msg]', panel).value = '';
+        toast('Message published', 'Every member sees it at the top of the app.', 'success');
+        load();
+      } catch (error) { toast('Publish failed', error?.message || 'Firebase rejected the write. Your message was not published.', 'error'); }
+      finally { send.disabled = false; send.innerHTML = label; icons(send); }
+    };
+
+    load();
   }
 
   /* ----- access codes ----- */

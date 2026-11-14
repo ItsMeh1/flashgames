@@ -51,6 +51,11 @@ window.__flashFirebase = null;
     <button class="profile-chip" id="openProfile" data-label="Profile" aria-label="Profile"><span class="avatar" id="headerAvatar"><img src="./offline/logo.png" alt=""></span><strong id="headerName">Sign in</strong><i data-lucide="chevron-down"></i></button>
   </div>
 </header>
+<div class="global-banner" id="globalBanner" role="status" aria-live="polite" hidden>
+  <span class="gb-icon"><i data-lucide="megaphone"></i></span>
+  <div class="gb-copy"><strong id="gbTitle"></strong><p id="gbText"></p></div>
+  <button class="icon-btn" id="gbClose" type="button" aria-label="Dismiss message"><i data-lucide="x"></i></button>
+</div>
 <main id="app" tabindex="-1">
   <section class="view active" id="homeView" data-view="home"></section>
   <section class="view" id="eaglerView" data-view="eagler"></section>

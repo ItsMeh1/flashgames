@@ -14,7 +14,7 @@
 
   const state = {
     route: location.hash.replace('#', '') || 'home', games: [], installed: [], favourites: new Set(), onlineGames: [], flashExclusiveGames: Array.isArray(window.FlashExclusiveGames) ? window.FlashExclusiveGames : [], eaglerClients: [], downloads: new Map(), gamesSection: localStorage.getItem('flashgames.section') === 'mine' ? 'mine' : 'store', storeSection: 'all', storeView: 'games',
-    user: null, profile: {}, updates: { version: '0.0.0', releases: [] }, articles: [], notifications: [],
+    user: null, profile: {}, updates: { version: '0.0.0', releases: [] }, articles: [], notifications: [], announcements: [],
     query: '', category: 'All', sort: localStorage.getItem('flashgames.sort') || 'featured', searchIndex: 0, stats: loadStats(),
     theme: localStorage.getItem('flashgames.theme') || 'dark', ui: localStorage.getItem('flashgames.ui') === 'classic' ? 'classic' : 'v2', accent: (() => { const saved = localStorage.getItem('flashgames.accent'); return !saved || saved.toLowerCase() === '#8b5cf6' ? '#ff5c35' : saved; })(),
     opacity: Number(localStorage.getItem('flashgames.opacity') || 66), blur: Number(localStorage.getItem('flashgames.blur') || 20),
@@ -2483,6 +2483,33 @@ function switchSocialView() {
     watchLiveAccess(user);
   }
   function updateAdminVisibility() { const allowed = window.FlashAdmin?.isAdmin(state.user, state.profile) === true; $('#adminNav')?.classList.toggle('hidden', !allowed); if (!allowed && state.route === 'admin') setRoute('home'); }
+  const ANNOUNCE_KEY = 'flashgames.announce.dismissed';
+  function dismissedAnnouncements() {
+    try { const v = JSON.parse(localStorage.getItem(ANNOUNCE_KEY) || '[]'); return new Set(Array.isArray(v) ? v.map(String) : []); } catch { return new Set(); }
+  }
+  function renderAnnouncement() {
+    const banner = $('#globalBanner'); if (!banner) return;
+    const dismissed = dismissedAnnouncements();
+    const next = (state.announcements || []).find((a) => a && a.id && !dismissed.has(String(a.id)));
+    if (!next) { banner.hidden = true; banner.removeAttribute('data-id'); return; }
+    banner.dataset.id = String(next.id);
+    banner.dataset.level = ['warn', 'critical'].includes(next.level) ? next.level : 'info';
+    if ($('#gbTitle')) $('#gbTitle').textContent = next.title || 'Flash Games';
+    if ($('#gbText')) $('#gbText').textContent = next.message || '';
+    banner.hidden = false;
+    refreshIcons(banner);
+  }
+  function dismissAnnouncement() {
+    const banner = $('#globalBanner'); if (!banner) return;
+    const id = banner.dataset.id;
+    if (id) {
+      const set = dismissedAnnouncements(); set.add(String(id));
+      try { localStorage.setItem(ANNOUNCE_KEY, JSON.stringify([...set].slice(-40))); } catch {}
+    }
+    banner.hidden = true;
+    renderAnnouncement();
+  }
+
   function renderNotifications() { const list = $('#notificationList'); if (list) { list.innerHTML = state.notifications.length ? state.notifications.map((n) => `<article class="notification-item"><div class="notification-icon">${icon('bell')}</div><div><strong>${esc(n.title || 'Notification')}</strong><p>${esc(n.message || n.body || '')}</p></div></article>`).join('') : emptyState('All caught up', 'You have no new notifications.', 'bell-off'); refreshIcons(list); } updateNotifBadge(); }
 
   function toggleNotifDrop(force) {
@@ -3154,7 +3181,7 @@ function switchSocialView() {
     const l = gmLayer();
     if (l.querySelector('[data-gm-live="fps"]') || l.querySelector('[data-gm-live="frame"]')) { gmFrames = 0; gmFpsT0 = performance.now(); gmRaf = requestAnimationFrame(gmFpsLoop); }
     gmWatchBattery();
-    gmTickTimer = setInterval(() => { if (gmPlaying()) gmAttachRelay(); gmFillLive(); }, 400);
+    gmTickTimer = setInterval(() => { if (!gmPlaying()) return; gmAttachRelay(); gmFillLive(); }, 400);
     gmFillLive();
   }
   function gmRenderLive() {
@@ -3928,7 +3955,32 @@ function switchSocialView() {
           });
 
           const baseHref = String(location.href).replace(/[?#].*$/, '').replace(/[^/]*$/, '').replace(/"/g, '%22');
-          const headInject = `<base href="${baseHref}">\n<script>window.__CLOAKED__ = true;</script>`;
+
+          // An iframe that resolves against <base> is literally the site inside
+          // the blank window. Every same-origin frame is fetched once here and
+          // re-served from memory instead: as srcdoc for frames already in the
+          // markup, and through __flashCloakPages for frames the app creates
+          // later (Confer, Discord). Nothing in the document points home.
+          const frameTargets = [...shellDoc.querySelectorAll('iframe[src]')]
+            .map((el) => ({ el, url: localUrl(el.getAttribute('src')) }))
+            .filter((frame) => frame.url);
+          const extraPages = ['./pages/confer.html', './pages/discord.html']
+            .map((path) => localUrl(new URL(path, location.href).href))
+            .filter((url) => url && !frameTargets.some((frame) => frame.url === url));
+          const frameUrls = [...frameTargets.map((frame) => frame.url), ...extraPages];
+          const frameDocs = await Promise.all(frameUrls.map((url) => readAsset(url)));
+          const pageMap = {};
+          frameUrls.forEach((url, index) => { if (frameDocs[index]) pageMap[url] = frameDocs[index]; });
+          frameTargets.forEach((frame) => {
+            frame.el.removeAttribute('src');
+            if (pageMap[frame.url]) frame.el.setAttribute('srcdoc', pageMap[frame.url]);
+          });
+          // Later src assignments follow the same rule: blob/about/data are left
+          // alone (games live there), any other same-origin URL is served from
+          // memory or blanked — never framed from the site.
+          const pageGuard = '<script>(function(){var pages=' + JSON.stringify(pageMap).replace(/<\//g, '<\\/') + ';window.__flashCloakPages=pages;var d=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,"src");if(!d||!d.set)return;var B=' + JSON.stringify(baseHref) + ',O="";try{O=new URL(B).origin}catch(e){}var same=function(v){var u;try{u=new URL(String(v),B)}catch(e){return null}if(u.protocol==="blob:"||u.protocol==="about:"||u.protocol==="data:")return null;return u.origin===O?u:null};Object.defineProperty(HTMLIFrameElement.prototype,"src",{configurable:true,enumerable:true,get:d.get,set:function(v){var u=same(v);if(u){var html=pages[u.href];this.setAttribute("srcdoc",html||"");return}d.set.call(this,v)}});})()<\/script>';
+
+          const headInject = `<base href="${baseHref}">\n<script>window.__CLOAKED__ = true;</script>\n${pageGuard}`;
           shellDoc.head.insertAdjacentHTML('afterbegin', headInject);
 
           const exitScript = '<script>(function(){var ex=function(){try{document.open();document.write(' + JSON.stringify(window.FlashCloak.EXIT_PAGE()) + ');document.close();}catch(e){window.close();}};window.__flashCloakExit=ex;document.addEventListener("keydown",function(e){if(e.shiftKey&&(e.key==="End"||e.code==="End")){e.preventDefault();ex();}});})()<\/script>';
@@ -3972,6 +4024,7 @@ function switchSocialView() {
       saveStats();
     });
     handleSettings(); handleSearch(); applyPreferences(); refreshIcons();
+    $('#gbClose')?.addEventListener('click', dismissAnnouncement);
     renderMermaid();
     setTimeout(askCloakOnBoot, 1400);
     setTimeout(noticeOptimizer, 2400);
@@ -3981,6 +4034,7 @@ function switchSocialView() {
       const [catalogue, updates] = await Promise.all([FlashData.loadGames(), FlashData.loadUpdates()]); state.games = catalogue.games || []; state.updates = updates; state.articles = updates.articles || [];
       renderProfile(); renderNotifications(); updateAdminVisibility(); setRoute(state.route);
       checkStartupNotifications();
+      FlashData.loadAnnouncements().then((list) => { state.announcements = Array.isArray(list) ? list : []; renderAnnouncement(); }).catch(() => {});
       const auth = window.__flashFirebase?.auth; if (auth) auth.onAuthStateChanged((user) => loadUserProfile(user));
       if (state.games.length === 0) toast('Game catalogue unavailable', 'GitHub could not be reached. Existing installed games are still available.', 'error');
       if (state.games.length >= 300) toast('Catalogue ready', `${state.games.length.toLocaleString()} games are available.`, 'success');

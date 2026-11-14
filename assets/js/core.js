@@ -348,9 +348,22 @@
     } catch { return []; }
   }
 
+  /* Global messages: one collection every client reads, written by admins. */
+  async function loadAnnouncements() {
+    const db = window.__flashFirebase?.db;
+    if (!db) return [];
+    try {
+      const snap = await db.collection('announcements').limit(20).get();
+      return snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((a) => a && a.active !== false && String(a.message || '').trim())
+        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+    } catch { return []; }
+  }
+
   window.FlashData = {
     esc, prettyName, normalizeGame,
-    loadGames, loadUpdates, loadNotifications,
+    loadGames, loadUpdates, loadNotifications, loadAnnouncements,
     syncGames: () => loadGames(true),
     getCachedCatalogue: () => ({ games: readCachedCatalogue(), source: 'cache' }),
     getSyncMeta: () => readSyncMeta() || {},
