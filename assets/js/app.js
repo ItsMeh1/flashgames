@@ -4034,8 +4034,6 @@ function switchSocialView() {
             confirmDialog('Pop-ups are blocked', 'Chrome blocked the blank window. Click the blocked-pop-up icon in the address bar, choose "Always allow", then click Continue to try again. You can also use the about:blank tab option.', () => { try { window.FlashCloak.launch('app'); } catch {} });
             return;
           }
-          // Sever the link back to the tab that opened this one.
-          try { win.opener = null; } catch {}
           // Any document.write() here would implicitly document.open(), which
           // re-parents the document's URL to this page and leaves readyState at
           // "loading" forever — the window would stop being blank and never boot.
@@ -4131,7 +4129,12 @@ function switchSocialView() {
           shellDoc.body.insertAdjacentHTML('beforeend', exitScript);
           try {
             if (appLike) { try { win.resizeTo(W, H); win.moveTo(winLeft, winTop); } catch {} }
+            // The popup's document is not guaranteed to exist on the line after
+            // window.open(); writing into the transient one leaves an empty
+            // window. Wait for a real document before touching it.
+            for (let i = 0; i < 60 && !(win.document && win.document.body); i++) await new Promise((r) => setTimeout(r, 50));
             const doc = win.document;
+            if (!doc || !doc.body) { fallback('The window did not open a document. Close it and try again.'); toast('Cloak failed', 'The blank window never produced a document.', 'error'); return null; }
             // document.open()/write() rewrites an about:blank window's address
             // to the creator's URL (its fallback base URL), which is exactly
             // what the cloak must not do. Build the document in place instead:
@@ -4152,6 +4155,20 @@ function switchSocialView() {
               }
             }
             doc.title = shellDoc.title || 'Flash Games';
+            if (!doc.getElementById('app')) { fallback('The app shell could not be placed in this window. Close it and try again.'); toast('Cloak failed', 'The app shell did not land in the blank window.', 'error'); return null; }
+            // Sever the link back to the tab that opened this one, but only after
+            // the document is written: doing it first can discard the popup's
+            // initial document and leave the window blank.
+            try { win.opener = null; } catch {}
+            // If the app never paints, say so instead of leaving a blank window.
+            setTimeout(() => {
+              try {
+                const home = doc.getElementById('homeView');
+                if (home && !home.innerHTML.trim()) {
+                  doc.body.insertAdjacentHTML('afterbegin', '<p style="position:fixed;left:16px;bottom:16px;z-index:9999;margin:0;padding:10px 14px;border-radius:10px;background:#1b1f28;color:#f5f6f8;font:13px system-ui">The interface did not start. Close this window and launch it again.</p>');
+                }
+              } catch {}
+            }, 3000);
             // The scripts above ran after this document had already finished
             // loading, so its DOMContentLoaded has been and gone. The app boots
             // on that event; replay it or the window stays a dead shell.
