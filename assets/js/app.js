@@ -2550,7 +2550,6 @@ function switchSocialView() {
           return `<article class="notification-item notification-${esc(type)}${n.read ? ' is-read' : ''}">
             <span class="notification-icon">${icon(NOTIF_ICONS[type] || 'bell')}</span>
             <div class="notification-copy"><div class="notification-meta"><strong>${esc(n.title || 'Notification')}</strong>${n.createdAt ? `<time>${esc(timeAgo(n.createdAt))}</time>` : ''}</div><p>${esc(n.message || n.body || '')}</p></div>
-            ${n.read ? '' : '<span class="notification-dot" aria-label="Unread"></span>'}
           </article>`;
         }).join('')
         : emptyState('All caught up', 'You have no new notifications.', 'bell-off');
@@ -2581,7 +2580,7 @@ function switchSocialView() {
     wrap.id = 'warningGate';
     wrap.innerHTML = `<section class="warning-card" role="alertdialog" aria-modal="true" aria-labelledby="warningGateTitle">
       <header class="warning-head"><span class="warning-mark">${icon('triangle-alert')}</span><div><h2 id="warningGateTitle">${esc(note.title || 'Warning from moderation')}</h2><p>${esc(note.message || note.body || '')}</p></div></header>
-      <p class="warning-foot">${note.createdAt ? `Sent ${esc(timeAgo(note.createdAt))}. ` : ''}A moderator sent this to your account. It stays here until you acknowledge it.</p>
+      <p class="warning-foot">${note.createdAt ? `Sent ${esc(timeAgo(note.createdAt))}. ` : ''}It stays here until you acknowledge it.</p>
       <div class="dialog-actions"><button class="btn primary" id="warningAck" type="button">I understand</button></div>
     </section>`;
     document.body.appendChild(wrap);
@@ -2627,6 +2626,9 @@ function switchSocialView() {
     const overlay = $('#playerOverlay'); if (overlay) overlay.hidden = true;
     const tags = { ban: 'Account banned', susp: 'Account suspended', kick: 'Session ended' };
     const tips = EXCLUSION_TIPS[kind] || EXCLUSION_TIPS.ban;
+    // The nav would paint over this screen while all views are gone; hide it
+    // so the only way forward is the support button or a re-check.
+    document.body.classList.add('excluded');
     main.innerHTML = `<section class="exclusion exclusion-${kind}">
       <div class="exclusion-card">
         <header class="exclusion-head">
@@ -2646,7 +2648,7 @@ function switchSocialView() {
           <button class="btn primary" type="button" data-open-support>${icon('life-buoy')} Contact support</button>
           <button class="btn" type="button" id="exclusionRefresh">${icon('refresh-cw')} Check again</button>
         </div>
-        <p class="exclusion-ref">Reference ${esc(String(state.user?.uid || 'guest').slice(0, 10))}</p>
+        <p class="exclusion-ref">Account reference ${esc(String(state.user?.uid || 'guest').slice(0, 10))}</p>
       </div>
     </section>`;
     $('#exclusionRefresh')?.addEventListener('click', () => location.reload());
@@ -4034,8 +4036,19 @@ function switchSocialView() {
           }
           // Sever the link back to the tab that opened this one.
           try { win.opener = null; } catch {}
-          try { win.document.write('<!DOCTYPE html><title>Flash Games</title><p style="display:grid;place-items:center;min-height:90vh;margin:0;color:#9aa1b2">Loading cloaked session…</p>'); } catch {}
-          const fallback = (note) => { try { win.document.open(); win.document.write(window.FlashCloak.EXIT_PAGE(note)); win.document.close(); } catch {} };
+          // Any document.write() here would implicitly document.open(), which
+          // re-parents the document's URL to this page and leaves readyState at
+          // "loading" forever — the window would stop being blank and never boot.
+          try {
+            win.document.title = 'Flash Games';
+            win.document.body.innerHTML = '<p style="display:grid;place-items:center;min-height:90vh;margin:0;color:#9aa1b2;font:15px system-ui">Loading cloaked session…</p>';
+          } catch {}
+          const fallback = (note) => {
+            try {
+              win.document.title = 'about:blank';
+              win.document.body.innerHTML = `<p style="display:grid;place-items:center;min-height:90vh;margin:0;padding:24px;color:#9aa1b2;font:15px system-ui;text-align:center">${esc(note)}</p>`;
+            } catch {}
+          };
 
           // Everything ships INTO the blank document. The markup is the copy of
           // this page held in memory, and every local stylesheet and script it
