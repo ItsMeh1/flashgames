@@ -77,7 +77,7 @@ window.__flashFirebase = null;
 </nav>
 <div class="modal-backdrop" id="searchBackdrop" hidden>
   <section class="search-modal glass" role="dialog" aria-modal="true">
-    <div class="panel-head"><div><span class="eyebrow">QUICK FIND</span><h2>Search games</h2></div><button class="icon-btn" data-close="searchBackdrop" aria-label="Close"><i data-lucide="x"></i></button></div>
+    <div class="panel-head"><div><h2>Search games</h2></div><button class="icon-btn" data-close="searchBackdrop" aria-label="Close"><i data-lucide="x"></i></button></div>
     <label class="command-search"><i data-lucide="search"></i><input id="searchInput" autocomplete="off" spellcheck="false" placeholder="Search everything — fuzzy matching, filters, actions…"><kbd>ESC</kbd></label>
     <div id="searchChips" class="search-chips"></div>
     <div id="searchResults" class="search-results"></div>
@@ -85,7 +85,7 @@ window.__flashFirebase = null;
   </section>
 </div>
 <aside class="side-panel glass" id="profilePanel" hidden>
-  <div class="panel-head"><div><span class="eyebrow">ACCOUNT</span><h2>Profile</h2></div><button class="icon-btn" data-close="profilePanel" aria-label="Close"><i data-lucide="x"></i></button></div>
+  <div class="panel-head"><div><h2>Profile</h2></div><button class="icon-btn" data-close="profilePanel" aria-label="Close"><i data-lucide="x"></i></button></div>
   <div class="profile-hero"><span class="avatar large" id="profileAvatar"><img src="./offline/logo.png" alt=""></span><h3 id="profileName">Sign in</h3><p id="profileEmail">Your Firebase profile will appear here.</p></div>
   <button class="setting-action" id="openStats"><span><i data-lucide="chart-no-axes-column"></i><span><strong>Stats</strong><small>Games, installs and member level.</small></span></span><i data-lucide="chevron-right"></i></button>
   <div class="auth-box">
@@ -96,7 +96,7 @@ window.__flashFirebase = null;
   <button class="setting-action" id="openSettings"><span><i data-lucide="sliders-horizontal"></i><span><strong>Preferences</strong><small>Theme and motion.</small></span></span><i data-lucide="chevron-right"></i></button>
 </aside>
 <aside class="side-panel glass" id="settingsPanel" hidden>
-  <div class="panel-head"><div><span class="eyebrow">PERSONALIZE</span><h2>Settings</h2></div><button class="icon-btn" data-close="settingsPanel" aria-label="Close"><i data-lucide="x"></i></button></div>
+  <div class="panel-head"><div><h2>Settings</h2></div><button class="icon-btn" data-close="settingsPanel" aria-label="Close"><i data-lucide="x"></i></button></div>
   <div class="settings-list">
     <div class="setting"><div><strong>Theme</strong><small>Choose your interface.</small></div><div class="segmented theme-choices"><button data-theme="dark">Dark</button><button data-theme="light">Light</button><button data-theme="system">Auto</button></div></div>
     <div class="setting"><div><strong>Accent</strong><small>Tints the page background and interface accents.</small></div><input class="color-picker accent-picker" type="color" value="#ff5c35"></div>
@@ -111,13 +111,13 @@ window.__flashFirebase = null;
   </div>
 </aside>
 <div class="notif-drop glass" id="notifDrop" hidden>
-  <div class="notif-drop-head"><span class="eyebrow">ACTIVITY</span><button class="icon-btn" id="notifClose" aria-label="Close"><i data-lucide="x"></i></button></div>
+  <div class="notif-drop-head"><strong>Activity</strong><button class="icon-btn" id="notifClose" aria-label="Close"><i data-lucide="x"></i></button></div>
   <div id="downloadsList" class="dl-list"></div>
   <div id="notificationList" class="notification-list"></div>
 </div>
 <div class="modal-backdrop admin-members-backdrop" id="userManagementBackdrop" hidden>
   <section class="admin-members-modal glass" role="dialog" aria-modal="true">
-    <div class="panel-head"><div><span class="eyebrow">MEMBERS</span><h2>User management</h2><p class="panel-note" id="adminMembersCount">0 members</p></div><button class="icon-btn" data-close="userManagementBackdrop" aria-label="Close"><i data-lucide="x"></i></button></div>
+    <div class="panel-head"><div><h2>User management</h2><p class="panel-note" id="adminMembersCount">0 members</p></div><button class="icon-btn" data-close="userManagementBackdrop" aria-label="Close"><i data-lucide="x"></i></button></div>
     <div id="adminMembersList" class="admin-members-list"></div>
     <div id="adminUserEditor" class="admin-user-editor" hidden></div>
     <div id="adminMembersPager" class="admin-members-pager"></div>
@@ -126,7 +126,7 @@ window.__flashFirebase = null;
 <div class="modal-backdrop" id="dialogBackdrop" hidden>
   <section class="confirm-dialog glass" role="dialog" aria-modal="true">
     <div class="dialog-icon" id="dialogIcon"></div>
-    <span class="eyebrow">CONFIRM</span>
+
     <h2 id="dialogTitle">Are you sure?</h2>
     <p id="dialogText"></p>
     <div class="dialog-actions"><button class="btn" id="dialogCancel">Cancel</button><button class="btn primary" id="dialogConfirm">Continue</button></div>
@@ -135,7 +135,7 @@ window.__flashFirebase = null;
 <div class="modal-backdrop support-backdrop" id="supportBackdrop" hidden>
   <section class="support-modal glass" role="dialog" aria-modal="true" aria-labelledby="supportTitle">
     <div class="support-head">
-      <div><span class="eyebrow">SUPPORT</span><h2 id="supportTitle">Support &amp; feedback</h2><p>Send a bug report, feature idea, or question through the feedback form.</p></div>
+      <div><h2 id="supportTitle">Support &amp; feedback</h2><p>Send a bug report, feature idea, or question through the feedback form.</p></div>
       <button class="icon-btn" data-close="supportBackdrop" aria-label="Close support form"><i data-lucide="x"></i></button>
     </div>
     <div class="support-frame-wrap">

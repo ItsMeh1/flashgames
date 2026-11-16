@@ -408,12 +408,12 @@
 
   function recentGames() { try { const ids = JSON.parse(localStorage.getItem('flashgames.recent') || '[]'); return ids.map((id) => gamesUniverse().find((game) => game.id === id) || state.installed.find((game) => game.id === id)).filter(Boolean).slice(0, 8); } catch { return []; } }
 
-  const EAGLER_TUTORIAL = `<section class="eagler-intro glass"><div class="eagler-intro-glyph">${icon('file-box')}</div><div class="eagler-intro-copy"><span class="eyebrow">New Update!</span><h2>Eaglercraft is now build in!</h2><p>Flash Games ships a dedicated Minecraft launcher with free Eaglercraft clients. Here's how it works:</p><ul class="eagler-steps"><li><b>1</b> <span>Open the launcher — tap <strong>Eaglercraft</strong> in the sidebar, the <strong>Mine</strong> button at the very bottom on mobile, or the button below.</span></li><li><b>2</b> <span>Choose a client. 1.12.2 builds carry the most built-in mods; 1.8 builds are tuned for PVP; 26.3 has the most features</span></li><li><b>3</b> <span>Press <strong>Play</strong>. The first launch downloads the client (they're big — let it finish), after that it's instant and works fully offline. Play from anywhere, any time.</span></li></ul><div class="hero-actions"><button class="btn primary" data-route="eagler">${icon('blocks')} Open Eaglercraft launcher</button></div></div></section>`;
+  const EAGLER_TUTORIAL = `<section class="eagler-intro glass"><div class="eagler-intro-glyph">${icon('file-box')}</div><div class="eagler-intro-copy"><h2>Eaglercraft is now build in!</h2><p>Flash Games ships a dedicated Minecraft launcher with free Eaglercraft clients. Here's how it works:</p><ul class="eagler-steps"><li><b>1</b> <span>Open the launcher — tap <strong>Eaglercraft</strong> in the sidebar, the <strong>Mine</strong> button at the very bottom on mobile, or the button below.</span></li><li><b>2</b> <span>Choose a client. 1.12.2 builds carry the most built-in mods; 1.8 builds are tuned for PVP; 26.3 has the most features</span></li><li><b>3</b> <span>Press <strong>Play</strong>. The first launch downloads the client (they're big — let it finish), after that it's instant and works fully offline. Play from anywhere, any time.</span></li></ul><div class="hero-actions"><button class="btn primary" data-route="eagler">${icon('blocks')} Open Eaglercraft launcher</button></div></div></section>`;
 
   function renderHome() {
     const target = $('#homeView'); if (!target) return; const featured = filteredGames(state.games)[0]; const recent = recentGames();
     if (!state.eaglerClients.length) ensureEaglerClients().then((list) => { if (state.route === 'home' && list.length) renderHome(); });
-    target.innerHTML = featured ? `<section class="hero glass"><div><span class="eyebrow">FLASH GAMES</span><h1>Play <em>anything.</em></h1><p>Explore the real Offline HTML Games Pack, install games when you want them, and play them from your local browser cache.</p><div class="hero-actions"><button class="btn primary" data-game-action="play" data-game-id="${esc(featured.id)}">${icon('play')} Play Now</button><button class="btn" data-route="store">${icon('store')} Browse Store</button></div></div><div class="hero-art"><img loading="eager" src="${esc(gameCover(featured))}" alt="${esc(featured.name)}" onerror="this.onerror=null;this.src='./offline/logo.png'"><div class="live-pill"><i></i>${state.games.length.toLocaleString()} games available</div></div></section>${EAGLER_TUTORIAL}<section class="section"><div class="section-head"><div><span class="eyebrow">RECENTLY PLAYED</span><h2>Jump back in</h2><p>Your recent games, right where they belong.</p></div><button class="link-btn" data-route="library">Open Library ${icon('arrow-right')}</button></div><div class="game-grid">${recent.map((game) => gameCard(game, installedSet().has(game.id))).join('') || emptyState('No recent games yet', 'Play a game and it will appear here.', 'history')}</div></section>` : `${EAGLER_TUTORIAL}${emptyState('Loading games', 'Fetching the real catalogue from GitHub.', 'loader-circle')}`;
+    target.innerHTML = featured ? `<section class="hero glass"><div><h1>Play <em>anything.</em></h1><p>Explore the real Offline HTML Games Pack, install games when you want them, and play them from your local browser cache.</p><div class="hero-actions"><button class="btn primary" data-game-action="play" data-game-id="${esc(featured.id)}">${icon('play')} Play Now</button><button class="btn" data-route="store">${icon('store')} Browse Store</button></div></div><div class="hero-art"><img loading="eager" src="${esc(gameCover(featured))}" alt="${esc(featured.name)}" onerror="this.onerror=null;this.src='./offline/logo.png'"><div class="live-pill"><i></i>${state.games.length.toLocaleString()} games available</div></div></section>${EAGLER_TUTORIAL}<section class="section"><div class="section-head"><div><h2>Jump back in</h2><p>Your recent games, right where they belong.</p></div><button class="link-btn" data-route="library">Open Library ${icon('arrow-right')}</button></div><div class="game-grid">${recent.map((game) => gameCard(game, installedSet().has(game.id))).join('') || emptyState('No recent games yet', 'Play a game and it will appear here.', 'history')}</div></section>` : `${EAGLER_TUTORIAL}${emptyState('Loading games', 'Fetching the real catalogue from GitHub.', 'loader-circle')}`;
     refreshIcons(target);
   }
 
@@ -445,7 +445,7 @@
     const games = sortGames(state.installed);
     const shown = games.slice(0, GRID_BATCH);
     const rest = count - shown.length;
-    target.innerHTML = `${gamesSwitchHtml()}<div class="page-head"><div><span class="eyebrow">MY GAMES</span><h1>Your games</h1><p>${count ? `${count} installed — every one cached locally and launched offline.` : 'Nothing installed yet — install once, play forever offline.'}</p></div><button class="btn" data-games-section="store">${icon('compass')} Browse all games</button></div><div class="game-grid">${shown.map((game) => libraryCard(game)).join('') || emptyState('Your library is empty', 'Install any game from the collection and it stays available offline.', 'library')}</div>${rest > 0 ? `<div class="load-more-wrap"><button class="btn" id="loadAllInstalled">${icon('chevrons-down')} Show ${rest} more</button></div>` : ''}`;
+    target.innerHTML = `${gamesSwitchHtml()}<div class="page-head"><div><h1>Your games</h1><p>${count ? `${count} installed — every one cached locally and launched offline.` : 'Nothing installed yet — install once, play forever offline.'}</p></div><button class="btn" data-games-section="store">${icon('compass')} Browse all games</button></div><div class="game-grid">${shown.map((game) => libraryCard(game)).join('') || emptyState('Your library is empty', 'Install any game from the collection and it stays available offline.', 'library')}</div>${rest > 0 ? `<div class="load-more-wrap"><button class="btn" id="loadAllInstalled">${icon('chevrons-down')} Show ${rest} more</button></div>` : ''}`;
     refreshIcons(target);
     $('#loadAllInstalled')?.addEventListener('click', () => {
       target.querySelector('#loadAllInstalled')?.remove();
@@ -523,7 +523,7 @@
     const backdrop = document.createElement('div');
     backdrop.className = 'modal-backdrop';
     backdrop.id = 'packDetailBackdrop';
-    backdrop.innerHTML = `<section class="modal-card pack-detail-modal" role="dialog" aria-modal="true" data-pack-id="${esc(pack.id)}"><div class="panel-head"><div><span class="eyebrow">GAME PACK</span><h2>${esc(pack.name)}</h2></div><button class="icon-btn" data-pack-close aria-label="Close">${icon('x')}</button></div><p class="panel-note">${esc(pack.description || '')} Every title below, one tap away.</p><div class="pack-detail-list">${rows || emptyState('Empty pack', 'No games resolved for this bundle right now.', 'package')}</div><div class="dialog-actions"><button class="btn primary" data-pack-action="install">${icon('download')} Install all ${resolved.length}</button></div></section>`;
+    backdrop.innerHTML = `<section class="modal-card pack-detail-modal" role="dialog" aria-modal="true" data-pack-id="${esc(pack.id)}"><div class="panel-head"><div><h2>${esc(pack.name)}</h2></div><button class="icon-btn" data-pack-close aria-label="Close">${icon('x')}</button></div><p class="panel-note">${esc(pack.description || '')} Every title below, one tap away.</p><div class="pack-detail-list">${rows || emptyState('Empty pack', 'No games resolved for this bundle right now.', 'package')}</div><div class="dialog-actions"><button class="btn primary" data-pack-action="install">${icon('download')} Install all ${resolved.length}</button></div></section>`;
     document.body.appendChild(backdrop);
     refreshIcons(backdrop);
     backdrop.addEventListener('click', (event) => {
@@ -572,9 +572,9 @@
       const collections = [['all', 'All games'], ['offline', 'Offline'], ['lumin', 'Online'], ['exclusive', 'Exclusives'], ['eagler', 'Eaglercraft']];
       const tools = `<div class="options-bar glass"><label class="search-bar">${icon('search')}<input id="storeSearch" value="${esc(state.query)}" placeholder="Search in this collection…"></label><span class="opt-label">${icon('sliders-horizontal')}</span><div class="opt-chips">${collections.map(([value, label]) => `<button class="opt-chip" data-collection="${value}">${esc(label)}</button>`).join('')}</div><label class="sort-control"><span>Sort</span><select id="storeSort"><option value="featured">Featured</option><option value="az">A–Z</option><option value="za">Z–A</option><option value="rating">Rating</option></select></label><span class="opt-actions"><button class="btn sm" id="toolsCustom">${icon('plus')}<span>From URL</span></button><button class="btn sm" id="toolsSync">${icon('refresh-cw')}<span>Sync games</span></button></span><div class="segmented" id="storeViewToggle"><button data-store-view="games">Games</button><button data-store-view="packs">Packs</button></div><span class="opt-count" id="storeCount"></span></div>${gamesSwitchHtml()}`;
       if (state.storeView === 'packs') {
-        target.innerHTML = `<div class="page-head"><div><span class="eyebrow">ALL GAMES</span><h1>Game packs</h1><p>Curated mega-bundles on top, theme packs below. Everything installs locally with mirrored downloads.</p></div>${tools}</div><section class="packs-section"><div class="pack-hero-grid" id="packHeroGrid"></div><div class="pack-grid" id="packsGrid"></div></section>`;
+        target.innerHTML = `<div class="page-head"><div><h1>Game packs</h1><p>Curated mega-bundles on top, theme packs below. Everything installs locally with mirrored downloads.</p></div>${tools}</div><section class="packs-section"><div class="pack-hero-grid" id="packHeroGrid"></div><div class="pack-grid" id="packsGrid"></div></section>`;
       } else {
-        target.innerHTML = `<div class="page-head"><div><span class="eyebrow">ALL GAMES</span><h1>Game collection</h1><p>${state.games.length.toLocaleString()} offline games, plus online, exclusives and clients.</p></div>${tools}</div><div class="filter-row">${categories.filter((c) => c !== 'All').map((category) => `<button class="filter" data-category="${esc(category)}">${esc(category)}</button>`).join('')}</div><div class="game-grid" id="storeGrid"></div><div id="storeSentinel" aria-hidden="true"></div>`;
+        target.innerHTML = `<div class="page-head"><div><h1>Game collection</h1><p>${state.games.length.toLocaleString()} offline games, plus online, exclusives and clients.</p></div>${tools}</div><div class="filter-row">${categories.filter((c) => c !== 'All').map((category) => `<button class="filter" data-category="${esc(category)}">${esc(category)}</button>`).join('')}</div><div class="game-grid" id="storeGrid"></div><div id="storeSentinel" aria-hidden="true"></div>`;
       }
       $('#storeSearch').oninput = (event) => {
         state.query = event.target.value;
@@ -675,13 +675,24 @@
     fill.style.setProperty('--social-bottom', '0px');
   }
 
+  // In a cloaked window the social pages are served from the cloak's in-memory
+  // page map. innerHTML-created iframes bypass its src guard, so hand them the
+  // fetched document directly instead of a URL that would resolve to the site.
+  function cloakPageDoc(path) {
+    const pages = window.__flashCloakPages;
+    if (!pages) return '';
+    try { return pages[new URL(path, document.baseURI).href] || ''; } catch { return ''; }
+  }
+  const attrEscape = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   function renderSocial() {
     const target = $('#socialView'); if (!target) return;
     if (!target.dataset.shell) {
       target.dataset.shell = '1';
+      const conferDoc = cloakPageDoc('./pages/confer.html');
+      const discordDoc = cloakPageDoc('./pages/discord.html');
       target.innerHTML = `<div class="social-fill">
-        <iframe id="conferFrame" src="./pages/confer.html" title="Confer" allow="camera; microphone; display-capture; fullscreen" class="social-frame-active"></iframe>
-        <iframe id="discordFrame" src="about:blank" title="Discord" allow="fullscreen" class="social-frame-hidden"></iframe>
+        <iframe id="conferFrame" ${conferDoc ? `srcdoc="${attrEscape(conferDoc)}"` : 'src="./pages/confer.html"'} title="Confer" allow="camera; microphone; display-capture; fullscreen" class="social-frame-active"></iframe>
+        <iframe id="discordFrame" ${discordDoc ? `srcdoc="${attrEscape(discordDoc)}"` : 'src="about:blank"'} title="Discord" allow="fullscreen" class="social-frame-hidden"></iframe>
         <section id="socialChatView" class="social-chat-view social-frame-hidden" aria-label="Chat"></section>
         <div class="social-pill" role="tablist" aria-label="Social">
           <button class="social-pill-btn" data-social-view="chat">${icon('messages-square')} <span>Chat</span></button>
@@ -723,7 +734,9 @@ function switchSocialView() {
       conferFrame.classList.remove('social-frame-active');
       conferFrame.classList.add('social-frame-hidden');
       if (discordFrame.src === 'about:blank' || discordFrame.src.includes('about:blank')) {
-        discordFrame.src = './pages/discord.html';
+        const cloakDiscord = cloakPageDoc('./pages/discord.html');
+        if (cloakDiscord) discordFrame.setAttribute('srcdoc', cloakDiscord);
+        else discordFrame.src = './pages/discord.html';
       }
     }
     pillBtns.forEach((b) => b.classList.toggle('active', b.dataset.socialView === state.socialView));
@@ -741,9 +754,9 @@ function switchSocialView() {
   function renderUpdates() {
     const target = $('#updatesView'); if (!target) return;
     if (state.updatesView === 'whatsnew') {
-      target.innerHTML = `<div class="page-head"><div><span class="eyebrow">CHANGELOG</span><h1>What's New</h1><p>Current version ${esc(state.updates.version)}.</p></div></div>${updatesSwitchHtml()}<div class="timeline">${(state.updates.releases || []).map((release) => `<article class="release glass"><div class="release-head"><div><strong>${esc(release.version || 'Update')}</strong><span>${esc(release.date || release.published || '')}</span></div>${icon('sparkles')}</div><p>${esc(release.description || release.summary || '')}</p>${Array.isArray(release.changes) ? release.changes.map((change) => `<div class="log-item">${changeIcon(change.type || change.kind)}<span>${esc(change.text || change.description || change.title || change)}</span></div>`).join('') : ''}</article>`).join('') || emptyState('No changelog entries', 'Published releases will appear here.', 'history')}</div>`;
+      target.innerHTML = `<div class="page-head"><div><h1>What's New</h1><p>Current version ${esc(state.updates.version)}.</p></div></div>${updatesSwitchHtml()}<div class="timeline">${(state.updates.releases || []).map((release) => `<article class="release glass"><div class="release-head"><div><strong>${esc(release.version || 'Update')}</strong><span>${esc(release.date || release.published || '')}</span></div>${icon('sparkles')}</div><p>${esc(release.description || release.summary || '')}</p>${Array.isArray(release.changes) ? release.changes.map((change) => `<div class="log-item">${changeIcon(change.type || change.kind)}<span>${esc(change.text || change.description || change.title || change)}</span></div>`).join('') : ''}</article>`).join('') || emptyState('No changelog entries', 'Published releases will appear here.', 'history')}</div>`;
     } else {
-      target.innerHTML = `<div class="page-head"><div><span class="eyebrow">ARTICLES</span><h1>Articles</h1><p>Guides, announcements, and deep dives.</p></div></div>${updatesSwitchHtml()}<div class="articles-grid">${(state.articles || []).map((article) => `<article class="article-card" data-article-id="${esc(article.id)}"><img class="article-cover" src="${esc(article.cover)}" alt="" loading="lazy"><span class="article-category">${esc(article.tags?.[0] || 'Article')}</span><div class="article-body"><div class="article-meta"><time class="article-date">${esc(article.date)}</time><span class="dot"></span><span class="article-author">${esc(article.author)}</span><span class="dot"></span><span class="article-read-time">${article.readTimeMinutes || 5} min read</span></div><h2 class="article-title">${esc(article.title)}</h2><div class="article-excerpt">${esc(article.subtitle || article.introduction?.slice(0, 180) || '')}…</div><div class="article-tags">${(article.tags || []).slice(1).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></div></article>`).join('') || emptyState('No articles yet', 'Articles will appear here.', 'newspaper')}</div>`;
+      target.innerHTML = `<div class="page-head"><div><h1>Articles</h1><p>Guides, announcements, and deep dives.</p></div></div>${updatesSwitchHtml()}<div class="articles-grid">${(state.articles || []).map((article) => `<article class="article-card" data-article-id="${esc(article.id)}"><img class="article-cover" src="${esc(article.cover)}" alt="" loading="lazy"><span class="article-category">${esc(article.tags?.[0] || 'Article')}</span><div class="article-body"><div class="article-meta"><time class="article-date">${esc(article.date)}</time><span class="dot"></span><span class="article-author">${esc(article.author)}</span><span class="dot"></span><span class="article-read-time">${article.readTimeMinutes || 5} min read</span></div><h2 class="article-title">${esc(article.title)}</h2><div class="article-excerpt">${esc(article.subtitle || article.introduction?.slice(0, 180) || '')}…</div><div class="article-tags">${(article.tags || []).slice(1).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></div></article>`).join('') || emptyState('No articles yet', 'Articles will appear here.', 'newspaper')}</div>`;
     }
     refreshIcons(target);
     $$('#updatesView .updates-switch button').forEach((b) => b.addEventListener('click', () => { state.updatesView = b.dataset.updatesView; renderUpdates(); }));
@@ -793,7 +806,7 @@ function switchSocialView() {
     const readTime = article.readTimeMinutes || 5;
     const heroHtml = article.hero ? (article.hero.type === 'image' ? `<img class="article-cover-full" src="${esc(article.hero.src)}" alt="${esc(article.hero.alt || '')}" loading="eager">` : '') : `<img class="article-cover-full" src="${esc(article.cover)}" alt="" loading="eager">`;
     const sectionsHtml = renderArticleSections(article.sections);
-    target.innerHTML = `<div class="page-head"><div><span class="eyebrow">ARTICLE</span><h1>${esc(article.title)}</h1><p>${esc(article.date)} • ${esc(article.author)} • ${readTime} min read</p></div><button class="btn" data-action="back-to-articles">${icon('arrow-left')} Back</button></div><div class="article-full"><div class="article-hero">${heroHtml}<div class="article-hero-meta"><div class="article-header-meta"><time>${esc(article.date)}</time><span class="dot"></span><span>${esc(article.author)}</span><span class="dot"></span><span>${readTime} min read</span></div><div class="article-header-tags">${(article.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>${article.subtitle ? `<p class="article-subtitle">${esc(article.subtitle)}</p>` : ''}<h1 class="article-full-title">${esc(article.title)}</h1></div></div><div class="article-content">${sectionsHtml}</div></div>`;
+    target.innerHTML = `<div class="page-head"><div><h1>${esc(article.title)}</h1><p>${esc(article.date)} • ${esc(article.author)} • ${readTime} min read</p></div><button class="btn" data-action="back-to-articles">${icon('arrow-left')} Back</button></div><div class="article-full"><div class="article-hero">${heroHtml}<div class="article-hero-meta"><div class="article-header-meta"><time>${esc(article.date)}</time><span class="dot"></span><span>${esc(article.author)}</span><span class="dot"></span><span>${readTime} min read</span></div><div class="article-header-tags">${(article.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>${article.subtitle ? `<p class="article-subtitle">${esc(article.subtitle)}</p>` : ''}<h1 class="article-full-title">${esc(article.title)}</h1></div></div><div class="article-content">${sectionsHtml}</div></div>`;
     refreshIcons(target);
     target.querySelector('[data-action="back-to-articles"]')?.addEventListener('click', () => { state.updatesView = 'articles'; renderUpdates(); });
     target.querySelector('[data-cta]')?.addEventListener('click', (e) => {
@@ -837,7 +850,7 @@ function switchSocialView() {
   }
 
   function settingsGroup(title, eyebrow, rows, hint) {
-    return `<section class="settings-group glass"><div class="group-head"><div><span class="eyebrow">${esc(eyebrow)}</span><h2>${esc(title)}</h2></div>${hint ? `<span class="ghost-hint">${esc(hint)}</span>` : ''}</div><div class="settings-list">${rows.join('')}</div></section>`;
+    return `<section class="settings-group glass"><div class="group-head"><div><h2>${esc(title)}</h2></div>${hint ? `<span class="ghost-hint">${esc(hint)}</span>` : ''}</div><div class="settings-list">${rows.join('')}</div></section>`;
   }
 
   function settingsToggleRow(cls, glyph, title, text) {
@@ -885,7 +898,7 @@ function switchSocialView() {
       `<button class="setting-action" type="button" data-route="updates"><span>${icon('history')}<span><strong>Release notes</strong><small>What changed in each update.</small></span></span>${icon('chevron-right')}</button>`,
       `<button class="setting-action" type="button" data-route="games"><span>${icon('gamepad-2')}<span><strong>Browse Games</strong><small>Back to the library and store.</small></span></span>${icon('chevron-right')}</button>`
     ], 'Everything here stays on your device.');
-    target.innerHTML = `<div class="page-head"><div><span class="eyebrow">SETTINGS</span><h1>Settings</h1><p>Personalize Flash Games, manage storage, and control how the app behaves on this device.</p></div></div><div class="settings-page">${appearance}${behavior}${storage}${cloak}${help}</div>`;
+    target.innerHTML = `<div class="page-head"><div><h1>Settings</h1><p>Personalize Flash Games, manage storage, and control how the app behaves on this device.</p></div></div><div class="settings-page">${appearance}${behavior}${storage}${cloak}${help}</div>`;
     applyPreferences();
     paintStorageMeter(target);
     refreshIcons(target);
@@ -1120,8 +1133,8 @@ function switchSocialView() {
     const pvp = clients.filter((client) => egFilterOk(client, 'pvp')).length;
     const counts = Object.fromEntries(EG_FILTERS.map(([id]) => [id, clients.filter((client) => egFilterOk(client, id)).length]));
     const filters = EG_FILTERS.map(([id, label, glyph]) => `<button class="egx-filter${egNova.filter === id ? ' active' : ''}" type="button" data-eg-filter="${id}">${icon(glyph)}<span>${label}</span><b>${counts[id]}</b></button>`).join('');
-    target.innerHTML = `<div class="egx-head"><div class="egx-title-wrap"><button class="egx-back" type="button" data-route="home">${icon('arrow-left')}<span>Home</span></button><span class="eyebrow">FLASH+ LAUNCHER</span><h1>Eaglercraft</h1><p>Every client from the All of Eaglercraft archive, in one clean launcher. Pick a build, press play, and your world is ready.</p></div><div class="egx-head-stats"><span><i></i><b>${clients.length}</b> builds</span><span><b>${installed}</b> cached</span><span><b>${pvp}</b> PvP</span><span><b>${wasm}</b> WASM</span>${egxGpuChip()}</div></div>` +
-      `<div class="egx-launcher"><section class="egx-versions"><div class="egx-list-head"><div><span class="eyebrow">INSTALLATIONS</span><h2>Version library</h2><p><span id="egCount">${clients.length} of ${clients.length} builds</span> · <span>${pvp} PvP ready</span></p></div><label class="egx-search">${icon('search')}<input id="egSearch" type="search" placeholder="Search clients…" autocomplete="off" spellcheck="false" value="${esc(egNova.query)}"></label></div>` +
+    target.innerHTML = `<div class="egx-head"><div class="egx-title-wrap"><button class="egx-back" type="button" data-route="home">${icon('arrow-left')}<span>Home</span></button><h1>Eaglercraft</h1><p>Every client from the All of Eaglercraft archive, in one clean launcher. Pick a build, press play, and your world is ready.</p></div><div class="egx-head-stats"><span><i></i><b>${clients.length}</b> builds</span><span><b>${installed}</b> cached</span><span><b>${pvp}</b> PvP</span><span><b>${wasm}</b> WASM</span>${egxGpuChip()}</div></div>` +
+      `<div class="egx-launcher"><section class="egx-versions"><div class="egx-list-head"><div><h2>Version library</h2><p><span id="egCount">${clients.length} of ${clients.length} builds</span> · <span>${pvp} PvP ready</span></p></div><label class="egx-search">${icon('search')}<input id="egSearch" type="search" placeholder="Search clients…" autocomplete="off" spellcheck="false" value="${esc(egNova.query)}"></label></div>` +
       `<div class="egx-filter-row">${filters}</div><div class="egx-list-tools"><span>${icon('sliders-horizontal')} Refine</span><select id="egSort" aria-label="Sort clients"><option value="featured"${egNova.sort === 'featured' ? ' selected' : ''}>Featured</option><option value="az"${egNova.sort === 'az' ? ' selected' : ''}>A–Z</option><option value="version"${egNova.sort === 'version' ? ' selected' : ''}>Newest version</option></select></div>` +
       `<div class="egx-list" id="egList" role="listbox" aria-label="Eaglercraft versions"></div></section>` +
       `<div id="egDetail">${egxDetail(selected)}</div></div>` +
@@ -1145,7 +1158,7 @@ function switchSocialView() {
     const featured = ordered[0] || null;
     target.innerHTML =
       `<div class="eagler-topbar"><button class="btn eagler-back" data-route="home">${icon('arrow-left')} <span>Back</span></button></div>` +
-      `<div class="eagler-hero glass"><div class="eagler-hero-copy"><span class="eyebrow">MINECRAFT LAUNCHER</span><h1>Eagler<span>craft</span></h1>` +
+      `<div class="eagler-hero glass"><div class="eagler-hero-copy"><h1>Eagler<span>craft</span></h1>` +
       `<p>Every classic Eaglercraft client is right here — mods included, offline ready. Pick a client, press Play, and drop into a world.</p>` +
       `<div class="eagler-hero-stats"><span class="conn-status"><span class="conn-dot on"></span>${clients.length} clients installed</span><span class="conn-status">${cached ? `${cached} cached locally` : 'Nothing cached yet'}</span></div>` +
       `<div class="hero-actions"><button class="btn primary" data-route="library">${icon('library-big')} Manage in Library</button></div></div>` +
@@ -1164,12 +1177,12 @@ function switchSocialView() {
     const link=window.FlashBridge?window.FlashBridge.status():{mode:'direct'};
     const flashReady=!!(window.Flash&&window.Flash.attach);
     const connBadge='<span class="conn-status" title="'+esc(link.engineError || 'Cloud titles render through the Flash API tunnel')+'"><span class="conn-dot'+(flashReady?' on':'')+'"></span>Flash API'+(flashReady?' · ready':' · loads on play')+'</span>';
-    if(!state.user&&!dev){target.innerHTML='<div class="page-head"><div><span class="eyebrow">CLOUD GAMING</span><h1>Restricted</h1><p>Sign in, or unlock with a developer code.</p></div>'+connBadge+'</div>'+emptyState('Sign in to use Cloud Gaming','Cloud gaming is available to verified accounts and developer codes.','cloud');refreshIcons(target);return;}
-    if(!canUseCloud()){target.innerHTML='<div class="page-head"><div><span class="eyebrow">CLOUD GAMING</span><h1>Verification required</h1><p>Cloud gaming is reserved for verified accounts and developer codes.</p></div>'+connBadge+'</div><div class="empty glass">'+icon('badge-check')+'<h3>Get verified</h3><p>Your account is signed in, but verification has not been granted yet.</p></div>';refreshIcons(target);return;}
+    if(!state.user&&!dev){target.innerHTML='<div class="page-head"><div><h1>Restricted</h1><p>Sign in, or unlock with a developer code.</p></div>'+connBadge+'</div>'+emptyState('Sign in to use Cloud Gaming','Cloud gaming is available to verified accounts and developer codes.','cloud');refreshIcons(target);return;}
+    if(!canUseCloud()){target.innerHTML='<div class="page-head"><div><h1>Verification required</h1><p>Cloud gaming is reserved for verified accounts and developer codes.</p></div>'+connBadge+'</div><div class="empty glass">'+icon('badge-check')+'<h3>Get verified</h3><p>Your account is signed in, but verification has not been granted yet.</p></div>';refreshIcons(target);return;}
     const cloudGames=Array.isArray(window.FlashCloudGames)?window.FlashCloudGames:[];
     const headBadges='<div class="cloud-badges">'+connBadge+'<span class="conn-status" title="Cloud titles render through fp.js inside the player">In-browser tunnel</span><span class="conn-status">'+esc(String(cloudGames.length))+' titles</span></div>';
     const cards=cloudGames.length?'<div class="game-grid cloud-grid">'+cloudGames.map((game,idx)=>{let host='';try{host=new URL(game.url||'').hostname.replace(/^www\./,'');}catch{}return '<article class="game-card cloud-game-card"><div class="cover"><img loading="lazy" src="'+esc(game.cover||'./offline/logo.png')+'" alt="'+esc(game.name||'Cloud Game')+'" onerror="this.onerror=null;this.src=\'./offline/logo.png\'"><span class="badge">'+esc(host||'cloud')+'</span><span class="cloud-index">'+String(idx+1).padStart(2,'0')+'</span></div><div class="game-card-body"><h3>'+esc(game.name||'Cloud Game')+'</h3><p>'+esc(game.description||'Play in the cloud.')+'</p><div class="cloud-meta"><span class="tag">Cloud</span><span class="tag">'+esc(dev?'Developer':'Verified')+'</span></div><button class="play-btn" data-cloud-url="'+esc(game.url||'')+'">Play in Cloud</button></div></article>';}).join('')+'</div>':'<div class="empty glass">'+icon('cloud-lightning')+'<h3>No cloud games yet</h3><p>Cloud titles will appear here.</p></div>';
-    target.innerHTML='<div class="page-head"><div><span class="eyebrow">CLOUD GAMING</span><h1>Cloud arcade</h1><p>'+(dev?'Developer access active.':'Verified access active.')+' Titles open through the Flash API tunnel inside the player.</p></div>'+headBadges+'</div>'+cards;
+    target.innerHTML='<div class="page-head"><div><h1>Cloud arcade</h1><p>'+(dev?'Developer access active.':'Verified access active.')+' Titles open through the Flash API tunnel inside the player.</p></div>'+headBadges+'</div>'+cards;
     refreshIcons(target);
   }
   function renderProfile() {
@@ -1181,7 +1194,7 @@ function switchSocialView() {
 
   function renderStats() {
     const panel = $('#profilePanel'); if (!panel) return; let card = $('.stats-card', panel);
-    if (!card) { card = document.createElement('div'); card.className = 'stats-card'; card.innerHTML = `<div class="panel-head"><div><span class="eyebrow">ACTIVITY</span><h2>Stats</h2></div></div><div class="stats-grid"><div><strong id="statPlayed">0</strong><span>Games played</span></div><div><strong id="statInstalls">0</strong><span>Installed</span></div><div><strong id="statTime">0m</strong><span>Time played</span></div><div><strong id="statMember">New Member</strong><span>Member level</span></div></div>`; $('.profile-stats', panel)?.after(card); }
+    if (!card) { card = document.createElement('div'); card.className = 'stats-card'; card.innerHTML = `<div class="panel-head"><div><h2>Stats</h2></div></div><div class="stats-grid"><div><strong id="statPlayed">0</strong><span>Games played</span></div><div><strong id="statInstalls">0</strong><span>Installed</span></div><div><strong id="statTime">0m</strong><span>Time played</span></div><div><strong id="statMember">New Member</strong><span>Member level</span></div></div>`; $('.profile-stats', panel)?.after(card); }
     if ($('#statPlayed')) $('#statPlayed').textContent = String(state.stats.played); if ($('#statInstalls')) $('#statInstalls').textContent = String(state.stats.installs); if ($('#statTime')) $('#statTime').textContent = `${Math.floor(state.stats.time / 60000)}m`; if ($('#statMember')) $('#statMember').textContent = memberLevel(); refreshIcons(card);
   }
 
@@ -1208,7 +1221,10 @@ function switchSocialView() {
       route = legacy[route];
     }
     const valid = ['home', 'eagler', 'games', 'quickq', 'social', 'cloud', 'updates', 'admin', 'settings']; state.route = valid.includes(route) ? route : 'home';
-    if (location.hash !== `#${state.route}`) history.replaceState(null, '', `#${state.route}`);
+    // A cloaked window is an about:blank document that inherited this origin.
+    // replaceState there would rewrite its URL back to the site, which is the
+    // one thing the cloak exists to avoid. Keep the route in memory instead.
+    if (!window.__CLOAKED__ && location.hash !== `#${state.route}`) history.replaceState(null, '', `#${state.route}`);
     $$('.view').forEach((view) => view.classList.toggle('active', view.dataset.view === state.route)); $$('.nav-item, .dock-item').forEach((button) => button.classList.toggle('active', button.dataset.route === state.route));
     document.body.classList.toggle('social-route', state.route === 'social');
     syncNavCondense();
@@ -2108,7 +2124,7 @@ function switchSocialView() {
     if (!detail) return;
     const body = detail.querySelector('#ghDetailBody');
     body.innerHTML =
-      `<div class="gh-detail-card"><div class="gh-detail-card-head"><div><span class="eyebrow">DECODED VALUE</span><strong>${esc(info.kind)}</strong><small>${esc(info.note || 'Raw value')}</small></div><button class="btn gh-mini" type="button" data-gh-copy>${icon('copy')} Copy decoded</button></div><pre>${esc(info.preview)}</pre></div>` +
+      `<div class="gh-detail-card"><div class="gh-detail-card-head"><div><strong>${esc(info.kind)}</strong><small>${esc(info.note || 'Raw value')}</small></div><button class="btn gh-mini" type="button" data-gh-copy>${icon('copy')} Copy decoded</button></div><pre>${esc(info.preview)}</pre></div>` +
       `<div class="gh-detail-card"><div class="gh-detail-card-head"><div><strong>Edit raw value</strong><small>Saved directly to ${scope}Storage for this origin.</small></div><span class="gh-size">${value.length.toLocaleString()} chars</span></div><textarea class="gh-input gh-detail-input" spellcheck="false" data-gh-value>${esc(value)}</textarea><div class="gh-detail-actions"><button class="btn primary" type="button" data-gh-save>${icon('save')} Save changes</button><button class="btn gh-danger" type="button" data-gh-del>${icon('trash-2')} Delete key</button><span class="gh-detail-msg" data-gh-msg></span></div></div>`;
     refreshIcons(body);
     body.querySelector('[data-gh-copy]').onclick = () => ghCopy(info.preview, key);
@@ -2188,7 +2204,7 @@ function switchSocialView() {
     if (!detail) return;
     const body = detail.querySelector('#ghDetailBody');
     body.innerHTML =
-      `<div class="gh-detail-card"><div class="gh-detail-card-head"><div><span class="eyebrow">DECODED VALUE</span><strong>${esc(info.kind)}</strong><small>${esc(info.note || 'IndexedDB value')}</small></div><button class="btn gh-mini" type="button" data-gh-copy>${icon('copy')} Copy decoded</button></div><pre>${esc(info.preview)}</pre></div>` +
+      `<div class="gh-detail-card"><div class="gh-detail-card-head"><div><strong>${esc(info.kind)}</strong><small>${esc(info.note || 'IndexedDB value')}</small></div><button class="btn gh-mini" type="button" data-gh-copy>${icon('copy')} Copy decoded</button></div><pre>${esc(info.preview)}</pre></div>` +
       (editable
         ? `<div class="gh-detail-card"><div class="gh-detail-card-head"><div><strong>Edit ${esc(editable.kind)} record</strong><small>The value type is preserved when saved.</small></div></div><textarea class="gh-input gh-detail-input" spellcheck="false" data-gh-value>${esc(editable.text)}</textarea><div class="gh-detail-actions"><button class="btn primary" type="button" data-gh-save>${icon('save')} Save record</button><button class="btn gh-danger" type="button" data-gh-del>${icon('trash-2')} Delete record</button><span class="gh-detail-msg" data-gh-msg></span></div></div>`
         : `<div class="gh-detail-card"><div class="gh-detail-card-head"><div><strong>Read-only record</strong><small>Binary, inline-key and complex records are shown for inspection only. Local and session values can still be edited directly.</small></div></div></div>`);
@@ -2369,7 +2385,7 @@ function switchSocialView() {
       `<div class="gh-add" id="ghAdd" hidden><input id="ghNewKey" class="gh-input" placeholder="New key" autocomplete="off" spellcheck="false"><textarea id="ghNewValue" class="gh-input" rows="2" placeholder="Value (plain text, JSON, Base64…)" spellcheck="false"></textarea><button class="btn primary gh-wide" type="button" data-gh-add>${icon('plus')} Add / overwrite for this game</button></div>` +
       `<div class="gh-list" id="ghList"></div>` +
       `<div class="gh-foot"><div class="gh-foot-actions"><button class="btn" type="button" data-gh-reload>${icon('rotate-cw')} Reload game</button><button class="btn gh-danger" type="button" data-gh-wipe data-gh-storage-only>${icon('trash-2')} Wipe this game</button></div><small data-gh-note>Only storage owned by this game is shown. Edits write straight to this origin.</small></div>` +
-      `</div><section class="gh-detail" id="ghDetail" hidden><div class="gh-detail-head"><button class="gh-back" type="button" data-gh-back>${icon('arrow-left')} Back</button><div class="gh-detail-id"><span class="eyebrow">STORAGE RECORD</span><strong id="ghDetailTitle"></strong><small id="ghDetailMeta"></small></div><span class="gh-badges" id="ghDetailBadges"></span></div><div class="gh-detail-body" id="ghDetailBody"></div></section></div><span class="confer-window-grip" aria-hidden="true">${icon('grip-horizontal')}</span>`;
+      `</div><section class="gh-detail" id="ghDetail" hidden><div class="gh-detail-head"><button class="gh-back" type="button" data-gh-back>${icon('arrow-left')} Back</button><div class="gh-detail-id"><strong id="ghDetailTitle"></strong><small id="ghDetailMeta"></small></div><span class="gh-badges" id="ghDetailBadges"></span></div><div class="gh-detail-body" id="ghDetailBody"></div></section></div><span class="confer-window-grip" aria-hidden="true">${icon('grip-horizontal')}</span>`;
     document.body.appendChild(panel);
     refreshIcons(panel);
     window.FlashFloatWindow?.wire(panel, {
@@ -2476,7 +2492,7 @@ function switchSocialView() {
   async function loadUserProfile(user) {
     state.user = user || null; state.profile = {}; const db = window.__flashFirebase?.db;
     if (user && db) { try { const snapshot = await db.collection('users').doc(user.uid).get(); if (snapshot.exists) state.profile = snapshot.data() || {}; } catch { /* profile document is optional */ } }
-    renderProfile(); updateAdminVisibility(); ghSync(); state.notifications = user ? await FlashData.loadNotifications(user.uid) : []; renderNotifications(); if (state.route === 'admin') await renderAdmin();
+    renderProfile(); updateAdminVisibility(); ghSync(); state.notifications = user ? await FlashData.loadNotifications(user.uid) : []; renderNotifications(); ensureWarningGate(); if (state.route === 'admin') await renderAdmin();
     const blocked = await enforceExclusions();
     if (blocked) stopLiveAccessWatch();
     else await enforceMaintenance();
@@ -2510,7 +2526,77 @@ function switchSocialView() {
     renderAnnouncement();
   }
 
-  function renderNotifications() { const list = $('#notificationList'); if (list) { list.innerHTML = state.notifications.length ? state.notifications.map((n) => `<article class="notification-item"><div class="notification-icon">${icon('bell')}</div><div><strong>${esc(n.title || 'Notification')}</strong><p>${esc(n.message || n.body || '')}</p></div></article>`).join('') : emptyState('All caught up', 'You have no new notifications.', 'bell-off'); refreshIcons(list); } updateNotifBadge(); }
+  function timeAgo(value) {
+    const t = Number(value || 0);
+    if (!t) return '';
+    const diff = Math.max(0, Date.now() - t);
+    const mins = Math.round(diff / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hours = Math.round(mins / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.round(hours / 24);
+    if (days < 7) return `${days}d ago`;
+    return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  const NOTIF_ICONS = { warning: 'triangle-alert', moderator: 'shield', info: 'bell' };
+  function renderNotifications() {
+    const list = $('#notificationList');
+    if (list) {
+      const items = (state.notifications || []).slice().sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+      list.innerHTML = items.length
+        ? items.map((n) => {
+          const type = String(n.type || n.kind || 'info');
+          return `<article class="notification-item notification-${esc(type)}${n.read ? ' is-read' : ''}">
+            <span class="notification-icon">${icon(NOTIF_ICONS[type] || 'bell')}</span>
+            <div class="notification-copy"><div class="notification-meta"><strong>${esc(n.title || 'Notification')}</strong>${n.createdAt ? `<time>${esc(timeAgo(n.createdAt))}</time>` : ''}</div><p>${esc(n.message || n.body || '')}</p></div>
+            ${n.read ? '' : '<span class="notification-dot" aria-label="Unread"></span>'}
+          </article>`;
+        }).join('')
+        : emptyState('All caught up', 'You have no new notifications.', 'bell-off');
+      refreshIcons(list);
+    }
+    updateNotifBadge();
+  }
+
+  /* Warnings are not a feed item you can scroll past: they open a blocking
+   * sheet that only closes when acknowledged. The acknowledgement is written
+   * to Firestore when the rules allow it, and always kept locally so a failed
+   * write never resurrects the same warning on the next reload. */
+  const WARNING_ACK_KEY = 'flashgames.warnings.ack.v1';
+  function warningAcks() { try { return JSON.parse(localStorage.getItem(WARNING_ACK_KEY) || '{}') || {}; } catch { return {}; } }
+  function pendingWarning() {
+    const acks = warningAcks();
+    return (state.notifications || [])
+      .filter((n) => String(n.type || n.kind || '') === 'warning' && !n.read && !acks[n.id])
+      .sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0))[0] || null;
+  }
+  function ensureWarningGate() {
+    const existing = document.getElementById('warningGate');
+    if (existing) existing.remove();
+    const note = pendingWarning();
+    if (!note) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-backdrop warning-gate';
+    wrap.id = 'warningGate';
+    wrap.innerHTML = `<section class="warning-card" role="alertdialog" aria-modal="true" aria-labelledby="warningGateTitle">
+      <header class="warning-head"><span class="warning-mark">${icon('triangle-alert')}</span><div><h2 id="warningGateTitle">${esc(note.title || 'Warning from moderation')}</h2><p>${esc(note.message || note.body || '')}</p></div></header>
+      <p class="warning-foot">${note.createdAt ? `Sent ${esc(timeAgo(note.createdAt))}. ` : ''}A moderator sent this to your account. It stays here until you acknowledge it.</p>
+      <div class="dialog-actions"><button class="btn primary" id="warningAck" type="button">I understand</button></div>
+    </section>`;
+    document.body.appendChild(wrap);
+    refreshIcons(wrap);
+    wrap.querySelector('#warningAck').onclick = async () => {
+      const acks = warningAcks(); acks[note.id] = Date.now();
+      try { localStorage.setItem(WARNING_ACK_KEY, JSON.stringify(acks)); } catch {}
+      note.read = true;
+      try { await window.__flashFirebase?.db?.collection('notifications').doc(note.id).update({ read: true, readAt: Date.now() }); } catch {}
+      wrap.remove();
+      renderNotifications();
+      ensureWarningGate();
+    };
+    wrap.querySelector('#warningAck').focus();
+  }
 
   function toggleNotifDrop(force) {
     const drop = $('#notifDrop'); if (!drop) return;
@@ -2520,11 +2606,49 @@ function switchSocialView() {
   }
 
   /* ---------- member exclusions: ban / suspension / kick (5.4.3 ops deck) ---------- */
-  function paintExclusion(kind, title, blurb, note) {
+  const EXCLUSION_TIPS = {
+    ban: [
+      'Send an appeal from the button below; include your account email and what you were doing at the time.',
+      'A moderator reviews appeals in the order they arrive — the reply goes to your account email.',
+      'Do not create another account to get around this; that is treated as evasion and closes the appeal.'
+    ],
+    susp: [
+      'Wait for the date above — access returns automatically when the suspension ends.',
+      'If you think this was a mistake, contact support from the button below and include your account email.'
+    ],
+    kick: [
+      'Sign in again to continue; the session, not the account, was ended.',
+      'If this keeps happening, contact support and say what you were doing when you were removed.'
+    ]
+  };
+  function paintExclusion(kind, title, blurb, reason) {
     const main = $('#app'); if (!main) return;
     document.body.classList.remove('player-open'); // close any live game layer behind the screen
     const overlay = $('#playerOverlay'); if (overlay) overlay.hidden = true;
-    main.innerHTML = `<section class="maintenance glass exclusion exclusion-${kind}"><div class="exclusion-lamp" aria-hidden="true"></div><span class="eyebrow">FLASH GAMES · ACCESS CONTROL</span><h1>${title}</h1><p>${blurb}</p>${note ? `<p class="exclusion-note">${note}</p>` : ''}<button class="btn" id="exclusionRefresh">${icon('refresh-cw')} Re-check status</button></section>`;
+    const tags = { ban: 'Account banned', susp: 'Account suspended', kick: 'Session ended' };
+    const tips = EXCLUSION_TIPS[kind] || EXCLUSION_TIPS.ban;
+    main.innerHTML = `<section class="exclusion exclusion-${kind}">
+      <div class="exclusion-card">
+        <header class="exclusion-head">
+          <span class="exclusion-tag">${esc(tags[kind] || 'Access')}</span>
+          <h1>${title}</h1>
+          <p>${blurb}</p>
+        </header>
+        <section class="exclusion-block">
+          <h2>Reason</h2>
+          <p>${reason ? esc(reason) : 'No reason was recorded for this action.'}</p>
+        </section>
+        <section class="exclusion-block">
+          <h2>What you can do</h2>
+          <ul>${tips.map((tip) => `<li>${tip}</li>`).join('')}</ul>
+        </section>
+        <div class="exclusion-actions">
+          <button class="btn primary" type="button" data-open-support>${icon('life-buoy')} Contact support</button>
+          <button class="btn" type="button" id="exclusionRefresh">${icon('refresh-cw')} Check again</button>
+        </div>
+        <p class="exclusion-ref">Reference ${esc(String(state.user?.uid || 'guest').slice(0, 10))}</p>
+      </div>
+    </section>`;
     $('#exclusionRefresh')?.addEventListener('click', () => location.reload());
     refreshIcons(main);
   }
@@ -2539,16 +2663,16 @@ function switchSocialView() {
       try { await window.__flashFirebase?.auth?.signOut?.(); } catch {}
       state.user = null; state.profile = {};
       renderProfile(); updateAdminVisibility(); // runs before painting so nav refresh never repaints the screen
-      paintExclusion('kick', 'You were kicked.', 'A moderator removed your session from Flash Games.', p.kickReason ? `Reason: ${esc(p.kickReason)}` : '');
+      paintExclusion('kick', 'You were kicked.', 'A moderator removed your session from Flash Games.', p.kickReason || '');
       return true;
     }
     if (p.banned || p.disabled) {
-      paintExclusion('ban', 'Account banned.', 'This account is blocked from Flash Games.', p.banReason ? `Reason: ${esc(p.banReason)}` : '');
+      paintExclusion('ban', 'Account banned.', 'This account is blocked from Flash Games.', p.banReason || '');
       return true;
     }
     const susp = Number(p.suspendedUntil || 0);
     if (susp > Date.now()) {
-      paintExclusion('susp', 'Account suspended.', `You are suspended until ${new Date(susp).toLocaleString()}.`, p.suspendReason ? `Reason: ${esc(p.suspendReason)}` : '');
+      paintExclusion('susp', 'Account suspended.', `You are suspended until ${new Date(susp).toLocaleString()}.`, p.suspendReason || '');
       return true;
     }
     return false;
@@ -2601,8 +2725,8 @@ function switchSocialView() {
     const maintenance = await window.FlashAdmin?.readMaintenance(); if (!maintenance?.enabled) return; const main = $('#app'); if (!main) return;
     const shutdown = String(maintenance.mode || 'maintenance') === 'shutdown';
     main.innerHTML = shutdown
-      ? `<section class="maintenance glass shutdown"><div class="maintenance-icon">${icon('power')}</div><span class="eyebrow">SERVICE SUSPENDED</span><h1>Flash Games has been shut down.</h1><p>${esc(maintenance.message || 'The service is temporarily offline. Check back later.')}</p><button class="btn" id="maintenanceRefresh">${icon('power')} Try to power on</button></section>`
-      : `<section class="maintenance glass"><div class="maintenance-icon">${icon('wrench')}</div><span class="eyebrow">TEMPORARILY UNAVAILABLE</span><h1>Flash Games is updating.</h1><p>${esc(maintenance.message || 'Please check back soon.')}</p><button class="btn" id="maintenanceRefresh">${icon('refresh-cw')} Check again</button></section>`;
+      ? `<section class="maintenance glass shutdown"><div class="maintenance-icon">${icon('power')}</div><h1>Flash Games has been shut down.</h1><p>${esc(maintenance.message || 'The service is temporarily offline. Check back later.')}</p><button class="btn" id="maintenanceRefresh">${icon('power')} Try to power on</button></section>`
+      : `<section class="maintenance glass"><div class="maintenance-icon">${icon('wrench')}</div><h1>Flash Games is updating.</h1><p>${esc(maintenance.message || 'Please check back soon.')}</p><button class="btn" id="maintenanceRefresh">${icon('refresh-cw')} Check again</button></section>`;
     $('#maintenanceRefresh')?.addEventListener('click', () => location.reload()); refreshIcons(main);
   }
 
@@ -2734,7 +2858,7 @@ function switchSocialView() {
     backdrop.id = 'optimizerBackdrop'; backdrop.className = 'modal-backdrop';
     backdrop.innerHTML =
       `<section class="modal-card optimizer-card" role="dialog" aria-modal="true">` +
-      `<div class="panel-head"><div><span class="eyebrow">SETUP OPTIMIZER</span><h2>Get your target FPS</h2></div><button class="icon-btn" data-optimizer-close aria-label="Close"><i data-lucide="x"></i></button></div>` +
+      `<div class="panel-head"><div><h2>Get your target FPS</h2></div><button class="icon-btn" data-optimizer-close aria-label="Close"><i data-lucide="x"></i></button></div>` +
       `<div id="optimizerBody"></div>` +
       `<p class="panel-note" id="optimizerStatus"></p></section>`;
     document.body.appendChild(backdrop);
@@ -2866,7 +2990,7 @@ function switchSocialView() {
       backdrop.id = 'optimizerNotice'; backdrop.className = 'modal-backdrop';
       backdrop.innerHTML =
         `<section class="modal-card" role="dialog" aria-modal="true">` +
-        `<div class="panel-head"><div><span class="eyebrow">NEW IN 5.4.3</span><h2>Setup Optimizer</h2></div><button class="icon-btn" data-ozn-close aria-label="Close"><i data-lucide="x"></i></button></div>` +
+        `<div class="panel-head"><div><h2>Setup Optimizer</h2></div><button class="icon-btn" data-ozn-close aria-label="Close"><i data-lucide="x"></i></button></div>` +
         `<p class="panel-note">A guided walkthrough: quick device tests, you set a target FPS, and Flash Games tunes itself to reach it — or better.</p>` +
         `<label class="cloak-ask-toggle"><input type="checkbox" id="optimizerDontNotice"><span><strong>Don't show again</strong><small>Dismisses this startup prompt for good.</small></span></label>` +
         `<div class="dialog-actions"><button class="btn" id="optimizerLater">Not now</button><button class="btn primary" id="optimizerGo"><i data-lucide="sliders-horizontal"></i> Open it</button></div></section>`;
@@ -3328,7 +3452,7 @@ function switchSocialView() {
     bd.className = 'modal-backdrop';
     bd.innerHTML =
       `<section class="modal-card gm-editor-card" role="dialog" aria-modal="true">` +
-      `<div class="panel-head"><div><span class="eyebrow">GAME MODE</span><h2>Build your game HUD</h2></div><button class="icon-btn" data-gm-close aria-label="Close"><i data-lucide="x"></i></button></div>` +
+      `<div class="panel-head"><div><h2>Build your game HUD</h2></div><button class="icon-btn" data-gm-close aria-label="Close"><i data-lucide="x"></i></button></div>` +
       `<div class="gm-editor-grid">` +
       `<div class="gm-stage">` +
       `<div class="gm-preview" data-gm-preview><div class="gm-sky"></div><div class="gm-sun"></div><div class="gm-floor"></div><div class="gm-grid"></div><div class="gm-horizon"></div><span class="gm-empty" data-gm-empty hidden>Nothing here yet — add a widget from the right.</span></div>` +
@@ -3749,7 +3873,7 @@ function switchSocialView() {
     bd.className = 'modal-backdrop';
     bd.innerHTML =
       `<section class="modal-card" role="dialog" aria-modal="true">` +
-      `<div class="panel-head"><div><span class="eyebrow">NEW IN 5.4.4</span><h2>Game Mode</h2></div><button class="icon-btn" data-gmn-close aria-label="Close"><i data-lucide="x"></i></button></div>` +
+      `<div class="panel-head"><div><h2>Game Mode</h2></div><button class="icon-btn" data-gmn-close aria-label="Close"><i data-lucide="x"></i></button></div>` +
       `<p class="panel-note">Build your own in-game HUD: 17 widget types — FPS, frame time, keystrokes, input stats, controller, clock, date, session timer, stopwatch, connection, battery, memory, now playing and Confer — plus your own notes, counters and links. Style each one, drag it anywhere, and use the Mods tab for brightness.</p>` +
       `<label class="cloak-ask-toggle"><input type="checkbox" id="gmDontNotice"><span><strong>Don't show again</strong><small>Dismisses this startup prompt for good.</small></span></label>` +
       `<div class="dialog-actions"><button class="btn" data-gmn-later type="button">Not now</button><button class="btn primary" data-gmn-go type="button"><i data-lucide="gamepad-2"></i> Set it up in Settings</button></div></section>`;
@@ -3774,6 +3898,9 @@ function switchSocialView() {
   function askCloakOnBoot() {
     try {
       if (window.__CLOAKED__) return;
+      // The sign-in gate covers the app and swallows its clicks, so a prompt
+      // underneath it can never be answered. Offer the cloak once usable.
+      if (document.body.classList.contains('gated')) return;
       const choice = localStorage.getItem('flashgames.cloak.auto');
       if (choice === '0') return;                       // never
       if (choice === '1' && window.FlashCloak) { window.FlashCloak.launch(); return; } // always
@@ -3782,7 +3909,7 @@ function switchSocialView() {
       backdrop.id = 'cloakAskBackdrop'; backdrop.className = 'modal-backdrop';
       backdrop.innerHTML =
         `<section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cloakAskTitle">` +
-        `<div class="panel-head"><div><span class="eyebrow">CLOAK</span><h2 id="cloakAskTitle">Browse under about:blank?</h2></div><button class="icon-btn" data-cloak-later aria-label="Close"><i data-lucide="x"></i></button></div>` +
+        `<div class="panel-head"><div><h2 id="cloakAskTitle">Browse under about:blank?</h2></div><button class="icon-btn" data-cloak-later aria-label="Close"><i data-lucide="x"></i></button></div>` +
         `<p class="panel-note">Flash Games runs natively inside about:blank — every script, game and save loads directly into it. An app-style window hides the address bar completely. Your current window stays untouched.</p>` +
         `<label class="cloak-ask-toggle"><input type="checkbox" id="cloakDontAsk"><span><strong>Don't show this again</strong><small>Apply this answer at every startup.</small></span></label>` +
         `<div class="dialog-actions"><button class="btn" id="cloakLater">Not now</button><button class="btn primary" id="cloakYes"><i data-lucide="ghost"></i> Open app window</button></div></section>`;
@@ -3917,9 +4044,11 @@ function switchSocialView() {
           // no leftover <script src> or <link> pointing back home. <base> keeps
           // the runtime fetches the app genuinely needs (game packs,
           // clients.json, wasm) resolving against this origin.
+          // Revalidate rather than trust the HTTP cache: a stale app.js here
+          // would boot the previous build inside the blank window.
           const readAsset = async (path) => {
             try {
-              const res = await fetch(path, { cache: 'force-cache' });
+              const res = await fetch(path, { cache: 'no-cache' });
               return res.ok ? await res.text() : '';
             } catch { return ''; }
           };
@@ -3987,15 +4116,40 @@ function switchSocialView() {
           // Append at the end of <body> instead of searching for the closing
           // tag as text: the inlined app.js source itself contains "</body>".
           shellDoc.body.insertAdjacentHTML('beforeend', exitScript);
-          const shell = '<!doctype html>\n' + shellDoc.documentElement.outerHTML;
-
           try {
             if (appLike) { try { win.resizeTo(W, H); win.moveTo(winLeft, winTop); } catch {} }
             const doc = win.document;
-            doc.open(); doc.write(shell); doc.close();
+            // document.open()/write() rewrites an about:blank window's address
+            // to the creator's URL (its fallback base URL), which is exactly
+            // what the cloak must not do. Build the document in place instead:
+            // markup goes in inert, then scripts run in source order so each
+            // external one finishes before the next starts.
+            doc.head.innerHTML = shellDoc.head.innerHTML;
+            doc.body.innerHTML = shellDoc.body.innerHTML;
+            for (const source of [...shellDoc.querySelectorAll('script')]) {
+              const el = doc.createElement('script');
+              for (const attr of source.attributes) el.setAttribute(attr.name, attr.value);
+              el.textContent = source.textContent;
+              if (source.getAttribute('src')) {
+                const loaded = new Promise((resolve) => { el.onload = resolve; el.onerror = resolve; });
+                doc.head.appendChild(el);
+                await loaded;
+              } else {
+                doc.head.appendChild(el);
+              }
+            }
+            doc.title = shellDoc.title || 'Flash Games';
+            // The scripts above ran after this document had already finished
+            // loading, so its DOMContentLoaded has been and gone. The app boots
+            // on that event; replay it or the window stays a dead shell.
+            if (doc.readyState !== 'loading') {
+              doc.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
+              try { win.dispatchEvent(new Event('load')); } catch {}
+            }
             if (appLike) { try { win.focus(); } catch {} }
             toast('Cloaked', effectiveApp ? 'Flash Games is running natively in a blank app window. Press Shift+End to blank it.' : 'Flash Games is running in a blank window. Press Shift+End to blank it.', 'success');
-          } catch (error) { fallback('This window could not be written, so it was left empty.'); try { win.close(); } catch {} toast('Cloak failed', error.message || 'The window could not be written.', 'error'); }
+            return win;
+          } catch (error) { fallback('This window could not be written, so it was left empty.'); try { win.close(); } catch {} toast('Cloak failed', error.message || 'The window could not be written.', 'error'); return null; }
         }
       });
     } catch {}

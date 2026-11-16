@@ -446,7 +446,7 @@
     backdrop.className = 'modal-backdrop';
     backdrop.id = 'diagBackdrop';
     backdrop.innerHTML =
-      `<section class="modal-card diag-modal" role="dialog" aria-modal="true"><div class="panel-head"><div><span class="eyebrow">SYSTEM HEALTH</span><h2>Diagnostics</h2><p class="panel-note" id="diagSummary">Collecting device and network info…</p></div>` +
+      `<section class="modal-card diag-modal" role="dialog" aria-modal="true"><div class="panel-head"><div><h2>Diagnostics</h2><p class="panel-note" id="diagSummary">Collecting device and network info…</p></div>` +
       `<button class="icon-btn" id="closeDiag" aria-label="Close">${icon('x')}</button></div>` +
       `<div class="diag-grid">` +
       `<div class="diag-card"><h4>${icon('laptop')}Device</h4><div class="diag-rows" id="diagDevice"></div></div>` +
@@ -521,7 +521,7 @@
     backdrop.id = 'customInstallBackdrop';
     backdrop.innerHTML =
       `<section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="customInstallTitle">` +
-      `<div class="panel-head"><div><span class="eyebrow">CUSTOM GAME</span><h2 id="customInstallTitle">Install from URL</h2></div>` +
+      `<div class="panel-head"><div><h2 id="customInstallTitle">Install from URL</h2></div>` +
       `<button class="icon-btn" data-custom-close aria-label="Close">${icon('x')}</button></div>` +
       `<div class="form-grid"><label>Game URL<input id="customGameUrl" type="url" placeholder="https://…/game.html" autocomplete="url"></label>` +
       `<label>Name<input id="customGameName" type="text" placeholder="My Game"></label>` +
@@ -580,7 +580,7 @@
     backdrop.className = 'modal-backdrop';
     backdrop.id = 'flashStatsBackdrop';
     backdrop.innerHTML =
-      `<section class="modal-card" role="dialog" aria-modal="true"><div class="panel-head"><div><span class="eyebrow">ACTIVITY</span><h2>Your stats</h2></div>` +
+      `<section class="modal-card" role="dialog" aria-modal="true"><div class="panel-head"><div><h2>Your stats</h2></div>` +
       `<button class="icon-btn" id="closeFlashStats" aria-label="Close">${icon('x')}</button></div>` +
       `<div class="stats-grid"><div><strong id="flashStatPlayed">0</strong><span>Games played</span></div>` +
       `<div><strong id="flashStatInstalls">0</strong><span>Installed</span></div>` +

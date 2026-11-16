@@ -507,7 +507,7 @@
     target.innerHTML =
       `<div class="ops-deck">${rail}` +
       `<main class="ops-main">` +
-      `<header class="ops-pagehead"><div><span class="eyebrow">ADMINISTRATION</span><h1>Admin console</h1><p>Manage members, service availability, and developer access.</p></div><span class="ops-note">${user?.email ? esc(user.email) : 'Signed out'}</span></header>` +
+      `<header class="ops-pagehead"><div><h1>Admin console</h1><p>Manage members, service availability, and developer access.</p></div><span class="ops-note">${user?.email ? esc(user.email) : 'Signed out'}</span></header>` +
       `${pulsePane}${membersPane}${powerPane}${accessPane}</main></div>`;
 
     if (state.loadError && !state.users.length) {

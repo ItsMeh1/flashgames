@@ -215,7 +215,7 @@
     gate.innerHTML =
       `<div class="flash-gate-card" role="dialog" aria-modal="true" aria-labelledby="flashGateTitle">` +
       `<span class="brand-mark large"><img src="./offline/logo.png" alt=""></span>` +
-      `<span class="eyebrow">FLASH GAMES</span><h1 id="flashGateTitle">Restricted area</h1>` +
+      `<h1 id="flashGateTitle">Restricted area</h1>` +
       `<p class="panel-note">Sign in with your account, or enter a developer code to continue.</p>` +
       `<form id="flashGateAuth"><label>Email<input id="flashGateEmail" type="email" autocomplete="email" placeholder="you@example.com" required></label>` +
       `<label>Password<input id="flashGatePassword" type="password" autocomplete="current-password" placeholder="••••••••" required></label>` +
