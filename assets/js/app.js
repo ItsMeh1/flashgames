@@ -2733,6 +2733,10 @@ function switchSocialView() {
   }
 
   function handleClick(event) {
+    // Settings is re-rendered on every visit, which drops per-node listeners.
+    // The cloak rows are handled here so a fresh row still launches.
+    if (event.target.closest('.cloak-launch')) { try { localStorage.setItem('flashgames.cloak.mode', 'app'); } catch {} window.FlashCloak?.launch?.('app'); return; }
+    if (event.target.closest('.cloak-launch-tab')) { try { localStorage.setItem('flashgames.cloak.mode', 'tab'); } catch {} window.FlashCloak?.launch?.('tab'); return; }
     const notifDrop = $('#notifDrop');
     if (notifDrop && !notifDrop.hidden && !event.target.closest('#notifDrop') && !event.target.closest('#openNotifications')) { notifDrop.hidden = true; }
     if (event.target.closest('#notifClose')) { notifDrop.hidden = true; return; }
@@ -2773,8 +2777,6 @@ function switchSocialView() {
     $$('.toggle-motion').forEach((row) => row.addEventListener('click', () => { state.motion = !state.motion; localStorage.setItem('flashgames.motion', state.motion ? '1' : '0'); applyPreferences(); }));
     $$('.toggle-performance').forEach((row) => row.addEventListener('click', () => { state.performance = !state.performance; localStorage.setItem('flashgames.performance', state.performance ? '1' : '0'); applyPreferences(); }));
     $$('.toggle-cloak-auto').forEach((row) => row.addEventListener('click', () => { state.cloakAuto = !state.cloakAuto; localStorage.setItem('flashgames.cloak.auto', state.cloakAuto ? '1' : '0'); applyPreferences(); }));
-    $$('.cloak-launch').forEach((row) => row.addEventListener('click', () => { try { localStorage.setItem('flashgames.cloak.mode', 'app'); } catch {} window.FlashCloak?.launch?.('app'); }));
-    $$('.cloak-launch-tab').forEach((row) => row.addEventListener('click', () => { try { localStorage.setItem('flashgames.cloak.mode', 'tab'); } catch {} window.FlashCloak?.launch?.('tab'); }));
     $$('.optimizer-open').forEach((row) => row.addEventListener('click', () => openOptimizer()));
     $$('.clear-library').forEach((row) => row.addEventListener('click', () => confirmDialog('Clear library?', 'All locally installed game files will be removed.', async () => { await FlashGamesStore.clearGameCache(); await loadInstalled(); renderProfile(); toast('Library cleared', 'Your installed games were removed.', 'success'); setRoute('games'); }, true)));
   }
@@ -4076,10 +4078,8 @@ function switchSocialView() {
           const codes = await Promise.all(assets.map((asset) => readAsset(asset.url)));
           if (!assets.length || codes.some((code) => !code)) { fallback('The app files could not be read into this window, so it was left empty.'); toast('Cloak unavailable', 'The app files could not be read into this blank window.', 'error'); return; }
 
-          const safeJs = (code) => String(code).replace(/<\/script/gi, '<\\/script');
-          // Swap the elements themselves, so what lands in the blank window
-          // carries the app's code and styles as text. External CDN tags are
-          // left exactly as they are; nothing local survives as a reference.
+          // Carry local code and styles as text. No escaping is needed: these
+          // strings are assigned to textContent and never parsed as markup.
           assets.forEach(({ el }, index) => {
             if (el.tagName === 'LINK') {
               const style = shellDoc.createElement('style');
@@ -4090,31 +4090,21 @@ function switchSocialView() {
             const script = shellDoc.createElement('script');
             const type = el.getAttribute('type');
             if (type) script.setAttribute('type', type);
-            script.textContent = safeJs(codes[index]);
+            script.textContent = codes[index];
             el.replaceWith(script);
           });
 
           const baseHref = String(location.href).replace(/[?#].*$/, '').replace(/[^/]*$/, '').replace(/"/g, '%22');
 
-          // An iframe that resolves against <base> is literally the site inside
-          // the blank window. Every same-origin frame is fetched once here and
-          // re-served from memory instead: as srcdoc for frames already in the
-          // markup, and through __flashCloakPages for frames the app creates
-          // later (Confer, Discord). Nothing in the document points home.
-          const frameTargets = [...shellDoc.querySelectorAll('iframe[src]')]
-            .map((el) => ({ el, url: localUrl(el.getAttribute('src')) }))
-            .filter((frame) => frame.url);
-          const extraPages = ['./pages/confer.html', './pages/discord.html']
+          // A frame that resolves against <base> is literally the site inside
+          // the blank window. The two social pages are carried as text instead,
+          // so the app can frame them from memory and never from the origin.
+          const pageUrls = ['./pages/confer.html', './pages/discord.html']
             .map((path) => localUrl(new URL(path, location.href).href))
-            .filter((url) => url && !frameTargets.some((frame) => frame.url === url));
-          const frameUrls = [...frameTargets.map((frame) => frame.url), ...extraPages];
-          const frameDocs = await Promise.all(frameUrls.map((url) => readAsset(url)));
+            .filter(Boolean);
+          const pageDocs = await Promise.all(pageUrls.map((url) => readAsset(url)));
           const pageMap = {};
-          frameUrls.forEach((url, index) => { if (frameDocs[index]) pageMap[url] = frameDocs[index]; });
-          frameTargets.forEach((frame) => {
-            frame.el.removeAttribute('src');
-            if (pageMap[frame.url]) frame.el.setAttribute('srcdoc', pageMap[frame.url]);
-          });
+          pageUrls.forEach((url, index) => { if (pageDocs[index]) pageMap[url] = pageDocs[index]; });
           // Later src assignments follow the same rule: blob/about/data are left
           // alone (games live there), any other same-origin URL is served from
           // memory or blanked — never framed from the site.
