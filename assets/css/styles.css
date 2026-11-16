@@ -340,10 +340,11 @@ textarea { background: var(--surface); border: 1px solid var(--line); border-rad
 .stats-grid strong { display: block; font-size: 19px; font-weight: 750; letter-spacing: -.02em; }
 .stats-grid span { font-size: 12px; color: var(--muted); }
 .notification-list { display: flex; flex-direction: column; gap: 8px; }
-.notification-item { position: relative; display: flex; gap: 12px; padding: 11px 12px 11px 11px; border: 1px solid var(--line); border-left: 2px solid transparent; border-radius: 10px; transition: background-color .14s var(--ease-soft), border-color .14s var(--ease-soft); }
+.notification-item { position: relative; display: flex; gap: 12px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; transition: background-color .14s var(--ease-soft), border-color .14s var(--ease-soft); }
 .notification-item:hover { background: rgba(127, 127, 150, .06); }
-.notification-item:not(.is-read) { border-left-color: var(--accent); }
-.notification-item.is-read { border-left-color: transparent; }
+/* Unread is one mark, drawn inside the row so the panel's own border reset
+ * (which removes the item outline) cannot erase it. */
+.notification-item:not(.is-read) { box-shadow: inset 2px 0 0 var(--accent); }
 .notification-item.is-read .notification-copy p, .notification-item.is-read .notification-meta strong { color: var(--muted); font-weight: 500; }
 .notification-icon { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: rgba(127, 127, 150, .1); color: var(--muted); }
 .notification-icon svg { width: 15px; height: 15px; }
@@ -352,7 +353,7 @@ textarea { background: var(--surface); border: 1px solid var(--line); border-rad
 .notification-meta strong { font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
 .notification-meta time { flex: none; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .notification-copy p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
-.notification-item.notification-warning:not(.is-read) { border-left-color: var(--warn); }
+.notification-item.notification-warning:not(.is-read) { box-shadow: inset 2px 0 0 var(--warn); }
 .notification-item.notification-warning .notification-icon { background: rgba(251, 191, 36, .14); color: var(--warn); }
 .notification-item.notification-moderator .notification-icon { color: var(--accent-ink); background: rgba(var(--accent-rgb), .12); }
 .notification-item.is-read .notification-icon { color: var(--faint); background: rgba(127, 127, 150, .07); }
@@ -974,6 +975,7 @@ html, body { overflow-x: clip; }
 .notif-drop .panel-head { margin-bottom: 8px; }
 .notif-drop .notification-list { display: grid; gap: 8px; }
 .notif-drop .notification-item { border: 0; }
+html[data-ui="v2"] .notif-drop.glass { border-radius: 14px; }
 @media (max-width: 640px) { .notif-drop { top: 60px; right: 10px; } }
 
 /* ================= download queue & progress ================= */
