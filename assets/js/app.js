@@ -4001,13 +4001,20 @@ function switchSocialView() {
   // A new service worker is a new build. The user is not asked whether to take
   // it: the screen covers the app, real install progress streams in, and the
   // page reloads into the new build on its own.
-  const updateFlow = { active: false, startedAt: 0, pct: 0, reloading: false, reloadTimer: 0 };
-  // Written immediately before an automatic reload. A page that booted out of
-  // an update must not cover itself again just because the old worker is still
-  // around as `waiting`.
+  const updateFlow = { active: false, startedAt: 0, pct: 0, reloading: false, reloadTimer: 0, installedLabel: '' };
+  // Written immediately before an automatic reload. It only ever suppresses
+  // the tail of the update we just installed: the label has to be the build
+  // this page is already running, and only for a few seconds. A newer build
+  // always has a different label, so it can never be swallowed by this.
   const UPDATE_LATCH = 'flashgames.update.reloaded';
-  function justReloaded() {
-    try { const at = Number(sessionStorage.getItem(UPDATE_LATCH) || 0); return at > 0 && Date.now() - at < 20000; } catch { return false; }
+  function readLatch() {
+    try { const raw = sessionStorage.getItem(UPDATE_LATCH); return raw ? JSON.parse(raw) : null; } catch { return null; }
+  }
+  function justInstalledThisBuild() {
+    const latch = readLatch();
+    if (!latch || !latch.label) return false;
+    if (latch.label !== RELEASE.label) return false;      // a different build: never skip it
+    return Date.now() - Number(latch.at || 0) < 12000;
   }
 
   function paintUpdateScreen({ title, stage, note, pct } = {}) {
@@ -4033,13 +4040,16 @@ function switchSocialView() {
 
   // Single shot: progress, ready and controllerchange all land here, and only
   // the first call arms the timer. Nothing can reload this page twice.
-  function reloadIntoUpdate(delay) {
+  function reloadIntoUpdate(delay, label) {
     if (updateFlow.reloading) return;
     updateFlow.reloading = true;
+    if (label) updateFlow.installedLabel = label;
     clearTimeout(updateFlow.reloadTimer);
     updateFlow.reloadTimer = setTimeout(() => {
       updateFlow.reloadTimer = 0;
-      try { sessionStorage.setItem(UPDATE_LATCH, String(Date.now())); } catch {}
+      // Only a known new label can latch. An unknown one means the next page
+      // is allowed to show the update again rather than silently skip it.
+      try { sessionStorage.setItem(UPDATE_LATCH, JSON.stringify({ label: updateFlow.installedLabel || null, at: Date.now() })); } catch {}
       location.reload();
     }, Math.max(400, delay));
   }
@@ -4049,7 +4059,7 @@ function switchSocialView() {
     if (!('serviceWorker' in navigator)) return;
     if (!navigator.serviceWorker.controller) return;   // first install replaces nothing
     if (updateFlow.active || updateFlow.reloading) return;
-    if (justReloaded()) return;                        // already installed once
+    if (justInstalledThisBuild()) return;              // tail of the update we just took
     updateFlow.active = true;
     updateFlow.startedAt = Date.now();
     paintUpdateScreen({
@@ -4096,7 +4106,8 @@ function switchSocialView() {
         const label = data.label ? ` ${data.label}` : '';
         paintUpdateScreen({ title: 'Restarting', stage: 'Applying patches', pct: 100, note: `Flash Games${label} is installed. Restarting now.` });
         const shown = Date.now() - updateFlow.startedAt;
-        reloadIntoUpdate(1400 - shown);
+        const newLabel = data.label ? String(data.label) : '';
+        reloadIntoUpdate(1400 - shown, newLabel.startsWith('v') ? newLabel : newLabel ? `v${newLabel}` : '');
       }
     });
 
@@ -4134,9 +4145,11 @@ function switchSocialView() {
         let href = '';
         try { href = String(win.location.href); } catch { console.warn(`[Flash Cloak] ${stage}: the window URL is unreadable.`); return null; }
         const blank = href === 'about:blank';
-        const line = `[Flash Cloak] ${stage}: window URL is ${href} — ${blank ? 'no site URL detected, still about:blank' : 'SITE URL DETECTED, this window is showing a real address'}`;
-        (blank ? console.info : console.warn)(line);
-        return blank;
+        const blob = href.startsWith('blob:');
+        const safe = blank || blob;
+        const state = blank ? 'no site URL detected, still about:blank' : blob ? 'no site URL detected, it is a same-origin blob copy' : 'SITE URL DETECTED, this window is showing a real address';
+        (safe ? console.info : console.warn)(`[Flash Cloak] ${stage}: window URL is ${href} — ${state}`);
+        return safe;
       }
       function watchCloakUrl(win, stage) {
         let last = '';
@@ -4146,7 +4159,8 @@ function switchSocialView() {
           if (href === last) return;
           last = href;
           const blank = href === 'about:blank';
-          (blank ? console.info : console.warn)(`[Flash Cloak] ${stage}: URL ${blank ? 'is about:blank, no site URL detected' : 'changed — ' + href}`);
+          const blob = href.startsWith('blob:');
+          (blank || blob ? console.info : console.warn)(`[Flash Cloak] ${stage}: URL ${blank ? 'is about:blank, no site URL detected' : blob ? 'is a blob copy, no site URL detected' : 'changed — ' + href}`);
         };
         sample();
         const timer = setInterval(sample, 400);
@@ -4301,14 +4315,52 @@ function switchSocialView() {
             // The popup's document is not guaranteed to exist on the line after
             // window.open(); writing into the transient one leaves an empty
             // window. Wait for a real document before touching it.
-            for (let i = 0; i < 60 && !(win.document && win.document.body); i++) await new Promise((r) => setTimeout(r, 50));
-            const doc = win.document;
-            if (!doc || !doc.body) { fallback('The window did not open a document. Close it and try again.'); toast('Cloak failed', 'The blank window never produced a document.', 'error'); return null; }
+            // A tab-opened window can briefly refuse document access instead of
+            // simply not being ready yet. Retry, and say what happened if it
+            // never opens rather than failing mute.
+            let doc = null;
+            let docError = null;
+            for (let i = 0; i < 20 && !doc; i++) {
+              try { if (win.document && win.document.body) doc = win.document; } catch (error) { docError = error; }
+              if (!doc) await new Promise((r) => setTimeout(r, 50));
+            }
+            // Chrome gives a tab-opened about:blank an opaque origin, so nothing
+            // here can write into it. Boot the same shell from a blob URL in that
+            // tab instead: same origin, same cloak, and the address is a local
+            // blob — never the site.
+            if (!doc && !appLike) {
+              try {
+                // Serializing script text can hit a literal </script> inside the
+                // code (app.js has one); escape it in the blob copy only, which
+                // keeps the string values identical but stops the parser ending
+                // the tag early.
+                const blobDoc = shellDoc.cloneNode(true);
+                blobDoc.querySelectorAll('script').forEach((node) => {
+                  node.textContent = String(node.textContent || '').replace(/<\/script/gi, '<\\/script');
+                });
+                const shell = '<!doctype html>' + blobDoc.documentElement.outerHTML;
+                const blobUrl = URL.createObjectURL(new Blob([shell], { type: 'text/html' }));
+                // location.replace() is not allowed on another (opaque) window;
+                // assigning href is, and that is all a navigation needs.
+                try { win.location.replace(blobUrl); } catch { win.location.href = blobUrl; }
+                console.info('[Flash Cloak] tab about:blank is opaque (Chrome isolates it); booting the shell from a blob URL instead.');
+                try { win.opener = null; } catch {}
+                try { win.focus(); } catch {}
+                toast('Cloaked', 'Flash Games is running in a blank tab. Press Shift+End to blank it.', 'success');
+                return win;
+              } catch (error) { console.error('[Flash Cloak] the blob tab fallback failed:', error.message || error); }
+            }
+            if (!doc) {
+              if (docError) console.error('[Flash Cloak] the blank window refused document access:', docError.message || docError);
+              fallback('The window did not open a document. Close it and try again.');
+              toast('Cloak failed', docError ? 'This browser blocked access to the blank window.' : 'The blank window never produced a document.', 'error');
+              return null;
+            }
             // document.open()/write() rewrites an about:blank window's address
             // to the creator's URL (its fallback base URL), which is exactly
             // what the cloak must not do. Build the document in place instead:
-            // markup goes in inert, then scripts run in source order so each
-            // external one finishes before the next starts.
+            // markup goes in inert, remote scripts are fetched together, then
+            // inline scripts run in source order.
             doc.head.innerHTML = shellDoc.head.innerHTML;
             doc.body.innerHTML = shellDoc.body.innerHTML;
             // innerHTML never runs a script, but it does leave inert copies in
@@ -4316,9 +4368,17 @@ function switchSocialView() {
             // executes a script in this window.
             doc.head.querySelectorAll('script').forEach((node) => node.remove());
             doc.body.querySelectorAll('script').forEach((node) => node.remove());
-            // A slow or hanging CDN script used to hold the whole boot hostage.
-            // Every remote load is capped; the app starts either way.
-            const loadScript = (el) => new Promise((resolve) => {
+            // Remote scripts are fetched together, not one after another: four
+            // CDN round trips in series was most of the blank-window wait. Each
+            // one is capped, and inline scripts still run in source order after
+            // they settle, so the shell sees the same globals as normal.
+            const cloneScript = (source) => {
+              const el = doc.createElement('script');
+              for (const attr of source.attributes) el.setAttribute(attr.name, attr.value);
+              el.textContent = source.textContent;
+              return el;
+            };
+            const loadRemote = (el) => new Promise((resolve) => {
               let done = false;
               const finish = () => { if (done) return; done = true; clearTimeout(timer); resolve(); };
               const timer = setTimeout(finish, 5000);
@@ -4326,13 +4386,11 @@ function switchSocialView() {
               el.addEventListener('error', finish);
               doc.head.appendChild(el);
             });
-            for (const source of [...shellDoc.querySelectorAll('script')]) {
-              const el = doc.createElement('script');
-              for (const attr of source.attributes) el.setAttribute(attr.name, attr.value);
-              el.textContent = source.textContent;
-              if (source.getAttribute('src')) await loadScript(el);
-              else doc.head.appendChild(el);
-            }
+            const allScripts = [...shellDoc.querySelectorAll('script')];
+            const remote = allScripts.filter((source) => source.getAttribute('src'));
+            const inline = allScripts.filter((source) => !source.getAttribute('src'));
+            await Promise.all(remote.map((source) => loadRemote(cloneScript(source))));
+            for (const source of inline) doc.head.appendChild(cloneScript(source));
             cloakUrlLine(win, 'written');
             watchCloakUrl(win, 'live');
             doc.title = shellDoc.title || 'Flash Games';
