@@ -2643,7 +2643,7 @@
   }
 
   function lobbyView() {
-    return `      <div class="qq-head"><div class="qq-heading"><h1>QuickQ</h1><p>Board classics and card-room favourites in one quiet place. Pick a table, set the stakes, then play bots or invite a friend.</p></div>${ratingMarkup()}</div>
+    return `      <div class="qq-head"><div class="qq-heading"><span class="qq-kicker">${GAME_KEYS.length} tables · one room</span><h1>QuickQ</h1><p>Board classics and card-room favourites in one quiet place. Pick a table, set the stakes, then play bots or invite a friend.</p></div>${ratingMarkup()}</div>
       <section class="qq-card qq-game-library">
         <div class="qq-card-pad">
           <div class="qq-card-head"><div><h2>Choose a game</h2><p>Open a table to choose the mode, seats, and ranked setting.</p></div><span class="qq-badge casual">${icon('layout-grid')} ${GAME_KEYS.length} games</span></div>
