@@ -1,6 +1,31 @@
 {
   "version": "5.4.4",
+  "build": "2",
   "releases": [
+    {
+      "version": "5.4.4",
+      "build": "2",
+      "date": "November 19, 2026",
+      "description": "Build 2 adds a left sidebar layout, installs every new build for you instead of asking, and stamps each release with its own build number.",
+      "changes": [
+        {
+          "type": "add",
+          "text": "Settings → Appearance → Navigation now offers a left sidebar next to the floating pill. The rail keeps the brand at the top, the full labelled navigation down the middle, and search, notifications and profile at the bottom. Phones keep the top bar."
+        },
+        {
+          "type": "add",
+          "text": "New releases install themselves. The screen fills with an update panel, shows real download progress and the current step, then reloads once into the new build — no prompt, no staying on an old copy."
+        },
+        {
+          "type": "edit",
+          "text": "Every build is numbered (v5.4.4 #2) under Settings and on What's New, so it is obvious which copy is running."
+        },
+        {
+          "type": "edit",
+          "text": "Cloak fixes: the blank window boots even when a CDN script is slow, keeps its about:blank address when you blank it with Shift+End, and prints in the console whether any real URL was detected."
+        }
+      ]
+    },
     {
       "version": "5.4.4",
       "date": "November 7, 2026",

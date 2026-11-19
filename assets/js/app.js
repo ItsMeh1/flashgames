@@ -773,7 +773,7 @@ function switchSocialView() {
   function renderUpdates() {
     const target = $('#updatesView'); if (!target) return;
     if (state.updatesView === 'whatsnew') {
-      target.innerHTML = `<div class="page-head"><div><h1>What's New</h1><p>Current version ${esc(RELEASE.label)}.</p></div></div>${updatesSwitchHtml()}<div class="timeline">${(state.updates.releases || []).map((release) => `<article class="release glass"><div class="release-head"><div><strong>${esc(release.version || 'Update')}</strong><span>${esc(release.date || release.published || '')}</span></div>${icon('sparkles')}</div><p>${esc(release.description || release.summary || '')}</p>${Array.isArray(release.changes) ? release.changes.map((change) => `<div class="log-item">${changeIcon(change.type || change.kind)}<span>${esc(change.text || change.description || change.title || change)}</span></div>`).join('') : ''}</article>`).join('') || emptyState('No changelog entries', 'Published releases will appear here.', 'history')}</div>`;
+      target.innerHTML = `<div class="page-head"><div><h1>What's New</h1><p>Current version ${esc(RELEASE.label)}.</p></div></div>${updatesSwitchHtml()}<div class="timeline">${(state.updates.releases || []).map((release) => `<article class="release glass"><div class="release-head"><div><strong>${esc(release.build ? `v${release.version} #${release.build}` : (release.version || 'Update'))}</strong><span>${esc(release.date || release.published || '')}</span></div>${icon('sparkles')}</div><p>${esc(release.description || release.summary || '')}</p>${Array.isArray(release.changes) ? release.changes.map((change) => `<div class="log-item">${changeIcon(change.type || change.kind)}<span>${esc(change.text || change.description || change.title || change)}</span></div>`).join('') : ''}</article>`).join('') || emptyState('No changelog entries', 'Published releases will appear here.', 'history')}</div>`;
     } else {
       target.innerHTML = `<div class="page-head"><div><h1>Articles</h1><p>Guides, announcements, and deep dives.</p></div></div>${updatesSwitchHtml()}<div class="articles-grid">${(state.articles || []).map((article) => `<article class="article-card" data-article-id="${esc(article.id)}"><img class="article-cover" src="${esc(article.cover)}" alt="" loading="lazy"><span class="article-category">${esc(article.tags?.[0] || 'Article')}</span><div class="article-body"><div class="article-meta"><time class="article-date">${esc(article.date)}</time><span class="dot"></span><span class="article-author">${esc(article.author)}</span><span class="dot"></span><span class="article-read-time">${article.readTimeMinutes || 5} min read</span></div><h2 class="article-title">${esc(article.title)}</h2><div class="article-excerpt">${esc(article.subtitle || article.introduction?.slice(0, 180) || '')}…</div><div class="article-tags">${(article.tags || []).slice(1).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></div></article>`).join('') || emptyState('No articles yet', 'Articles will appear here.', 'newspaper')}</div>`;
     }
@@ -4001,7 +4001,14 @@ function switchSocialView() {
   // A new service worker is a new build. The user is not asked whether to take
   // it: the screen covers the app, real install progress streams in, and the
   // page reloads into the new build on its own.
-  const updateFlow = { active: false, startedAt: 0, pct: 0, reloading: false };
+  const updateFlow = { active: false, startedAt: 0, pct: 0, reloading: false, reloadTimer: 0 };
+  // Written immediately before an automatic reload. A page that booted out of
+  // an update must not cover itself again just because the old worker is still
+  // around as `waiting`.
+  const UPDATE_LATCH = 'flashgames.update.reloaded';
+  function justReloaded() {
+    try { const at = Number(sessionStorage.getItem(UPDATE_LATCH) || 0); return at > 0 && Date.now() - at < 20000; } catch { return false; }
+  }
 
   function paintUpdateScreen({ title, stage, note, pct } = {}) {
     const screen = $('#updateScreen');
@@ -4024,17 +4031,25 @@ function switchSocialView() {
     }
   }
 
+  // Single shot: progress, ready and controllerchange all land here, and only
+  // the first call arms the timer. Nothing can reload this page twice.
   function reloadIntoUpdate(delay) {
     if (updateFlow.reloading) return;
     updateFlow.reloading = true;
-    setTimeout(() => location.reload(), Math.max(400, delay));
+    clearTimeout(updateFlow.reloadTimer);
+    updateFlow.reloadTimer = setTimeout(() => {
+      updateFlow.reloadTimer = 0;
+      try { sessionStorage.setItem(UPDATE_LATCH, String(Date.now())); } catch {}
+      location.reload();
+    }, Math.max(400, delay));
   }
 
   function beginForcedUpdate(worker) {
     if (window.__CLOAKED__) return;                    // transient blank window
     if (!('serviceWorker' in navigator)) return;
     if (!navigator.serviceWorker.controller) return;   // first install replaces nothing
-    if (updateFlow.active) return;
+    if (updateFlow.active || updateFlow.reloading) return;
+    if (justReloaded()) return;                        // already installed once
     updateFlow.active = true;
     updateFlow.startedAt = Date.now();
     paintUpdateScreen({
@@ -4058,6 +4073,7 @@ function switchSocialView() {
 
     navigator.serviceWorker.addEventListener('message', (event) => {
       const data = event.data || {};
+      if (updateFlow.reloading) return;                // reload already armed
       if (data.type === 'FLASH_UPDATE_PROGRESS') {
         if (!updateFlow.active) beginForcedUpdate(null);
         if (!updateFlow.active) return;
@@ -4073,12 +4089,14 @@ function switchSocialView() {
       }
       if (data.type === 'FLASH_UPDATE_READY') {
         if (!updateFlow.active) beginForcedUpdate(null);
+        // A page that just booted out of an update gets this broadcast too. It
+        // must not paint anything: that is how an old overlay used to come
+        // back at 100% with no reload behind it.
+        if (!updateFlow.active) return;
         const label = data.label ? ` ${data.label}` : '';
         paintUpdateScreen({ title: 'Restarting', stage: 'Applying patches', pct: 100, note: `Flash Games${label} is installed. Restarting now.` });
-        if (updateFlow.active) {
-          const shown = Date.now() - updateFlow.startedAt;
-          reloadIntoUpdate(1400 - shown);
-        }
+        const shown = Date.now() - updateFlow.startedAt;
+        reloadIntoUpdate(1400 - shown);
       }
     });
 
@@ -4108,6 +4126,33 @@ function switchSocialView() {
     try {
       const nativeOpen = window.open.bind(window);
       window.open = function() { return null; };
+
+      // The whole point of the cloak is that the window has no site address.
+      // Print what the address really is, so a leak shows up as a console line
+      // instead of as a window with a URL in it.
+      function cloakUrlLine(win, stage) {
+        let href = '';
+        try { href = String(win.location.href); } catch { console.warn(`[Flash Cloak] ${stage}: the window URL is unreadable.`); return null; }
+        const blank = href === 'about:blank';
+        const line = `[Flash Cloak] ${stage}: window URL is ${href} — ${blank ? 'no site URL detected, still about:blank' : 'SITE URL DETECTED, this window is showing a real address'}`;
+        (blank ? console.info : console.warn)(line);
+        return blank;
+      }
+      function watchCloakUrl(win, stage) {
+        let last = '';
+        const sample = () => {
+          let href = '';
+          try { href = String(win.location.href); } catch { return; }
+          if (href === last) return;
+          last = href;
+          const blank = href === 'about:blank';
+          (blank ? console.info : console.warn)(`[Flash Cloak] ${stage}: URL ${blank ? 'is about:blank, no site URL detected' : 'changed — ' + href}`);
+        };
+        sample();
+        const timer = setInterval(sample, 400);
+        setTimeout(() => clearInterval(timer), 12000);
+      }
+
       window.FlashCloak = Object.freeze({
         EXIT_PAGE(msg) {
           const note = String(msg || 'You can close this tab.');
@@ -4159,6 +4204,11 @@ function switchSocialView() {
             confirmDialog('Pop-ups are blocked', 'Chrome blocked the blank window. Click the blocked-pop-up icon in the address bar, choose "Always allow", then click Continue to try again. You can also use the about:blank tab option.', () => { try { window.FlashCloak.launch('app'); } catch {} });
             return;
           }
+          cloakUrlLine(win, 'opened');
+          // Mark the window before its document is written. The shell's own
+          // scripts check this flag, and one that runs early would otherwise
+          // register a service worker against about:blank.
+          try { win.__CLOAKED__ = true; } catch {}
           // Any document.write() here would implicitly document.open(), which
           // re-parents the document's URL to this page and leaves readyState at
           // "loading" forever — the window would stop being blank and never boot.
@@ -4233,10 +4283,16 @@ function switchSocialView() {
           // memory or blanked — never framed from the site.
           const pageGuard = '<script>(function(){var pages=' + JSON.stringify(pageMap).replace(/<\//g, '<\\/') + ';window.__flashCloakPages=pages;var d=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,"src");if(!d||!d.set)return;var B=' + JSON.stringify(baseHref) + ',O="";try{O=new URL(B).origin}catch(e){}var same=function(v){var u;try{u=new URL(String(v),B)}catch(e){return null}if(u.protocol==="blob:"||u.protocol==="about:"||u.protocol==="data:")return null;return u.origin===O?u:null};Object.defineProperty(HTMLIFrameElement.prototype,"src",{configurable:true,enumerable:true,get:d.get,set:function(v){var u=same(v);if(u){var html=pages[u.href];this.setAttribute("srcdoc",html||"");return}d.set.call(this,v)}});})()<\/script>';
 
-          const headInject = `<base href="${baseHref}">\n<script>window.__CLOAKED__ = true;</script>\n${pageGuard}`;
+          // Says, in the blank window's own console, whether it ever picked up
+          // a real address. `flashCloakUrlCheck()` re-runs the check on demand.
+          const urlProbe = '<script>(function(){var report=function(where){var href=location.href;var blank=href==="about:blank";var msg="[Flash Cloak] "+where+": window URL is "+href+(blank?" — no site URL detected, the window is still blank":" — SITE URL DETECTED, this window is showing a real address");(blank?console.info:console.warn)(msg);return blank;};window.flashCloakUrlCheck=function(){return report("manual check")};report("boot");console.info("[Flash Cloak] asset base is",document.baseURI);window.addEventListener("hashchange",function(){report("after navigation")});})()<\/script>';
+          const headInject = `<base href="${baseHref}">\n<script>window.__CLOAKED__ = true;</script>\n${urlProbe}\n${pageGuard}`;
           shellDoc.head.insertAdjacentHTML('afterbegin', headInject);
 
-          const exitScript = '<script>(function(){var ex=function(){try{document.open();document.write(' + JSON.stringify(window.FlashCloak.EXIT_PAGE()) + ');document.close();}catch(e){window.close();}};window.__flashCloakExit=ex;document.addEventListener("keydown",function(e){if(e.shiftKey&&(e.key==="End"||e.code==="End")){e.preventDefault();ex();}});})()<\/script>';
+          // Blanking must not hand the site address back: document.write()
+          // re-parents an about:blank document to the opener's URL. Swap the
+          // markup in place instead and keep document.write only as a fallback.
+          const exitScript = '<script>(function(){var page=' + JSON.stringify(window.FlashCloak.EXIT_PAGE()) + ';var ex=function(){try{var t=new DOMParser().parseFromString(page,"text/html");document.head.innerHTML=t.head.innerHTML;document.body.innerHTML=t.body.innerHTML;document.title="about:blank";try{window.flashCloakUrlCheck&&window.flashCloakUrlCheck()}catch(_){}}catch(e){try{document.open();document.write(page);document.close();}catch(_){try{window.close();}catch(__){}}}};window.__flashCloakExit=ex;document.addEventListener("keydown",function(e){if(e.shiftKey&&(e.key==="End"||e.code==="End")){e.preventDefault();ex();}});})()<\/script>';
           // Append at the end of <body> instead of searching for the closing
           // tag as text: the inlined app.js source itself contains "</body>".
           shellDoc.body.insertAdjacentHTML('beforeend', exitScript);
@@ -4255,18 +4311,30 @@ function switchSocialView() {
             // external one finishes before the next starts.
             doc.head.innerHTML = shellDoc.head.innerHTML;
             doc.body.innerHTML = shellDoc.body.innerHTML;
+            // innerHTML never runs a script, but it does leave inert copies in
+            // the DOM. Drop them so the loop below is the only thing that ever
+            // executes a script in this window.
+            doc.head.querySelectorAll('script').forEach((node) => node.remove());
+            doc.body.querySelectorAll('script').forEach((node) => node.remove());
+            // A slow or hanging CDN script used to hold the whole boot hostage.
+            // Every remote load is capped; the app starts either way.
+            const loadScript = (el) => new Promise((resolve) => {
+              let done = false;
+              const finish = () => { if (done) return; done = true; clearTimeout(timer); resolve(); };
+              const timer = setTimeout(finish, 5000);
+              el.addEventListener('load', finish);
+              el.addEventListener('error', finish);
+              doc.head.appendChild(el);
+            });
             for (const source of [...shellDoc.querySelectorAll('script')]) {
               const el = doc.createElement('script');
               for (const attr of source.attributes) el.setAttribute(attr.name, attr.value);
               el.textContent = source.textContent;
-              if (source.getAttribute('src')) {
-                const loaded = new Promise((resolve) => { el.onload = resolve; el.onerror = resolve; });
-                doc.head.appendChild(el);
-                await loaded;
-              } else {
-                doc.head.appendChild(el);
-              }
+              if (source.getAttribute('src')) await loadScript(el);
+              else doc.head.appendChild(el);
             }
+            cloakUrlLine(win, 'written');
+            watchCloakUrl(win, 'live');
             doc.title = shellDoc.title || 'Flash Games';
             if (!doc.getElementById('app')) { fallback('The app shell could not be placed in this window. Close it and try again.'); toast('Cloak failed', 'The app shell did not land in the blank window.', 'error'); return null; }
             // Sever the link back to the tab that opened this one, but only after
