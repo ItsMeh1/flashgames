@@ -12,13 +12,23 @@
   let shellHtml = '';
   try { shellHtml = '<!doctype html>\n' + document.documentElement.outerHTML; } catch {}
 
+  // One place for the shipped build. The metas are the source of truth so the
+  // version can be bumped in markup, and sw.js carries the same pair.
+  const RELEASE = (() => {
+    const meta = (name, fallback) => document.querySelector(`meta[name="${name}"]`)?.content || fallback;
+    const version = meta('flash-version', '5.4.4');
+    const build = meta('flash-build', '1');
+    return Object.freeze({ version, build, label: `v${version} #${build}` });
+  })();
+  window.FlashRelease = RELEASE;
+
   const state = {
     route: location.hash.replace('#', '') || 'home', games: [], installed: [], favourites: new Set(), onlineGames: [], flashExclusiveGames: Array.isArray(window.FlashExclusiveGames) ? window.FlashExclusiveGames : [], eaglerClients: [], downloads: new Map(), gamesSection: localStorage.getItem('flashgames.section') === 'mine' ? 'mine' : 'store', storeSection: 'all', storeView: 'games',
     user: null, profile: {}, updates: { version: '0.0.0', releases: [] }, articles: [], notifications: [], announcements: [],
     query: '', category: 'All', sort: localStorage.getItem('flashgames.sort') || 'featured', searchIndex: 0, stats: loadStats(),
     theme: localStorage.getItem('flashgames.theme') || 'dark', ui: localStorage.getItem('flashgames.ui') === 'classic' ? 'classic' : 'v2', accent: (() => { const saved = localStorage.getItem('flashgames.accent'); return !saved || saved.toLowerCase() === '#8b5cf6' ? '#ff5c35' : saved; })(),
     opacity: Number(localStorage.getItem('flashgames.opacity') || 66), blur: Number(localStorage.getItem('flashgames.blur') || 20),
-    motion: localStorage.getItem('flashgames.motion') !== '0', performance: localStorage.getItem('flashgames.performance') === '1', cloakAuto: localStorage.getItem('flashgames.cloak.auto') === '1',
+    motion: localStorage.getItem('flashgames.motion') !== '0', performance: localStorage.getItem('flashgames.performance') === '1', cloakAuto: localStorage.getItem('flashgames.cloak.auto') === '1', nav: localStorage.getItem('flashgames.nav') === 'sidebar' ? 'sidebar' : 'pill',
     updatesView: 'whatsnew', socialView: 'confer',
     objectUrl: null, gameStartedAt: 0, searchTimer: null, playerGame: null, playerUrl: '', ghGameId: '', ghBaseline: null, ghExpanded: new Set(), ghIdbCache: null
   };
@@ -171,8 +181,17 @@
     if (state.route === 'eagler') paintView(renderEagler);
   }
 
+  function setNav(nav) {
+    state.nav = nav === 'sidebar' ? 'sidebar' : 'pill';
+    try { localStorage.setItem('flashgames.nav', state.nav); } catch {}
+    document.documentElement.dataset.nav = state.nav;
+    $$('.nav-choices button').forEach((button) => button.classList.toggle('active', button.dataset.nav === state.nav));
+  }
+
   function applyPreferences() {
     document.documentElement.dataset.ui = state.ui === 'classic' ? 'classic' : 'v2';
+    document.documentElement.dataset.nav = state.nav;
+    $$('.nav-choices button').forEach((button) => button.classList.toggle('active', button.dataset.nav === state.nav));
     $$('.ui-choices button').forEach((button) => button.classList.toggle('active', button.dataset.ui === state.ui));
     const accent = /^#[0-9a-f]{6}$/i.test(String(state.accent || '')) ? state.accent : '#ff5c35';
     const accentRgb = [1, 3, 5].map((index) => parseInt(accent.slice(index, index + 2), 16)).join(', ');
@@ -754,7 +773,7 @@ function switchSocialView() {
   function renderUpdates() {
     const target = $('#updatesView'); if (!target) return;
     if (state.updatesView === 'whatsnew') {
-      target.innerHTML = `<div class="page-head"><div><h1>What's New</h1><p>Current version ${esc(state.updates.version)}.</p></div></div>${updatesSwitchHtml()}<div class="timeline">${(state.updates.releases || []).map((release) => `<article class="release glass"><div class="release-head"><div><strong>${esc(release.version || 'Update')}</strong><span>${esc(release.date || release.published || '')}</span></div>${icon('sparkles')}</div><p>${esc(release.description || release.summary || '')}</p>${Array.isArray(release.changes) ? release.changes.map((change) => `<div class="log-item">${changeIcon(change.type || change.kind)}<span>${esc(change.text || change.description || change.title || change)}</span></div>`).join('') : ''}</article>`).join('') || emptyState('No changelog entries', 'Published releases will appear here.', 'history')}</div>`;
+      target.innerHTML = `<div class="page-head"><div><h1>What's New</h1><p>Current version ${esc(RELEASE.label)}.</p></div></div>${updatesSwitchHtml()}<div class="timeline">${(state.updates.releases || []).map((release) => `<article class="release glass"><div class="release-head"><div><strong>${esc(release.version || 'Update')}</strong><span>${esc(release.date || release.published || '')}</span></div>${icon('sparkles')}</div><p>${esc(release.description || release.summary || '')}</p>${Array.isArray(release.changes) ? release.changes.map((change) => `<div class="log-item">${changeIcon(change.type || change.kind)}<span>${esc(change.text || change.description || change.title || change)}</span></div>`).join('') : ''}</article>`).join('') || emptyState('No changelog entries', 'Published releases will appear here.', 'history')}</div>`;
     } else {
       target.innerHTML = `<div class="page-head"><div><h1>Articles</h1><p>Guides, announcements, and deep dives.</p></div></div>${updatesSwitchHtml()}<div class="articles-grid">${(state.articles || []).map((article) => `<article class="article-card" data-article-id="${esc(article.id)}"><img class="article-cover" src="${esc(article.cover)}" alt="" loading="lazy"><span class="article-category">${esc(article.tags?.[0] || 'Article')}</span><div class="article-body"><div class="article-meta"><time class="article-date">${esc(article.date)}</time><span class="dot"></span><span class="article-author">${esc(article.author)}</span><span class="dot"></span><span class="article-read-time">${article.readTimeMinutes || 5} min read</span></div><h2 class="article-title">${esc(article.title)}</h2><div class="article-excerpt">${esc(article.subtitle || article.introduction?.slice(0, 180) || '')}…</div><div class="article-tags">${(article.tags || []).slice(1).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></div></article>`).join('') || emptyState('No articles yet', 'Articles will appear here.', 'newspaper')}</div>`;
     }
@@ -865,6 +884,7 @@ function switchSocialView() {
     const target = $('#settingsView'); if (!target) return;
     const appearance = settingsGroup('Appearance', 'PERSONALIZE', [
       `<div class="setting"><div><strong>Interface</strong><small>Flash+ is the new launcher-first look. Classic restores the previous UI.</small></div><div class="segmented ui-choices"><button data-ui="v2">Flash+</button><button data-ui="classic">Classic</button></div></div>`,
+      `<div class="setting"><div><strong>Navigation</strong><small>A floating pill across the top, or a sidebar down the left side.</small></div><div class="segmented nav-choices"><button data-nav="pill">Pill</button><button data-nav="sidebar">Sidebar</button></div></div>`,
       `<div class="setting"><div><strong>Theme</strong><small>Choose your interface.</small></div><div class="segmented theme-choices"><button data-theme="dark">Dark</button><button data-theme="light">Light</button><button data-theme="system">Auto</button></div></div>`,
       `<div class="setting"><div><strong>Accent</strong><small>Tints the page background and interface accents.</small></div><input class="color-picker accent-picker" type="color" value="${esc(state.accent)}"></div>`,
       `<div class="setting"><div class="range-wrap"><div><strong>Glass opacity</strong><small>How solid windows look.</small></div><output class="opacity-value">${state.opacity}%</output><input class="range opacity-range" type="range" min="35" max="85" value="${state.opacity}"></div></div>`,
@@ -898,7 +918,7 @@ function switchSocialView() {
       `<button class="setting-action" type="button" data-route="updates"><span>${icon('history')}<span><strong>Release notes</strong><small>What changed in each update.</small></span></span>${icon('chevron-right')}</button>`,
       `<button class="setting-action" type="button" data-route="games"><span>${icon('gamepad-2')}<span><strong>Browse Games</strong><small>Back to the library and store.</small></span></span>${icon('chevron-right')}</button>`
     ], 'Everything here stays on your device.');
-    target.innerHTML = `<div class="page-head"><div><h1>Settings</h1><p>Personalize Flash Games, manage storage, and control how the app behaves on this device.</p></div></div><div class="settings-page">${appearance}${behavior}${storage}${cloak}${help}</div>`;
+    target.innerHTML = `<div class="page-head"><div><h1>Settings</h1><p>Personalize Flash Games, manage storage, and control how the app behaves on this device.</p></div></div><div class="settings-page">${appearance}${behavior}${storage}${cloak}${help}</div><p class="app-build">${esc(RELEASE.label)}</p>`;
     applyPreferences();
     paintStorageMeter(target);
     refreshIcons(target);
@@ -1211,7 +1231,8 @@ function switchSocialView() {
   }
   function syncNavCondense() {
     const y = window.scrollY || document.documentElement.scrollTop || 0;
-    document.body.classList.toggle('nav-condensed', state.route === 'social' || y > 140);
+    // The sidebar never condenses; its labels are the point of it.
+    document.body.classList.toggle('nav-condensed', state.nav !== 'sidebar' && (state.route === 'social' || y > 140));
   }
 
   function setRoute(route) {
@@ -2777,6 +2798,7 @@ function switchSocialView() {
     $$('.toggle-motion').forEach((row) => row.addEventListener('click', () => { state.motion = !state.motion; localStorage.setItem('flashgames.motion', state.motion ? '1' : '0'); applyPreferences(); }));
     $$('.toggle-performance').forEach((row) => row.addEventListener('click', () => { state.performance = !state.performance; localStorage.setItem('flashgames.performance', state.performance ? '1' : '0'); applyPreferences(); }));
     $$('.toggle-cloak-auto').forEach((row) => row.addEventListener('click', () => { state.cloakAuto = !state.cloakAuto; localStorage.setItem('flashgames.cloak.auto', state.cloakAuto ? '1' : '0'); applyPreferences(); }));
+    $$('.nav-choices button').forEach((button) => button.addEventListener('click', () => setNav(button.dataset.nav)));
     $$('.optimizer-open').forEach((row) => row.addEventListener('click', () => openOptimizer()));
     $$('.clear-library').forEach((row) => row.addEventListener('click', () => confirmDialog('Clear library?', 'All locally installed game files will be removed.', async () => { await FlashGamesStore.clearGameCache(); await loadInstalled(); renderProfile(); toast('Library cleared', 'Your installed games were removed.', 'success'); setRoute('games'); }, true)));
   }
@@ -3975,6 +3997,107 @@ function switchSocialView() {
     } catch {}
   }
 
+  /* ---------- forced updates ---------- */
+  // A new service worker is a new build. The user is not asked whether to take
+  // it: the screen covers the app, real install progress streams in, and the
+  // page reloads into the new build on its own.
+  const updateFlow = { active: false, startedAt: 0, pct: 0, reloading: false };
+
+  function paintUpdateScreen({ title, stage, note, pct } = {}) {
+    const screen = $('#updateScreen');
+    if (!screen) return;
+    if (screen.hidden) {
+      screen.hidden = false;
+      document.body.classList.add('updating');
+      refreshIcons(screen);
+    }
+    const set = (id, text) => { if (!text) return; const el = $(id); if (el) el.textContent = text; };
+    set('#updateTitle', title);
+    set('#updateNote', note);
+    set('#updateStage', stage);
+    if (typeof pct === 'number') {
+      const value = Math.max(0, Math.min(100, Math.round(pct)));
+      updateFlow.pct = value;
+      const bar = $('#updateBar'); if (bar) bar.style.width = `${value}%`;
+      set('#updatePct', `${value}%`);
+      $('#updateBarWrap')?.setAttribute('aria-valuenow', String(value));
+    }
+  }
+
+  function reloadIntoUpdate(delay) {
+    if (updateFlow.reloading) return;
+    updateFlow.reloading = true;
+    setTimeout(() => location.reload(), Math.max(400, delay));
+  }
+
+  function beginForcedUpdate(worker) {
+    if (window.__CLOAKED__) return;                    // transient blank window
+    if (!('serviceWorker' in navigator)) return;
+    if (!navigator.serviceWorker.controller) return;   // first install replaces nothing
+    if (updateFlow.active) return;
+    updateFlow.active = true;
+    updateFlow.startedAt = Date.now();
+    paintUpdateScreen({
+      title: 'Update is starting',
+      stage: 'Contacting server',
+      pct: 2,
+      note: 'Installing the newest build. Flash Games restarts by itself when it is ready.'
+    });
+    if (worker) {
+      const nudge = () => { try { worker.postMessage({ type: 'FLASH_SKIP_WAITING' }); } catch {} };
+      worker.addEventListener('statechange', () => { if (worker.state === 'installed') nudge(); });
+      if (worker.state === 'installed') nudge();
+    }
+  }
+
+  async function initUpdateFlow() {
+    if (!('serviceWorker' in navigator) || window.__CLOAKED__) return;
+    let registration = null;
+    try { registration = await (window.__swReg || navigator.serviceWorker.getRegistration()); } catch {}
+    if (!registration) return;
+
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      const data = event.data || {};
+      if (data.type === 'FLASH_UPDATE_PROGRESS') {
+        if (!updateFlow.active) beginForcedUpdate(null);
+        if (!updateFlow.active) return;
+        // Downloads occupy the first 90% so "applying" stays a distinct step.
+        paintUpdateScreen({ stage: 'Downloading files', pct: 4 + (Number(data.pct) || 0) * 0.86 });
+        return;
+      }
+      if (data.type === 'FLASH_UPDATE_INSTALLED') {
+        if (!updateFlow.active) beginForcedUpdate(null);
+        if (!updateFlow.active) return;
+        paintUpdateScreen({ title: 'Applying patches', stage: 'Swapping in the new build', pct: 94 });
+        return;
+      }
+      if (data.type === 'FLASH_UPDATE_READY') {
+        if (!updateFlow.active) beginForcedUpdate(null);
+        const label = data.label ? ` ${data.label}` : '';
+        paintUpdateScreen({ title: 'Restarting', stage: 'Applying patches', pct: 100, note: `Flash Games${label} is installed. Restarting now.` });
+        if (updateFlow.active) {
+          const shown = Date.now() - updateFlow.startedAt;
+          reloadIntoUpdate(1400 - shown);
+        }
+      }
+    });
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!updateFlow.active) return;
+      paintUpdateScreen({ stage: 'Applying patches', pct: 100 });
+      reloadIntoUpdate(500);
+    });
+
+    const consider = (worker) => { if (worker && navigator.serviceWorker.controller) beginForcedUpdate(worker); };
+    if (registration.waiting) consider(registration.waiting);
+    registration.addEventListener('updatefound', () => consider(registration.installing));
+
+    const check = () => { registration.update().catch(() => {}); };
+    setTimeout(check, 3500);
+    setInterval(check, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+  }
+
   async function init() {
     initLegal();
     autoLightMode();
@@ -4198,6 +4321,7 @@ function switchSocialView() {
       saveStats();
     });
     handleSettings(); handleSearch(); applyPreferences(); refreshIcons();
+    initUpdateFlow();
     $('#gbClose')?.addEventListener('click', dismissAnnouncement);
     renderMermaid();
     setTimeout(askCloakOnBoot, 1400);

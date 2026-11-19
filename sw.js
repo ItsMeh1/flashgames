@@ -1,5 +1,9 @@
-/* Flash Games service worker — minimal offline shell, no HTML rewriting. */
-const CACHE_NAME = 'flashgames-v49';
+/* Flash Games service worker — minimal offline shell, no HTML rewriting.
+ * A cache-name bump is the release. When a new worker installs, it streams
+ * real download progress to open pages, takes over, and reports ready so the
+ * app can show its forced update screen and reload. */
+const RELEASE = { version: '5.4.4', build: '1' };
+const CACHE_NAME = 'flashgames-v51';
 const APP_SHELL = [
   './', './index.html', './assets/css/styles.css', './assets/css/quickq.css', './assets/css/chat.css',
   './assets/js/eagler-gpu.js', './assets/js/core.js', './assets/js/app.js', './assets/js/admin.js', './assets/js/auth.js', './assets/js/extras.js', './assets/js/quickq.js', './assets/js/social-chat.js',
@@ -9,16 +13,29 @@ const APP_SHELL = [
   './offline/logo.png'
 ];
 
+async function broadcast(message) {
+  try {
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clients) client.postMessage(message);
+  } catch (_) {}
+}
+
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE_NAME);
-    await Promise.allSettled(APP_SHELL.map(async (a) => {
+    let done = 0;
+    await broadcast({ type: 'FLASH_UPDATE_PROGRESS', pct: 1, total: APP_SHELL.length });
+    // Sequential so the percentage means something on a slow connection.
+    for (const asset of APP_SHELL) {
       try {
-        const u = new URL(a, self.registration.scope).href;
-        const r = await fetch(u, { cache: 'no-store' });
-        if (r.ok) await c.put(u, r.clone());
+        const url = new URL(asset, self.registration.scope).href;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (res.ok) await c.put(url, res.clone());
       } catch (_) {}
-    }));
+      done += 1;
+      await broadcast({ type: 'FLASH_UPDATE_PROGRESS', pct: Math.round((done / APP_SHELL.length) * 100), done, total: APP_SHELL.length });
+    }
+    await broadcast({ type: 'FLASH_UPDATE_INSTALLED', version: RELEASE.version, build: RELEASE.build });
     await self.skipWaiting();
   })());
 });
@@ -31,12 +48,15 @@ self.addEventListener('activate', (e) => {
       .filter((k) => k.startsWith('flashgames-') && k !== CACHE_NAME)
       .map((k) => caches.delete(k)));
     await self.clients.claim();
+    await broadcast({ type: 'FLASH_UPDATE_READY', version: RELEASE.version, build: RELEASE.build, label: `v${RELEASE.version} #${RELEASE.build}` });
   })());
 });
 
 self.addEventListener('message', (e) => {
-  if (e.data?.type !== 'FLASHGAMES_CACHE_SYNC') return;
-  const assets = Array.isArray(e.data.assets) ? e.data.assets : APP_SHELL;
+  const data = e.data || {};
+  if (data.type === 'FLASH_SKIP_WAITING') { e.waitUntil(self.skipWaiting()); return; }
+  if (data.type !== 'FLASHGAMES_CACHE_SYNC') return;
+  const assets = Array.isArray(data.assets) ? data.assets : APP_SHELL;
   e.waitUntil((async () => {
     const c = await caches.open(CACHE_NAME);
     await Promise.allSettled(assets.map(async (a) => {
