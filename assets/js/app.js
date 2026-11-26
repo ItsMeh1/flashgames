@@ -28,7 +28,7 @@
     query: '', category: 'All', sort: localStorage.getItem('flashgames.sort') || 'featured', searchIndex: 0, stats: loadStats(),
     theme: localStorage.getItem('flashgames.theme') || 'dark', ui: localStorage.getItem('flashgames.ui') === 'classic' ? 'classic' : 'v2', accent: (() => { const saved = localStorage.getItem('flashgames.accent'); return !saved || saved.toLowerCase() === '#8b5cf6' ? '#ff5c35' : saved; })(),
     opacity: Number(localStorage.getItem('flashgames.opacity') || 66), blur: Number(localStorage.getItem('flashgames.blur') || 20),
-    motion: localStorage.getItem('flashgames.motion') !== '0', performance: localStorage.getItem('flashgames.performance') === '1', cloakAuto: localStorage.getItem('flashgames.cloak.auto') === '1', nav: localStorage.getItem('flashgames.nav') === 'sidebar' ? 'sidebar' : 'pill',
+    motion: localStorage.getItem('flashgames.motion') !== '0', performance: localStorage.getItem('flashgames.performance') === '1', cloakAuto: localStorage.getItem('flashgames.cloak.auto') === '1', nav: 'pill',
     updatesView: 'whatsnew', socialView: 'confer',
     objectUrl: null, gameStartedAt: 0, searchTimer: null, playerGame: null, playerUrl: '', ghGameId: '', ghBaseline: null, ghExpanded: new Set(), ghIdbCache: null
   };
@@ -130,6 +130,12 @@
       if (!ok) entry.error = err || 'Download failed.';
       if (ok) { entry.pct = 100; entry.loaded = entry.total || entry.loaded; }
       paintDownloads();
+      try {
+        window.FlashIsland?.dismiss(key);
+        window.FlashIsland?.notify(ok
+          ? { id: `dl-${key}-done`, title: 'Installed', text: `${entry.name} is ready to play.`, icon: 'check', tone: 'good', timeout: 4200 }
+          : { id: `dl-${key}-fail`, title: 'Install failed', text: entry.error || entry.name, icon: 'triangle-alert', tone: 'bad', timeout: 6000 });
+      } catch {}
       setTimeout(() => { if (state.downloads.get(key) === entry) { state.downloads.delete(key); paintDownloads(); } }, ok ? 2600 : 8000);
     };
     return (async () => {
@@ -145,6 +151,13 @@
             entry.lastTick = now;
           }
           paintDownloads();
+          try {
+            window.FlashIsland?.progress(key, {
+              title: `Installing ${entry.name}`,
+              text: entry.total ? `${dlBytes(entry.loaded)} of ${dlBytes(entry.total)}` : 'Downloading…',
+              percent: Number.isFinite(entry.pct) ? entry.pct : 0
+            });
+          } catch {}
         } });
         finish(true);
         return result;
@@ -182,7 +195,7 @@
   }
 
   function setNav(nav) {
-    state.nav = nav === 'sidebar' ? 'sidebar' : 'pill';
+    state.nav = 'pill';
     try { localStorage.setItem('flashgames.nav', state.nav); } catch {}
     document.documentElement.dataset.nav = state.nav;
     $$('.nav-choices button').forEach((button) => button.classList.toggle('active', button.dataset.nav === state.nav));
@@ -190,8 +203,8 @@
 
   function applyPreferences() {
     document.documentElement.dataset.ui = state.ui === 'classic' ? 'classic' : 'v2';
-    document.documentElement.dataset.nav = state.nav;
-    $$('.nav-choices button').forEach((button) => button.classList.toggle('active', button.dataset.nav === state.nav));
+    document.documentElement.dataset.nav = 'pill';
+    $$('.nav-choices button').forEach((button) => button.classList.toggle('active', true));
     $$('.ui-choices button').forEach((button) => button.classList.toggle('active', button.dataset.ui === state.ui));
     const accent = /^#[0-9a-f]{6}$/i.test(String(state.accent || '')) ? state.accent : '#ff5c35';
     const accentRgb = [1, 3, 5].map((index) => parseInt(accent.slice(index, index + 2), 16)).join(', ');
@@ -427,7 +440,7 @@
 
   function recentGames() { try { const ids = JSON.parse(localStorage.getItem('flashgames.recent') || '[]'); return ids.map((id) => gamesUniverse().find((game) => game.id === id) || state.installed.find((game) => game.id === id)).filter(Boolean).slice(0, 8); } catch { return []; } }
 
-  const EAGLER_TUTORIAL = `<section class="eagler-intro glass"><div class="eagler-intro-glyph">${icon('file-box')}</div><div class="eagler-intro-copy"><h2>Eaglercraft is now build in!</h2><p>Flash Games ships a dedicated Minecraft launcher with free Eaglercraft clients. Here's how it works:</p><ul class="eagler-steps"><li><b>1</b> <span>Open the launcher — tap <strong>Eaglercraft</strong> in the sidebar, the <strong>Mine</strong> button at the very bottom on mobile, or the button below.</span></li><li><b>2</b> <span>Choose a client. 1.12.2 builds carry the most built-in mods; 1.8 builds are tuned for PVP; 26.3 has the most features</span></li><li><b>3</b> <span>Press <strong>Play</strong>. The first launch downloads the client (they're big — let it finish), after that it's instant and works fully offline. Play from anywhere, any time.</span></li></ul><div class="hero-actions"><button class="btn primary" data-route="eagler">${icon('blocks')} Open Eaglercraft launcher</button></div></div></section>`;
+  const EAGLER_TUTORIAL = `<section class="eagler-intro glass"><div class="eagler-intro-glyph">${icon('file-box')}</div><div class="eagler-intro-copy"><h2>Eaglercraft is now build in!</h2><p>Flash Games ships a dedicated Minecraft launcher with free Eaglercraft clients. Here's how it works:</p><ul class="eagler-steps"><li><b>1</b> <span>Open the launcher — tap <strong>Eaglercraft</strong> in the top bar, the <strong>Mine</strong> button at the very bottom on mobile, or the button below.</span></li><li><b>2</b> <span>Choose a client. 1.12.2 builds carry the most built-in mods; 1.8 builds are tuned for PVP; 26.3 has the most features</span></li><li><b>3</b> <span>Press <strong>Play</strong>. The first launch downloads the client (they're big — let it finish), after that it's instant and works fully offline. Play from anywhere, any time.</span></li></ul><div class="hero-actions"><button class="btn primary" data-route="eagler">${icon('blocks')} Open Eaglercraft launcher</button></div></div></section>`;
 
   function renderHome() {
     const target = $('#homeView'); if (!target) return; const featured = filteredGames(state.games)[0]; const recent = recentGames();
@@ -705,60 +718,20 @@
   const attrEscape = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   function renderSocial() {
     const target = $('#socialView'); if (!target) return;
-    if (!target.dataset.shell) {
-      target.dataset.shell = '1';
-      const conferDoc = cloakPageDoc('./pages/confer.html');
-      const discordDoc = cloakPageDoc('./pages/discord.html');
-      target.innerHTML = `<div class="social-fill">
-        <iframe id="conferFrame" ${conferDoc ? `srcdoc="${attrEscape(conferDoc)}"` : 'src="./pages/confer.html"'} title="Confer" allow="camera; microphone; display-capture; fullscreen" class="social-frame-active"></iframe>
-        <iframe id="discordFrame" ${discordDoc ? `srcdoc="${attrEscape(discordDoc)}"` : 'src="about:blank"'} title="Discord" allow="fullscreen" class="social-frame-hidden"></iframe>
-        <section id="socialChatView" class="social-chat-view social-frame-hidden" aria-label="Chat"></section>
-        <div class="social-pill" role="tablist" aria-label="Social">
-          <button class="social-pill-btn" data-social-view="chat">${icon('messages-square')} <span>Chat</span></button>
-          <button class="social-pill-btn" data-social-view="confer">${icon('message-square')} <span>Confer</span></button>
-          <button class="social-pill-btn" data-social-view="discord"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.675 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.083.083 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .085-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.007-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 0 7.351-2.143 9.116-5.454a.07.07 0 0 1 .077.01c.14.11.29.212.44.3.05.027.104.007.134-.033a13.879 13.879 0 0 0 1.227 1.992.076.076 0 0 0 .085.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.43-4.61-.23-9.294-1.387-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg> <span>Discord</span></button>
-        </div>
-      </div>`;
-      $('#conferReload')?.remove(); // Remove old reload button if exists
-      $$('#socialView .social-pill-btn').forEach((b) => b.addEventListener('click', () => { state.socialView = b.dataset.socialView; switchSocialView(); }));
-      refreshIcons(target);
-    }
-    switchSocialView();
-    requestAnimationFrame(sizeSocialClearance);
+    if (window.FlashSocial?.mount) { window.FlashSocial.mount(target); return; }
+    target.innerHTML = emptyState('Social is offline', 'Reconnect to load friends, messages and calls.', 'users');
   }
 
-function switchSocialView() {
-    const conferFrame = $('#conferFrame');
-    const discordFrame = $('#discordFrame');
-    const chatView = $('#socialChatView');
-    const pillBtns = $$('#socialView .social-pill-btn');
-    if (!conferFrame || !discordFrame) return;
-    const isChat = state.socialView === 'chat';
-    if (chatView) chatView.classList.toggle('social-frame-hidden', !isChat);
-    if (isChat) {
-      conferFrame.classList.remove('social-frame-active');
-      conferFrame.classList.add('social-frame-hidden');
-      discordFrame.classList.remove('social-frame-active');
-      discordFrame.classList.add('social-frame-hidden');
-      window.FlashSocialChat?.mount?.(chatView);
-    } else if (state.socialView === 'confer') {
-      conferFrame.classList.remove('social-frame-hidden');
-      conferFrame.classList.add('social-frame-active');
-      discordFrame.classList.remove('social-frame-active');
-      discordFrame.classList.add('social-frame-hidden');
-      if (discordFrame.src !== 'about:blank') discordFrame.src = 'about:blank';
-    } else {
-      discordFrame.classList.remove('social-frame-hidden');
-      discordFrame.classList.add('social-frame-active');
-      conferFrame.classList.remove('social-frame-active');
-      conferFrame.classList.add('social-frame-hidden');
-      if (discordFrame.src === 'about:blank' || discordFrame.src.includes('about:blank')) {
-        const cloakDiscord = cloakPageDoc('./pages/discord.html');
-        if (cloakDiscord) discordFrame.setAttribute('srcdoc', cloakDiscord);
-        else discordFrame.src = './pages/discord.html';
-      }
-    }
-    pillBtns.forEach((b) => b.classList.toggle('active', b.dataset.socialView === state.socialView));
+  function renderAI() {
+    const target = $('#aiView'); if (!target) return;
+    if (target.dataset.shell === '1') return;
+    target.dataset.shell = '1';
+    target.innerHTML = `<div class="page-head"><div><span class="eyebrow">Intelligence</span><h1>AI</h1><p>One prompt box for the whole vault — ask for a game, a rule, a recap, or a teammate.</p></div><div class="page-head-actions"><span class="tag">Preview</span></div></div>
+      <div class="ai-page">
+        <div class="ai-note">${icon('info')} Placeholder build. This panel embeds example.com until the AI app is dropped in — no site data is sent.</div>
+        <div class="ai-frame"><span class="ai-badge">example.com · placeholder</span><iframe src="https://example.com" title="AI preview" loading="lazy" referrerpolicy="no-referrer"></iframe></div>
+      </div>`;
+    refreshIcons(target);
   }
 
   function changeIcon(type) { if (type === 'add') return `<span class="change-icon log-add">${icon('plus')}</span>`; if (type === 'remove') return `<span class="change-icon log-remove">${icon('x')}</span>`; return `<span class="change-icon log-edit">${icon('hammer')}</span>`; }
@@ -883,12 +856,8 @@ function switchSocialView() {
   async function renderSettingsPage() {
     const target = $('#settingsView'); if (!target) return;
     const appearance = settingsGroup('Appearance', 'PERSONALIZE', [
-      `<div class="setting"><div><strong>Interface</strong><small>Flash+ is the new launcher-first look. Classic restores the previous UI.</small></div><div class="segmented ui-choices"><button data-ui="v2">Flash+</button><button data-ui="classic">Classic</button></div></div>`,
-      `<div class="setting"><div><strong>Navigation</strong><small>A floating pill across the top, or a sidebar down the left side.</small></div><div class="segmented nav-choices"><button data-nav="pill">Pill</button><button data-nav="sidebar">Sidebar</button></div></div>`,
-      `<div class="setting"><div><strong>Theme</strong><small>Choose your interface.</small></div><div class="segmented theme-choices"><button data-theme="dark">Dark</button><button data-theme="light">Light</button><button data-theme="system">Auto</button></div></div>`,
-      `<div class="setting"><div><strong>Accent</strong><small>Tints the page background and interface accents.</small></div><input class="color-picker accent-picker" type="color" value="${esc(state.accent)}"></div>`,
-      `<div class="setting"><div class="range-wrap"><div><strong>Glass opacity</strong><small>How solid windows look.</small></div><output class="opacity-value">${state.opacity}%</output><input class="range opacity-range" type="range" min="35" max="85" value="${state.opacity}"></div></div>`,
-      `<div class="setting"><div class="range-wrap"><div><strong>Blur</strong><small>Background softness.</small></div><output class="blur-value">${state.blur}px</output><input class="range blur-range" type="range" min="8" max="36" value="${state.blur}"></div></div>`
+      `<div class="setting"><div><strong>Navigation</strong><small>The mark stays pinned top-left; scrolling folds the full bar into a pill that opens on hover.</small></div>${icon('panel-top')}</div>`,
+      `<div class="setting"><div><strong>Theme</strong><small>Choose your interface.</small></div><div class="segmented theme-choices"><button data-theme="dark">Dark</button><button data-theme="light">Light</button><button data-theme="system">Auto</button></div></div>`
     ], 'Applies instantly — saved on this device.');
     const behavior = settingsGroup('Motion & Performance', 'INTERFACE', [
       settingsToggleRow('toggle-motion', 'sparkles', 'Motion', 'Enable interface animations.'),
@@ -1231,8 +1200,9 @@ function switchSocialView() {
   }
   function syncNavCondense() {
     const y = window.scrollY || document.documentElement.scrollTop || 0;
-    // The sidebar never condenses; its labels are the point of it.
-    document.body.classList.toggle('nav-condensed', state.nav !== 'sidebar' && (state.route === 'social' || y > 140));
+    // The mark never moves. Past the first few pixels the bar folds into a
+    // pill that expands on hover; at the top it is the full navigation.
+    document.body.classList.toggle('nav-condensed', y > 24);
   }
 
   function setRoute(route) {
@@ -1241,7 +1211,7 @@ function switchSocialView() {
       state.gamesSection = route === 'library' ? 'mine' : 'store';
       route = legacy[route];
     }
-    const valid = ['home', 'eagler', 'games', 'quickq', 'social', 'cloud', 'updates', 'admin', 'settings']; state.route = valid.includes(route) ? route : 'home';
+    const valid = ['home', 'eagler', 'games', 'quickq', 'ai', 'social', 'cloud', 'updates', 'admin', 'settings']; state.route = valid.includes(route) ? route : 'home';
     // A cloaked window is an about:blank document that inherited this origin.
     // replaceState there would rewrite its URL back to the site, which is the
     // one thing the cloak exists to avoid. Keep the route in memory instead.
@@ -1249,11 +1219,12 @@ function switchSocialView() {
     $$('.view').forEach((view) => view.classList.toggle('active', view.dataset.view === state.route)); $$('.nav-item, .dock-item').forEach((button) => button.classList.toggle('active', button.dataset.route === state.route));
     document.body.classList.toggle('social-route', state.route === 'social');
     syncNavCondense();
-    if (state.route === 'home') paintView(renderHome); if (state.route === 'eagler') paintView(renderEagler); if (state.route === 'games') paintView(renderGames); if (state.route === 'quickq') paintView(() => window.QuickQ?.render?.()); if (state.route === 'social') paintView(renderSocial); if (state.route === 'cloud') paintView(renderCloud); if (state.route === 'updates') paintView(renderUpdates); if (state.route === 'admin') paintView(renderAdmin); if (state.route === 'settings') paintView(renderSettingsPage);
+    if (state.route === 'home') paintView(renderHome); if (state.route === 'eagler') paintView(renderEagler); if (state.route === 'games') paintView(renderGames); if (state.route === 'quickq') paintView(() => window.QuickQ?.render?.()); if (state.route === 'ai') paintView(renderAI); if (state.route === 'social') paintView(renderSocial); if (state.route === 'cloud') paintView(renderCloud); if (state.route === 'updates') paintView(renderUpdates); if (state.route === 'admin') paintView(renderAdmin); if (state.route === 'settings') paintView(renderSettingsPage);
     requestAnimationFrame(refreshNavIndicator);
     requestAnimationFrame(() => renderMermaid());
   }
-  function refreshNavIndicator() { const nav = $('.desktop-nav'), active = $('.desktop-nav .nav-item.active'), indicator = $('.nav-indicator'); if (!nav || !active || !indicator) return; const a = active.getBoundingClientRect(), n = nav.getBoundingClientRect(); indicator.style.transform = `translate3d(${a.left - n.left}px,0,0)`; indicator.style.width = `${a.width}px`; }
+  function refreshNavIndicator() { /* the indicator is gone in shell 3.0 */ }
+  window.FlashRoutes = Object.freeze({ go: (route) => setRoute(route), current: () => state.route });
   function openPanel(id) { const panel = document.getElementById(id); if (panel) panel.hidden = false; if (id === 'profilePanel') { renderProfile(); renderStats(); } if (id === 'settingsPanel') renderSettings(); refreshIcons(panel || document); }
   function closePanel(id) { const panel = document.getElementById(id); if (panel) panel.hidden = true; }
   function openSupport() {
@@ -2526,15 +2497,24 @@ function switchSocialView() {
   }
   function renderAnnouncement() {
     const banner = $('#globalBanner'); if (!banner) return;
+    // Announcements are island items now: the same message, one quiet card
+    // instead of a banner parked over the page.
+    banner.hidden = true;
     const dismissed = dismissedAnnouncements();
     const next = (state.announcements || []).find((a) => a && a.id && !dismissed.has(String(a.id)));
-    if (!next) { banner.hidden = true; banner.removeAttribute('data-id'); return; }
+    if (!next) { banner.removeAttribute('data-id'); return; }
     banner.dataset.id = String(next.id);
-    banner.dataset.level = ['warn', 'critical'].includes(next.level) ? next.level : 'info';
-    if ($('#gbTitle')) $('#gbTitle').textContent = next.title || 'Flash Games';
-    if ($('#gbText')) $('#gbText').textContent = next.message || '';
-    banner.hidden = false;
-    refreshIcons(banner);
+    const level = ['warn', 'critical'].includes(next.level) ? next.level : 'info';
+    banner.dataset.level = level;
+    window.FlashIsland?.notify({
+      id: `announce-${next.id}`,
+      title: next.title || 'Flash Games',
+      text: next.message || '',
+      icon: level === 'info' ? 'megaphone' : 'triangle-alert',
+      tone: level === 'info' ? '' : 'bad',
+      timeout: 9000,
+      actions: [{ label: 'Dismiss', onClick: () => dismissAnnouncement() }]
+    });
   }
   function dismissAnnouncement() {
     const banner = $('#globalBanner'); if (!banner) return;
@@ -4054,10 +4034,15 @@ function switchSocialView() {
     }, Math.max(400, delay));
   }
 
+  // Recorded once, at startup. A first install claims this page after it has
+  // already loaded, so asking "is there a controller" later would answer yes
+  // and show the update screen to someone who just arrived for the first time.
+  let hadControllerAtBoot = false;
   function beginForcedUpdate(worker) {
     if (window.__CLOAKED__) return;                    // transient blank window
     if (!('serviceWorker' in navigator)) return;
-    if (!navigator.serviceWorker.controller) return;   // first install replaces nothing
+    if (!hadControllerAtBoot) return;                  // first install replaces nothing
+    if (!navigator.serviceWorker.controller) return;
     if (updateFlow.active || updateFlow.reloading) return;
     if (justInstalledThisBuild()) return;              // tail of the update we just took
     updateFlow.active = true;
@@ -4077,6 +4062,7 @@ function switchSocialView() {
 
   async function initUpdateFlow() {
     if (!('serviceWorker' in navigator) || window.__CLOAKED__) return;
+    hadControllerAtBoot = !!navigator.serviceWorker.controller;
     let registration = null;
     try { registration = await (window.__swReg || navigator.serviceWorker.getRegistration()); } catch {}
     if (!registration) return;
@@ -4284,11 +4270,9 @@ function switchSocialView() {
           const baseHref = String(location.href).replace(/[?#].*$/, '').replace(/[^/]*$/, '').replace(/"/g, '%22');
 
           // A frame that resolves against <base> is literally the site inside
-          // the blank window. The two social pages are carried as text instead,
-          // so the app can frame them from memory and never from the origin.
-          const pageUrls = ['./pages/confer.html', './pages/discord.html']
-            .map((path) => localUrl(new URL(path, location.href).href))
-            .filter(Boolean);
+          // the blank window. Social is inline now, so there are no carried
+          // pages; the guard below still blanks any same-origin frame src.
+          const pageUrls = [];
           const pageDocs = await Promise.all(pageUrls.map((url) => readAsset(url)));
           const pageMap = {};
           pageUrls.forEach((url, index) => { if (pageDocs[index]) pageMap[url] = pageDocs[index]; });
@@ -4447,6 +4431,7 @@ function switchSocialView() {
       saveStats();
     });
     handleSettings(); handleSearch(); applyPreferences(); refreshIcons();
+    window.FlashSocial?.init?.();
     initUpdateFlow();
     $('#gbClose')?.addEventListener('click', dismissAnnouncement);
     renderMermaid();

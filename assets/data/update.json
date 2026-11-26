@@ -1,7 +1,39 @@
 {
   "version": "5.4.4",
-  "build": "2",
+  "build": "3",
   "releases": [
+    {
+      "version": "5.4.4",
+      "build": "3",
+      "date": "November 26, 2026",
+      "description": "Build 3 is the full shell redesign: one mark in the corner, a pill that opens as you scroll, a quieter monochrome palette, a new AI section, and an island that carries every notification, download and call.",
+      "changes": [
+        {
+          "type": "edit",
+          "text": "The top bar is rebuilt around a pinned logo mark. At the top of the page it reads as a full navigation bar; once you scroll it folds into a compact icon pill that expands to labels on hover. The mark itself never moves."
+        },
+        {
+          "type": "edit",
+          "text": "Every surface now uses one restrained palette: near-black paper, hairline borders, white primary actions and a single accent for state. Glass, glow and gradient borders are gone."
+        },
+        {
+          "type": "add",
+          "text": "AI joins the navigation with a preview panel (example.com for now) ready to swap in the real assistant."
+        },
+        {
+          "type": "add",
+          "text": "Notifications are now a dynamic island at the top of the screen. It carries announcements, downloads, friend requests, mod-mail replies and call invites, and it is the only notification surface left."
+        },
+        {
+          "type": "add",
+          "text": "Social is rebuilt from scratch: friends by handle, direct and group messages, mod mail, presence, and PeerJS voice/video calls with accept, decline, add-people and game shortcuts from the call island."
+        },
+        {
+          "type": "edit",
+          "text": "Messages are kept inside Firebase limits without losing history: anything older than 30 days folds into a per-thread digest, and media older than 7 days is dropped from the message while its text stays."
+        }
+      ]
+    },
     {
       "version": "5.4.4",
       "build": "2",

@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b0d12">
+<meta name="theme-color" content="#050506">
 <meta name="description" content="Flash Games — your offline-ready game vault.">
 <meta name="flash-version" content="5.4.4">
-<meta name="flash-build" content="2">
+<meta name="flash-build" content="3">
 <title>Flash Games</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./offline/logo.png">
@@ -31,28 +31,31 @@ window.__flashFirebase = null;
 <link rel="stylesheet" href="./assets/css/styles.css">
 <link rel="stylesheet" href="./assets/css/quickq.css">
 <link rel="stylesheet" href="./assets/css/chat.css">
+<link rel="stylesheet" href="./assets/css/shell.css">
 <script>if (!window.__CLOAKED__ && 'serviceWorker' in navigator) window.__swReg = navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => null);</script>
 </head>
 <body>
-<header class="topbar glass" id="topbar">
-  <a class="brand" href="#home" data-route="home" data-label="Flash Games" aria-label="Flash Games"><span class="brand-mark"><img src="./offline/logo.png" alt=""></span><span>Flash <b>Games</b></span></a>
-  <nav class="desktop-nav" aria-label="Primary">
-    <button class="nav-item" data-route="eagler" data-label="Eaglercraft"><i data-lucide="blocks"></i><span>Eaglercraft</span></button>
-    <button class="nav-item" data-route="games" data-label="Games"><i data-lucide="gamepad-2"></i><span>Games</span></button>
-    <button class="nav-item" data-route="quickq" data-label="QuickQ"><i data-lucide="swords"></i><span>QuickQ</span></button>
-    <button class="nav-item" data-route="social" data-label="Social"><i data-lucide="users"></i><span>Social</span></button>
-    <button class="nav-item" data-route="cloud" data-label="Cloud"><i data-lucide="cloud"></i><span>Cloud</span></button>
-    <button class="nav-item" data-route="updates" data-label="Updates"><i data-lucide="history"></i><span>Updates</span></button>
-    <button class="nav-item hidden" id="adminNav" data-route="admin" data-label="Admin"><i data-lucide="shield-check"></i><span>Admin</span></button>
+<header class="topbar" id="topbar">
+  <a class="brand-btn" href="#home" data-route="home" aria-label="Flash Games"><span class="brand-mark"><img src="./offline/logo.png" alt=""></span></a>
+  <div class="nav-shell" id="navShell">
+    <nav class="desktop-nav" aria-label="Primary">
+      <button class="nav-item" data-route="eagler" data-label="Eaglercraft"><i data-lucide="blocks"></i><span>Eaglercraft</span></button>
+      <button class="nav-item" data-route="games" data-label="Games"><i data-lucide="gamepad-2"></i><span>Games</span></button>
+      <button class="nav-item" data-route="quickq" data-label="QuickQ"><i data-lucide="swords"></i><span>QuickQ</span></button>
+      <button class="nav-item" data-route="ai" data-label="AI"><i data-lucide="sparkles"></i><span>AI</span></button>
+      <button class="nav-item" data-route="social" data-label="Social"><i data-lucide="users"></i><span>Social</span></button>
+      <button class="nav-item" data-route="cloud" data-label="Cloud"><i data-lucide="cloud"></i><span>Cloud</span></button>
+      <button class="nav-item" data-route="updates" data-label="Updates"><i data-lucide="history"></i><span>Updates</span></button>
+      <button class="nav-item hidden" id="adminNav" data-route="admin" data-label="Admin"><i data-lucide="shield-check"></i><span>Admin</span></button>
       <button class="nav-item" data-route="settings" data-label="Settings"><i data-lucide="settings-2"></i><span>Settings</span></button>
-    <span class="nav-indicator"></span>
-  </nav>
-  <div class="top-actions">
-    <button class="icon-btn" id="openSearch" data-label="Search" aria-label="Search"><i data-lucide="search"></i><kbd>⌘K</kbd></button>
-    <button class="icon-btn notification" id="openNotifications" data-label="Notifications" aria-label="Notifications"><i data-lucide="bell"></i><b id="notificationBadge" hidden></b></button>
-    <button class="profile-chip" id="openProfile" data-label="Profile" aria-label="Profile"><span class="avatar" id="headerAvatar"><img src="./offline/logo.png" alt=""></span><strong id="headerName">Sign in</strong><i data-lucide="chevron-down"></i></button>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-btn" id="openSearch" data-label="Search" aria-label="Search"><i data-lucide="search"></i><kbd>⌘K</kbd></button>
+      <button class="icon-btn profile-btn" id="openProfile" data-label="Profile" aria-label="Profile"><span class="avatar" id="headerAvatar"><img src="./offline/logo.png" alt=""></span><strong id="headerName">Sign in</strong><i data-lucide="chevron-down"></i></button>
+    </div>
   </div>
 </header>
+<div class="island" id="island" data-open="false" aria-live="polite" aria-atomic="true"></div>
 <div class="global-banner" id="globalBanner" role="status" aria-live="polite" hidden>
   <span class="gb-icon"><i data-lucide="megaphone"></i></span>
   <div class="gb-copy"><strong id="gbTitle"></strong><p id="gbText"></p></div>
@@ -63,6 +66,7 @@ window.__flashFirebase = null;
   <section class="view" id="eaglerView" data-view="eagler"></section>
   <section class="view" id="gamesView" data-view="games"></section>
   <section class="view" id="quickqView" data-view="quickq"></section>
+  <section class="view" id="aiView" data-view="ai"></section>
   <section class="view" id="socialView" data-view="social"></section>
   <section class="view" id="cloudView" data-view="cloud"></section>
   <section class="view" id="updatesView" data-view="updates"></section>
@@ -112,11 +116,6 @@ window.__flashFirebase = null;
     <button class="setting-action clear-library" type="button"><span><i data-lucide="trash-2"></i><span><strong>Clear library</strong><small>Remove installed games.</small></span></span><i data-lucide="chevron-right"></i></button>
   </div>
 </aside>
-<div class="notif-drop glass" id="notifDrop" hidden>
-  <div class="notif-drop-head"><strong>Activity</strong><button class="icon-btn" id="notifClose" aria-label="Close"><i data-lucide="x"></i></button></div>
-  <div id="downloadsList" class="dl-list"></div>
-  <div id="notificationList" class="notification-list"></div>
-</div>
 <div class="modal-backdrop admin-members-backdrop" id="userManagementBackdrop" hidden>
   <section class="admin-members-modal glass" role="dialog" aria-modal="true">
     <div class="panel-head"><div><h2>User management</h2><p class="panel-note" id="adminMembersCount">0 members</p></div><button class="icon-btn" data-close="userManagementBackdrop" aria-label="Close"><i data-lucide="x"></i></button></div>
@@ -201,7 +200,9 @@ window.__flashFirebase = null;
 <script src="./assets/js/auth.js"></script>
 <script src="./assets/js/extras.js"></script>
 <script src="./assets/js/quickq.js"></script>
-<script src="./assets/js/social-chat.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="./assets/js/island.js"></script>
+<script src="./assets/js/social.js"></script>
 <script src="./assets/js/app.js"></script>
 </body>
 </html>

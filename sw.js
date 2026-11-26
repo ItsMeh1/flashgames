@@ -2,11 +2,11 @@
  * A cache-name bump is the release. When a new worker installs, it streams
  * real download progress to open pages, takes over, and reports ready so the
  * app can show its forced update screen and reload. */
-const RELEASE = { version: '5.4.4', build: '2' };
-const CACHE_NAME = 'flashgames-v52';
+const RELEASE = { version: '5.4.4', build: '3' };
+const CACHE_NAME = 'flashgames-v53';
 const APP_SHELL = [
-  './', './index.html', './assets/css/styles.css', './assets/css/quickq.css', './assets/css/chat.css',
-  './assets/js/eagler-gpu.js', './assets/js/core.js', './assets/js/app.js', './assets/js/admin.js', './assets/js/auth.js', './assets/js/extras.js', './assets/js/quickq.js', './assets/js/social-chat.js',
+  './', './index.html', './assets/css/styles.css', './assets/css/quickq.css', './assets/css/chat.css', './assets/css/shell.css',
+  './assets/js/eagler-gpu.js', './assets/js/core.js', './assets/js/app.js', './assets/js/admin.js', './assets/js/auth.js', './assets/js/extras.js', './assets/js/quickq.js', './assets/js/social.js', './assets/js/island.js',
   './assets/vendor/lucide.min.js',
   './assets/data/legal.json', './manifest.json', './assets/data/update.json', './assets/data/offline.json',
   './eagler/clients.json',
