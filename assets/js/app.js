@@ -24,14 +24,63 @@
 
   const state = {
     route: location.hash.replace('#', '') || 'home', games: [], installed: [], favourites: new Set(), onlineGames: [], flashExclusiveGames: Array.isArray(window.FlashExclusiveGames) ? window.FlashExclusiveGames : [], eaglerClients: [], downloads: new Map(), gamesSection: localStorage.getItem('flashgames.section') === 'mine' ? 'mine' : 'store', storeSection: 'all', storeView: 'games',
-    user: null, profile: {}, updates: { version: '0.0.0', releases: [] }, articles: [], notifications: [], announcements: [],
+    user: null, profile: {}, socialProfile: {}, updates: { version: '0.0.0', releases: [] }, articles: [], notifications: [], announcements: [],
     query: '', category: 'All', sort: localStorage.getItem('flashgames.sort') || 'featured', searchIndex: 0, stats: loadStats(),
     theme: localStorage.getItem('flashgames.theme') || 'dark', ui: localStorage.getItem('flashgames.ui') === 'classic' ? 'classic' : 'v2', accent: (() => { const saved = localStorage.getItem('flashgames.accent'); return !saved || saved.toLowerCase() === '#8b5cf6' ? '#ff5c35' : saved; })(),
     opacity: Number(localStorage.getItem('flashgames.opacity') || 66), blur: Number(localStorage.getItem('flashgames.blur') || 20),
-    motion: localStorage.getItem('flashgames.motion') !== '0', performance: localStorage.getItem('flashgames.performance') === '1', cloakAuto: localStorage.getItem('flashgames.cloak.auto') === '1', nav: 'pill',
+    motion: localStorage.getItem('flashgames.motion') !== '0', performance: localStorage.getItem('flashgames.performance') === '1',
+    design: (() => { const saved = localStorage.getItem('flashgames.design'); if (['legacy', 'flash', 'latest'].includes(saved)) return saved; return localStorage.getItem('flashgames.ui') === 'classic' ? 'legacy' : 'latest'; })(),
+    customBg: /^#[0-9a-f]{6}$/i.test(localStorage.getItem('flashgames.bg') || '') ? localStorage.getItem('flashgames.bg') : '',
+    settingsSection: 'appearance',
     updatesView: 'whatsnew', socialView: 'confer',
-    objectUrl: null, gameStartedAt: 0, searchTimer: null, playerGame: null, playerUrl: '', ghGameId: '', ghBaseline: null, ghExpanded: new Set(), ghIdbCache: null
+    objectUrl: null, gameStartedAt: 0, searchTimer: null, playerGame: null, playerUrl: '', ghGameId: '', ghBaseline: null, ghExpanded: new Set(), ghIdbCache: null,
+    searchList: [], searchListKey: '', searchToken: 0
   };
+
+  /* ---------- background work ---------- */
+
+  // Heavy, pure jobs (catalogue scoring, save-data decoding) run in a worker
+  // so typing, scrolling and streamed output never wait behind them. Callers
+  // fall back to the same functions inline if the worker cannot start.
+  const backgroundWork = (() => {
+    let worker = null;
+    let broken = false;
+    let seq = 0;
+    const jobs = new Map();
+    function start() {
+      if (worker || broken) return worker;
+      try {
+        const here = document.currentScript?.src || new URL('./assets/js/app.js', location.href).href;
+        worker = new Worker(new URL('heavy-worker.js', here));
+      } catch { broken = true; return null; }
+      worker.onmessage = (event) => {
+        const job = jobs.get(event.data?.id);
+        if (!job) return;
+        jobs.delete(event.data.id);
+        if (event.data.ok) job.resolve(event.data.result);
+        else job.reject(new Error(event.data.error || 'Background task failed'));
+      };
+      worker.onerror = () => {
+        broken = true;
+        worker = null;
+        jobs.forEach((job) => job.reject(new Error('Background worker unavailable')));
+        jobs.clear();
+      };
+      return worker;
+    }
+    return {
+      run(task, payload, transfer) {
+        const w = start();
+        if (!w) return Promise.reject(new Error('Background worker unavailable'));
+        const id = ++seq;
+        return new Promise((resolve, reject) => {
+          jobs.set(id, { resolve, reject });
+          try { w.postMessage({ id, task, payload }, transfer || []); }
+          catch (error) { jobs.delete(id); reject(error); }
+        });
+      }
+    };
+  })();
 
   function loadStats() {
     try { const v = JSON.parse(localStorage.getItem('flashgames.stats') || '{}'); return { played: Number(v.played || 0), time: Number(v.time || 0), installs: Number(v.installs || 0), cloud: Number(v.cloud || 0) }; }
@@ -41,11 +90,14 @@
   function refreshIcons(root = document) { const run=()=>{ try{window.lucide?.createIcons?.({root,attrs:{'stroke-width':1.5,width:18,height:18}})}catch(e){console.warn('Lucide refresh skipped',e)} }; requestAnimationFrame(run); }
 
   function toast(title, message, type = 'info') {
-    const stack = $('#toastStack'); if (!stack) return;
-    const node = document.createElement('article'); node.className = 'toast';
-    node.innerHTML = `${icon(type === 'error' ? 'circle-alert' : type === 'success' ? 'circle-check' : 'info')}<div><strong>${esc(title)}</strong><p>${esc(message)}</p></div>`;
-    stack.appendChild(node); requestAnimationFrame(() => node.classList.add('show')); refreshIcons(node);
-    setTimeout(() => { node.classList.remove('show'); setTimeout(() => node.remove(), 250); }, 4200);
+    const alert = type === 'error' || type === 'warn';
+    const tone = type === 'success' ? 'good' : alert ? 'bad' : '';
+    const glyph = type === 'error' ? 'circle-alert' : type === 'success' ? 'circle-check' : type === 'warn' ? 'triangle-alert' : 'info';
+    // Every transient message is an island item now. There is no second
+    // toast layer parked at the bottom of the screen.
+    try {
+      window.FlashIsland?.notify({ title, text: message, icon: glyph, tone, timeout: alert ? 6500 : 4400 });
+    } catch (error) { console.warn('Island toast failed', error); }
   }
   window.FlashUI = { toast };
 
@@ -106,15 +158,6 @@
       dlList.hidden = !entries.length;
       if (rowsHtml !== dlPaintCache.list) { dlPaintCache.list = rowsHtml; dlList.innerHTML = entries.length ? entries.map(dlRowHtml).join('') : ''; refreshIcons(dlList); }
     }
-    updateNotifBadge();
-  }
-
-  function updateNotifBadge() {
-    const badge = $('#notificationBadge'); if (!badge) return;
-    const active = [...state.downloads.values()].filter((e) => e.status === 'active').length;
-    const any = state.notifications.length + active;
-    badge.hidden = !any;
-    if (any) badge.textContent = String(any > 9 ? '9+' : any);
   }
 
   function trackDownload(game, run) {
@@ -194,34 +237,41 @@
     if (state.route === 'eagler') paintView(renderEagler);
   }
 
-  function setNav(nav) {
-    state.nav = 'pill';
-    try { localStorage.setItem('flashgames.nav', state.nav); } catch {}
-    document.documentElement.dataset.nav = state.nav;
-    $$('.nav-choices button').forEach((button) => button.classList.toggle('active', button.dataset.nav === state.nav));
+  function setDesign(design) {
+    state.design = ['legacy', 'flash', 'latest'].includes(design) ? design : 'latest';
+    localStorage.setItem('flashgames.design', state.design);
+    applyPreferences();
+    syncNavCondense();
   }
 
   function applyPreferences() {
-    document.documentElement.dataset.ui = state.ui === 'classic' ? 'classic' : 'v2';
-    document.documentElement.dataset.nav = 'pill';
-    $$('.nav-choices button').forEach((button) => button.classList.toggle('active', true));
+    const root = document.documentElement;
+    root.dataset.ui = state.ui === 'classic' ? 'classic' : 'v2';
+    root.dataset.design = ['legacy', 'flash', 'latest'].includes(state.design) ? state.design : 'latest';
     $$('.ui-choices button').forEach((button) => button.classList.toggle('active', button.dataset.ui === state.ui));
+    $$('.design-choices button').forEach((button) => button.classList.toggle('active', button.dataset.design === state.design));
     const accent = /^#[0-9a-f]{6}$/i.test(String(state.accent || '')) ? state.accent : '#ff5c35';
     const accentRgb = [1, 3, 5].map((index) => parseInt(accent.slice(index, index + 2), 16)).join(', ');
     state.accent = accent;
-    document.documentElement.style.setProperty('--accent', accent);
-    document.documentElement.style.setProperty('--accent-rgb', accentRgb);
-    document.documentElement.style.setProperty('--opacity', String(state.opacity / 100));
-    document.documentElement.style.setProperty('--blur', `${state.blur}px`);
+    state.customBg = /^#[0-9a-f]{6}$/i.test(String(state.customBg || '')) ? state.customBg.toLowerCase() : '';
+    root.style.setProperty('--accent', accent);
+    root.style.setProperty('--accent-rgb', accentRgb);
+    root.style.setProperty('--opacity', String(state.opacity / 100));
+    root.style.setProperty('--blur', `${state.blur}px`);
+    if (state.customBg) root.style.setProperty('--bg', state.customBg); else root.style.removeProperty('--bg');
+    root.classList.toggle('has-custom-bg', !!state.customBg);
     document.body.classList.toggle('performance-boost', state.performance); document.body.classList.toggle('reduce-motion', !state.motion);
     $$('.opacity-range').forEach((el) => { el.value = String(state.opacity); }); $$('.blur-range').forEach((el) => { el.value = String(state.blur); });
     $$('.opacity-value').forEach((el) => { el.textContent = `${state.opacity}%`; }); $$('.blur-value').forEach((el) => { el.textContent = `${state.blur}px`; });
     $$('.accent-picker').forEach((el) => { el.value = state.accent; });
     $$('.toggle-motion .switch').forEach((el) => el.classList.toggle('on', state.motion));
     $$('.toggle-performance .switch').forEach((el) => el.classList.toggle('on', state.performance));
-    $$('.toggle-cloak-auto .switch').forEach((el) => el.classList.toggle('on', state.cloakAuto));
     document.body.classList.toggle('perf-plus', localStorage.getItem('flashgames.perfplus') === '1');
     setTheme(state.theme);
+    const light = root.dataset.theme === 'light';
+    root.style.setProperty('--accent-ink', `color-mix(in srgb, ${accent} ${light ? '76%' : '68%'}, ${light ? '#000' : '#fff'})`);
+    const bgFallback = light ? '#fbfbfc' : '#050506';
+    $$('.bg-picker').forEach((el) => { el.value = state.customBg || bgFallback; });
   }
 
   function avatarSource(value) {
@@ -232,8 +282,8 @@
     return './offline/logo.png';
   }
   function setAvatar(element, value) { const image = element && $('img', element); if (!image) return; image.onerror = () => { image.onerror = null; image.src = './offline/logo.png'; }; image.src = avatarSource(value); }
-  function currentDisplayName() { return state.profile.username || state.profile.displayName || state.user?.displayName || state.user?.email?.split('@')[0] || 'Sign in'; }
-  function currentPfp() { return state.profile.pfp || state.profile.photoURL || state.profile.photo || state.profile.avatar || state.user?.photoURL || ''; }
+  function currentDisplayName() { return state.socialProfile?.name || state.profile.username || state.profile.displayName || state.user?.displayName || state.user?.email?.split('@')[0] || 'Sign in'; }
+  function currentPfp() { return state.socialProfile?.photo || state.profile.pfp || state.profile.photoURL || state.profile.photo || state.profile.avatar || state.user?.photoURL || ''; }
   function gameCover(game) { return game.cover || './offline/logo.png'; }
   function luminImageToken(game) { return game?.__raw?.image_token || game?.__raw?.imageToken || game?.__raw?.thumbnail_token || game?.__raw?.thumbnailToken || game?.__raw?.image?.token || ''; }
   const luminImgCache = new Map();
@@ -288,9 +338,72 @@
     }));
   }
 
-  function gameCard(game, installed = false) {
+  function gameCardActions(game, installed) {
     const favourite = state.favourites.has(game.id);
-    return `<article class="game-card" data-game-id="${esc(game.id)}"${game.zone === 'LUMIN' ? ` data-lumin-id="${esc(game.luminId || game.id)}"` : ''}><div class="cover"><img loading="lazy" src="${esc(gameCover(game))}" alt="${esc(game.name)}"${game.zone === 'LUMIN' ? ' data-lumin-image' : ''} onerror="this.onerror=null;this.src='./offline/logo.png'"><span class="badge">${installed ? 'Installed' : esc(game.category || 'HTML Game')}</span><div class="card-overlay"><button class="expand-action play" data-game-action="play" aria-label="Play ${esc(game.name)}">${icon('play')}<span>Play</span></button>${installed ? '' : `<button class="expand-action" data-game-action="install" aria-label="Install ${esc(game.name)}">${icon('download')}<span>Install</span></button>`}<button class="expand-action" data-game-action="favorite" aria-label="${favourite ? 'Remove favorite' : 'Favorite'} ${esc(game.name)}">${icon(favourite ? 'heart-off' : 'heart')}<span>${favourite ? 'Unfavorite' : 'Favorite'}</span></button><button class="expand-action" data-game-action="boost" aria-label="Performance boost">${icon('gauge')}<span>Boost</span></button>${installed ? `<button class="expand-action close" data-game-action="remove" aria-label="Remove ${esc(game.name)}">${icon('trash-2')}<span>Remove</span></button>` : ''}</div></div><div class="card-body"><div class="card-title"><h3>${esc(game.name)}</h3><span class="rating">${icon('star')} ${game.rating ? esc(game.rating) : 'HTML'}</span></div><div class="meta"><span class="tag">${esc(game.zone || 'STORE')}</span>${Number(game.size) > 0 ? `<span class="tag size-tag">${esc(gameSizeText(game) || dlBytes(Number(game.size)))}</span>` : ''}</div><p class="card-desc">${esc(game.description || 'Single-file HTML game.')}</p></div></article>`;
+    return `<div class="card-overlay"><div class="card-actions">
+      <button class="expand-action play" data-game-action="play" aria-label="Play ${esc(game.name)}">${icon('play')}<span>Play</span></button>
+      <button class="expand-action" data-game-action="details" aria-label="More details for ${esc(game.name)}">${icon('info')}<span>Details</span></button>
+      ${installed ? '' : `<button class="expand-action" data-game-action="install" aria-label="Install ${esc(game.name)}">${icon('download')}<span>Install</span></button>`}
+      <button class="expand-action" data-game-action="favorite" aria-label="${favourite ? 'Remove favorite' : 'Favorite'} ${esc(game.name)}">${icon(favourite ? 'heart-off' : 'heart')}<span>${favourite ? 'Unfavorite' : 'Favorite'}</span></button>
+      ${installed ? `<button class="expand-action close" data-game-action="remove" aria-label="Remove ${esc(game.name)}">${icon('trash-2')}<span>Remove</span></button>` : ''}
+    </div></div>`;
+  }
+
+  function gameCard(game, installed = false) {
+    return `<article class="game-card" data-game-id="${esc(game.id)}"${game.zone === 'LUMIN' ? ` data-lumin-id="${esc(game.luminId || game.id)}"` : ''}>
+      <div class="cover">
+        <img loading="lazy" src="${esc(gameCover(game))}" alt="${esc(game.name)}"${game.zone === 'LUMIN' ? ' data-lumin-image' : ''} onerror="this.onerror=null;this.src='./offline/logo.png'">
+        <span class="card-name" title="${esc(game.name)}">${esc(game.name)}</span>
+        ${gameCardActions(game, installed)}
+      </div>
+    </article>`;
+  }
+
+  function openGameDetails(game, options = {}) {
+    if (!game) return;
+    document.getElementById('gameDetailsBackdrop')?.remove();
+    const installed = installedSet().has(game.id);
+    const size = gameSizeText(game) || (Number(game.size) ? dlBytes(Number(game.size)) : '');
+    const facts = [
+      ['Category', game.category],
+      ['Platform', game.zone],
+      ['Source', game.source],
+      ['Download', size],
+      ['Status', installed ? 'Installed locally' : 'Available to install']
+    ].filter(([, value]) => value);
+    const tags = (Array.isArray(game.tags) ? game.tags : String(game.tags || '').split(',')).map((tag) => String(tag || '').trim()).filter(Boolean).slice(0, 8);
+    const description = String(game.description || game.desc || '').trim() || 'No description has been added for this title yet.';
+    const playAction = options.cloud
+      ? `<button class="btn primary" type="button" data-cloud-url="${esc(game.url || '')}" data-detail-close>${icon('play')} Play now</button>`
+      : `<button class="btn primary" type="button" data-detail-play>${icon('play')} Play now</button>`;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop game-details-backdrop';
+    backdrop.id = 'gameDetailsBackdrop';
+    backdrop.innerHTML = `<section class="game-details-window" role="dialog" aria-modal="true" aria-labelledby="gameDetailsTitle">
+      <button class="icon-btn game-details-close" type="button" data-detail-close aria-label="Close details">${icon('x')}</button>
+      <div class="game-details-art">
+        <img src="${esc(gameCover(game))}" alt="${esc(game.name)}" onerror="this.onerror=null;this.src='./offline/logo.png'">
+        <span class="game-details-badge">${esc(installed ? 'Installed' : (game.zone || 'Game'))}</span>
+      </div>
+      <div class="game-details-copy">
+        <span class="eyebrow">${esc(game.category || game.zone || 'Flash title')}</span>
+        <h2 id="gameDetailsTitle">${esc(game.name || 'Game')}</h2>
+        <p class="game-details-desc">${esc(description)}</p>
+        <dl class="game-facts">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+        ${tags.length ? `<div class="game-details-tags">${tags.map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div>` : ''}
+        <div class="game-details-actions"><button class="btn" type="button" data-detail-close>Close</button>${playAction}</div>
+      </div>
+    </section>`;
+    document.body.appendChild(backdrop);
+    refreshIcons(backdrop);
+    const onKey = (event) => { if (event.key === 'Escape') { event.preventDefault(); close(); } };
+    const close = () => { document.removeEventListener('keydown', onKey); backdrop.remove(); };
+    backdrop.addEventListener('click', (event) => {
+      if (event.target === backdrop || event.target.closest('[data-detail-close]')) close();
+    });
+    document.addEventListener('keydown', onKey);
+    if (!options.cloud) backdrop.querySelector('[data-detail-play]')?.addEventListener('click', () => { close(); playGame(game); });
+    requestAnimationFrame(() => backdrop.querySelector('[data-detail-close]')?.focus({ preventScroll: true }));
   }
   function emptyState(title, text, glyph = 'gamepad-2') { return `<div class="empty glass">${icon(glyph)}<h3>${esc(title)}</h3><p>${esc(text)}</p></div>`; }
 
@@ -440,12 +553,9 @@
 
   function recentGames() { try { const ids = JSON.parse(localStorage.getItem('flashgames.recent') || '[]'); return ids.map((id) => gamesUniverse().find((game) => game.id === id) || state.installed.find((game) => game.id === id)).filter(Boolean).slice(0, 8); } catch { return []; } }
 
-  const EAGLER_TUTORIAL = `<section class="eagler-intro glass"><div class="eagler-intro-glyph">${icon('file-box')}</div><div class="eagler-intro-copy"><h2>Eaglercraft is now build in!</h2><p>Flash Games ships a dedicated Minecraft launcher with free Eaglercraft clients. Here's how it works:</p><ul class="eagler-steps"><li><b>1</b> <span>Open the launcher — tap <strong>Eaglercraft</strong> in the top bar, the <strong>Mine</strong> button at the very bottom on mobile, or the button below.</span></li><li><b>2</b> <span>Choose a client. 1.12.2 builds carry the most built-in mods; 1.8 builds are tuned for PVP; 26.3 has the most features</span></li><li><b>3</b> <span>Press <strong>Play</strong>. The first launch downloads the client (they're big — let it finish), after that it's instant and works fully offline. Play from anywhere, any time.</span></li></ul><div class="hero-actions"><button class="btn primary" data-route="eagler">${icon('blocks')} Open Eaglercraft launcher</button></div></div></section>`;
-
   function renderHome() {
     const target = $('#homeView'); if (!target) return; const featured = filteredGames(state.games)[0]; const recent = recentGames();
-    if (!state.eaglerClients.length) ensureEaglerClients().then((list) => { if (state.route === 'home' && list.length) renderHome(); });
-    target.innerHTML = featured ? `<section class="hero glass"><div><h1>Play <em>anything.</em></h1><p>Explore the real Offline HTML Games Pack, install games when you want them, and play them from your local browser cache.</p><div class="hero-actions"><button class="btn primary" data-game-action="play" data-game-id="${esc(featured.id)}">${icon('play')} Play Now</button><button class="btn" data-route="store">${icon('store')} Browse Store</button></div></div><div class="hero-art"><img loading="eager" src="${esc(gameCover(featured))}" alt="${esc(featured.name)}" onerror="this.onerror=null;this.src='./offline/logo.png'"><div class="live-pill"><i></i>${state.games.length.toLocaleString()} games available</div></div></section>${EAGLER_TUTORIAL}<section class="section"><div class="section-head"><div><h2>Jump back in</h2><p>Your recent games, right where they belong.</p></div><button class="link-btn" data-route="library">Open Library ${icon('arrow-right')}</button></div><div class="game-grid">${recent.map((game) => gameCard(game, installedSet().has(game.id))).join('') || emptyState('No recent games yet', 'Play a game and it will appear here.', 'history')}</div></section>` : `${EAGLER_TUTORIAL}${emptyState('Loading games', 'Fetching the real catalogue from GitHub.', 'loader-circle')}`;
+    target.innerHTML = featured ? `<section class="hero glass"><div><h1>Play <em>anything.</em></h1><p>Explore the real Offline HTML Games Pack, install games when you want them, and play them from your local browser cache.</p><div class="hero-actions"><button class="btn primary" data-game-action="play" data-game-id="${esc(featured.id)}">${icon('play')} Play Now</button><button class="btn" data-route="store">${icon('store')} Browse Store</button></div></div><div class="hero-art"><img loading="eager" src="${esc(gameCover(featured))}" alt="${esc(featured.name)}" onerror="this.onerror=null;this.src='./offline/logo.png'"></div></section><section class="section"><div class="section-head"><div><h2>Jump back in</h2><p>Your recent games, right where they belong.</p></div><button class="link-btn" data-route="library">Open Library ${icon('arrow-right')}</button></div><div class="game-grid">${recent.map((game) => gameCard(game, installedSet().has(game.id))).join('') || emptyState('No recent games yet', 'Play a game and it will appear here.', 'history')}</div></section>` : `${emptyState('Loading games', 'Fetching the real catalogue from GitHub.', 'loader-circle')}`;
     refreshIcons(target);
   }
 
@@ -699,14 +809,6 @@
     });
   }
 
-  function sizeSocialClearance() {
-    const fill = document.querySelector('.social-fill');
-    if (!fill) return;
-    // Social is a true full-viewport tab. The compact topbar floats over it.
-    fill.style.setProperty('--social-top', '0px');
-    fill.style.setProperty('--social-bottom', '0px');
-  }
-
   // In a cloaked window the social pages are served from the cloak's in-memory
   // page map. innerHTML-created iframes bypass its src guard, so hand them the
   // fetched document directly instead of a URL that would resolve to the site.
@@ -726,12 +828,7 @@
     const target = $('#aiView'); if (!target) return;
     if (target.dataset.shell === '1') return;
     target.dataset.shell = '1';
-    target.innerHTML = `<div class="page-head"><div><span class="eyebrow">Intelligence</span><h1>AI</h1><p>One prompt box for the whole vault — ask for a game, a rule, a recap, or a teammate.</p></div><div class="page-head-actions"><span class="tag">Preview</span></div></div>
-      <div class="ai-page">
-        <div class="ai-note">${icon('info')} Placeholder build. This panel embeds example.com until the AI app is dropped in — no site data is sent.</div>
-        <div class="ai-frame"><span class="ai-badge">example.com · placeholder</span><iframe src="https://example.com" title="AI preview" loading="lazy" referrerpolicy="no-referrer"></iframe></div>
-      </div>`;
-    refreshIcons(target);
+    target.innerHTML = `<div class="ai-frame"><iframe src="https://example.com" title="AI" loading="eager" referrerpolicy="no-referrer"></iframe></div>`;
   }
 
   function changeIcon(type) { if (type === 'add') return `<span class="change-icon log-add">${icon('plus')}</span>`; if (type === 'remove') return `<span class="change-icon log-remove">${icon('x')}</span>`; return `<span class="change-icon log-edit">${icon('hammer')}</span>`; }
@@ -855,12 +952,25 @@
 
   async function renderSettingsPage() {
     const target = $('#settingsView'); if (!target) return;
-    const appearance = settingsGroup('Appearance', 'PERSONALIZE', [
-      `<div class="setting"><div><strong>Navigation</strong><small>The mark stays pinned top-left; scrolling folds the full bar into a pill that opens on hover.</small></div>${icon('panel-top')}</div>`,
-      `<div class="setting"><div><strong>Theme</strong><small>Choose your interface.</small></div><div class="segmented theme-choices"><button data-theme="dark">Dark</button><button data-theme="light">Light</button><button data-theme="system">Auto</button></div></div>`
-    ], 'Applies instantly — saved on this device.');
+    const sections = [
+      ['appearance', 'Appearance', 'palette'],
+      ['behavior', 'Behavior', 'sliders-horizontal'],
+      ['storage', 'Storage', 'hard-drive'],
+      ['account', 'Account', 'user-round'],
+      ['help', 'Help', 'life-buoy']
+    ];
+    const activeSection = sections.some(([id]) => id === state.settingsSection) ? state.settingsSection : 'appearance';
+    state.settingsSection = activeSection;
+    const accentPresets = ['#ff5c35', '#eab308', '#22c55e', '#06b6d4', '#6366f1', '#d946ef', '#f43f5e'];
+    const bgFallback = document.documentElement.dataset.theme === 'light' ? '#fbfbfc' : '#050506';
+    const appearance = settingsGroup('Appearance', 'LOOK & FEEL', [
+      `<div class="setting setting-block"><div><strong>Theme</strong><small>Choose the light or dark foundation.</small></div><div class="segmented theme-choices"><button data-theme="dark">Dark</button><button data-theme="light">Light</button><button data-theme="system">Auto</button></div></div>`,
+      `<div class="setting setting-block"><div><strong>Accent colour</strong><small>Used for primary actions, marks and focus states.</small></div><div class="appearance-controls"><div class="accent-presets" aria-label="Accent presets">${accentPresets.map((color) => `<button class="accent-swatch" type="button" data-accent="${color}" style="--swatch:${color}" aria-label="Use accent ${color}"></button>`).join('')}</div><input class="color-picker accent-picker" type="color" value="${state.accent}" aria-label="Custom accent colour"></div></div>`,
+      `<div class="setting setting-block"><div><strong>Page background</strong><small>Paint the whole app with your own colour.</small></div><div class="appearance-controls"><input class="color-picker bg-picker" type="color" value="${state.customBg || bgFallback}" aria-label="Custom page background"><button class="btn bg-reset" type="button">Use theme</button></div></div>`,
+      `<div class="setting setting-block"><div><strong>Reset personalization</strong><small>Return to the Latest shell, default accent and theme background.</small></div><button class="btn reset-look" type="button">Reset look</button></div>`
+    ], 'Applied instantly and saved on this device.');
     const behavior = settingsGroup('Motion & Performance', 'INTERFACE', [
-      settingsToggleRow('toggle-motion', 'sparkles', 'Motion', 'Enable interface animations.'),
+      settingsToggleRow('toggle-motion', 'sparkles', 'Motion', 'Enable smooth interface animations.'),
       settingsToggleRow('toggle-performance', 'gauge', 'Performance mode', 'Reduce interface effects while playing.'),
       `<button class="setting-action optimizer-open" type="button"><span>${icon('sliders-horizontal')}<span><strong>Setup Optimizer</strong><small>Run guided device tests, pick a target FPS, and auto-tune to reach it.</small></span></span>${icon('chevron-right')}</button>`,
       `<button class="setting-action gamemode-open" type="button"><span>${icon('gamepad-2')}<span><strong>Game mode</strong><small>Preview and build your own in-game HUD — custom widgets, placement, and a shortcut.</small></span></span>${icon('chevron-right')}</button>`
@@ -870,25 +980,31 @@
       `<div class="setting"><div><strong>Installed games</strong><small id="settingsInstalledCount">0 locally cached.</small></div>${icon('library-big')}</div>`,
       settingsLinkRow('clear-library', 'trash-2', 'Clear library', 'Removes every locally installed game file.')
     ], 'Browser quota for this origin.');
-    const account = state.user
-      ? `<div class="setting"><div><strong>Account</strong><small>${esc(state.user.email || 'Signed in')}${window.FlashAccess?.isDeveloper?.() ? ' — developer access' : ''}</small></div>${icon('user-round')}</div>`
-      : `<div class="setting"><div><strong>Account</strong><small>Local mode — creations stay on this device.</small></div>${icon('user-round')}</div>`;
-    const cloak = settingsGroup('Cloak', 'PRIVACY', [
-      `<button class="setting-action cloak-launch" type="button"><span>${icon('ghost')}<span><strong>Launch in about:blank window</strong><small>The whole app runs natively in a blank window — no address bar.</small></span></span>${icon('chevron-right')}</button>`,
-      `<button class="setting-action cloak-launch-tab" type="button"><span>${icon('app-window')}<span><strong>Launch in about:blank tab</strong><small>Same fully native app, as an ordinary browser tab.</small></span></span>${icon('chevron-right')}</button>`,
-      settingsToggleRow('toggle-cloak-auto', 'ghost', 'Auto-launch cloak', 'Open the cloaked about:blank tab automatically on startup.'),
-      `<div class="setting"><div><strong>How to leave</strong><small>Press Shift+End — or close the window — to clear the cloaked session.</small></div>${icon('ghost')}</div>`
-    ], 'User-initiated. Nothing opens tabs on its own.');
+    const account = settingsGroup('Account', 'IDENTITY', [
+      state.user
+        ? `<div class="setting"><div><strong>Signed in</strong><small>${esc(state.user.email || 'Flash account')}${window.FlashAccess?.isDeveloper?.() ? ' — developer access' : ''}</small></div>${icon('shield-check')}</div>`
+        : `<div class="setting"><div><strong>Local mode</strong><small>Creations and settings stay on this device. Sign in from Profile to sync.</small></div>${icon('user-round')}</div>`,
+      `<button class="setting-action" type="button" data-route="profile"><span>${icon('user-round')}<span><strong>Manage profile</strong><small>Name, handle, avatar and account actions.</small></span></span>${icon('chevron-right')}</button>`
+    ], 'Your account is yours.');
     const help = settingsGroup('Help', 'SUPPORT', [
-      account,
       settingsLinkRow('open-diagnostics', 'stethoscope', 'Diagnostics', 'System health and connectivity checks.'),
-      settingsLinkRow('open-support', 'life-buoy', 'Support & feedback', 'Open the support form without leaving Flash+.'),
+      settingsLinkRow('open-modmail', 'message-square', 'Mod mail', 'Message the moderation team without leaving Settings.'),
       settingsLinkRow('open-legal', 'file-text', 'Terms & privacy', 'Read the rules and how your data is handled.'),
       `<button class="setting-action" type="button" data-route="updates"><span>${icon('history')}<span><strong>Release notes</strong><small>What changed in each update.</small></span></span>${icon('chevron-right')}</button>`,
       `<button class="setting-action" type="button" data-route="games"><span>${icon('gamepad-2')}<span><strong>Browse Games</strong><small>Back to the library and store.</small></span></span>${icon('chevron-right')}</button>`
-    ], 'Everything here stays on your device.');
-    target.innerHTML = `<div class="page-head"><div><h1>Settings</h1><p>Personalize Flash Games, manage storage, and control how the app behaves on this device.</p></div></div><div class="settings-page">${appearance}${behavior}${storage}${cloak}${help}</div><p class="app-build">${esc(RELEASE.label)}</p>`;
+    ], 'Support now runs through Mod mail.');
+    const panels = { appearance, behavior, storage, account, help };
+    target.innerHTML = `<div class="page-head settings-head"><div><h1>Settings</h1><p>Make Flash feel like yours — layout, colour, motion and storage.</p></div><span class="settings-build">${esc(RELEASE.label)}</span></div>
+      <div class="settings-shell">
+        <aside class="settings-side glass">
+          <span class="eyebrow">Workspace</span>
+          <nav class="settings-nav" role="tablist" aria-label="Settings sections" aria-orientation="vertical">${sections.map(([id, label, glyph]) => `<button type="button" role="tab" data-settings-section="${id}" aria-controls="settings-panel-${id}" aria-selected="${id === activeSection}" class="${id === activeSection ? 'active' : ''}">${icon(glyph)}<span>${label}</span></button>`).join('')}</nav>
+          <p class="settings-side-note">${icon('shield-check')} Preferences stay on this device.</p>
+        </aside>
+        <div class="settings-panels">${sections.map(([id]) => `<section class="settings-panel${id === activeSection ? ' active' : ''}" id="settings-panel-${id}" data-settings-panel="${id}" role="tabpanel"${id === activeSection ? '' : ' hidden'}>${panels[id]}</section>`).join('')}</div>
+      </div>`;
     applyPreferences();
+    showSettingsSection(activeSection);
     paintStorageMeter(target);
     refreshIcons(target);
     handleSettings();
@@ -914,12 +1030,9 @@
   }
 
 
-  function memberLevel() { const minutes = Math.floor(state.stats.time / 60000); if (state.stats.played >= 100 || minutes >= 600) return 'Elite Member'; if (state.stats.played >= 30 || minutes >= 120 || state.stats.installs >= 30) return 'Dedicated Member'; if (state.stats.played >= 5 || state.stats.installs >= 5) return 'Active Member'; return 'New Member'; }
-
   function eaglerCard(client) {
     const installed = installedSet().has(client.id);
-    const favourite = state.favourites.has(client.id);
-    return `<article class="game-card eagler-card${client.featured ? ' featured' : ''}" data-game-id="${esc(client.id)}"><div class="cover"><img loading="lazy" src="${esc(gameCover(client))}" alt="${esc(client.name)}" onerror="this.onerror=null;this.src='./offline/logo.png'"><span class="badge">${client.featured ? 'Featured client' : `MC ${esc(client.version || '')}`}</span><div class="card-overlay"><button class="expand-action play" data-game-action="play" aria-label="Play ${esc(client.name)}">${icon('play')}<span>Play</span></button>${installed ? '' : `<button class="expand-action" data-game-action="install" aria-label="Install ${esc(client.name)}">${icon('download')}<span>Install</span></button>`}<button class="expand-action" data-game-action="favorite" aria-label="${favourite ? 'Remove favorite' : 'Favorite'} ${esc(client.name)}">${icon(favourite ? 'heart-off' : 'heart')}<span>${favourite ? 'Unfavorite' : 'Favorite'}</span></button>${installed ? `<button class="expand-action close" data-game-action="remove" aria-label="Remove ${esc(client.name)}">${icon('trash-2')}<span>Remove</span></button>` : ''}</div></div><div class="card-body"><div class="card-title"><h3>${esc(client.name)}</h3><span class="rating">${icon('blocks')} ${esc(client.version || 'MC')}</span></div><div class="meta"><span class="tag">Eaglercraft</span>${(client.tags || []).slice(0, 2).map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div><p class="card-desc">${esc(client.description || 'Eaglercraft client.')}</p></div></article>`;
+    return `<article class="game-card eagler-card${client.featured ? ' featured' : ''}" data-game-id="${esc(client.id)}"><div class="cover"><img loading="lazy" src="${esc(gameCover(client))}" alt="${esc(client.name)}" onerror="this.onerror=null;this.src='./offline/logo.png'"><span class="card-name" title="${esc(client.name)}">${esc(client.name)}</span>${gameCardActions(client, installed)}</div></article>`;
   }
 
   /* ---------- Flash+ Eaglercraft launcher ---------- */
@@ -1170,24 +1283,124 @@
     if(!canUseCloud()){target.innerHTML='<div class="page-head"><div><h1>Verification required</h1><p>Cloud gaming is reserved for verified accounts and developer codes.</p></div>'+connBadge+'</div><div class="empty glass">'+icon('badge-check')+'<h3>Get verified</h3><p>Your account is signed in, but verification has not been granted yet.</p></div>';refreshIcons(target);return;}
     const cloudGames=Array.isArray(window.FlashCloudGames)?window.FlashCloudGames:[];
     const headBadges='<div class="cloud-badges">'+connBadge+'<span class="conn-status" title="Cloud titles render through fp.js inside the player">In-browser tunnel</span><span class="conn-status">'+esc(String(cloudGames.length))+' titles</span></div>';
-    const cards=cloudGames.length?'<div class="game-grid cloud-grid">'+cloudGames.map((game,idx)=>{let host='';try{host=new URL(game.url||'').hostname.replace(/^www\./,'');}catch{}return '<article class="game-card cloud-game-card"><div class="cover"><img loading="lazy" src="'+esc(game.cover||'./offline/logo.png')+'" alt="'+esc(game.name||'Cloud Game')+'" onerror="this.onerror=null;this.src=\'./offline/logo.png\'"><span class="badge">'+esc(host||'cloud')+'</span><span class="cloud-index">'+String(idx+1).padStart(2,'0')+'</span></div><div class="game-card-body"><h3>'+esc(game.name||'Cloud Game')+'</h3><p>'+esc(game.description||'Play in the cloud.')+'</p><div class="cloud-meta"><span class="tag">Cloud</span><span class="tag">'+esc(dev?'Developer':'Verified')+'</span></div><button class="play-btn" data-cloud-url="'+esc(game.url||'')+'">Play in Cloud</button></div></article>';}).join('')+'</div>':'<div class="empty glass">'+icon('cloud-lightning')+'<h3>No cloud games yet</h3><p>Cloud titles will appear here.</p></div>';
-    target.innerHTML='<div class="page-head"><div><h1>Cloud arcade</h1><p>'+(dev?'Developer access active.':'Verified access active.')+' Titles open through the Flash API tunnel inside the player.</p></div>'+headBadges+'</div>'+cards;
+    const cards=cloudGames.length? `<div class="game-grid cloud-grid">${cloudGames.map((game,index)=>{
+      const title=game.name||'Cloud Game';
+      return `<article class="game-card cloud-game-card" data-cloud-index="${index}"><div class="cover"><img loading="lazy" src="${esc(game.cover||'./offline/logo.png')}" alt="${esc(title)}" onerror="this.onerror=null;this.src='./offline/logo.png'"><span class="card-name" title="${esc(title)}">${esc(title)}</span><div class="card-overlay"><div class="card-actions"><button class="expand-action play" type="button" data-cloud-url="${esc(game.url||'')}" aria-label="Play ${esc(title)}">${icon('play')}<span>Play</span></button><button class="expand-action" type="button" data-cloud-details="${index}" aria-label="More details for ${esc(title)}">${icon('info')}<span>Details</span></button></div></div></div></article>`;
+    }).join('')}</div>` : `<div class="empty glass">${icon('cloud-lightning')}<h3>No cloud games yet</h3><p>Cloud titles will appear here.</p></div>`;
+    target.innerHTML=`<div class="page-head"><div><h1>Cloud arcade</h1><p>${dev?'Developer access active.':'Verified access active.'} Titles open through the Flash API tunnel inside the player.</p></div>${headBadges}</div>${cards}`;
     refreshIcons(target);
+    target.querySelectorAll('[data-cloud-details]').forEach((button) => button.addEventListener('click', (event) => {
+      event.preventDefault();
+      const index=Number(button.dataset.cloudDetails);
+      const game=cloudGames[index];
+      if (!game) return;
+      openGameDetails({
+        ...game,
+        id: `cloud-${index}`,
+        name: game.name || 'Cloud Game',
+        category: 'Cloud',
+        zone: 'Cloud',
+        source: 'Flash API tunnel',
+        description: game.description || 'Streamed through the in-browser Flash API tunnel.'
+      }, { cloud: true });
+    }));
   }
+  function profileHandleValue() {
+    return String(state.socialProfile?.handle || state.profile.handle || state.profile.username || (state.user?.email || '').split('@')[0] || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
+  }
+  function profileBioValue() { return String(state.socialProfile?.bio || state.profile.bio || '').trim(); }
+  function profileJoinedLabel() {
+    const raw = Number(state.profile.createdAt || state.socialProfile?.at || 0) || Date.parse(state.user?.metadata?.creationTime || '');
+    if (!raw || Number.isNaN(raw)) return '—';
+    try { return new Date(raw).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }); } catch { return '—'; }
+  }
+
   function renderProfile() {
-    const name = currentDisplayName();
-    if ($('#profileName')) $('#profileName').textContent = name; if ($('#profileEmail')) $('#profileEmail').textContent = state.user?.email || 'Your Firebase profile will appear here.'; if ($('#headerName')) $('#headerName').textContent = name;
-    setAvatar($('#profileAvatar'), currentPfp()); setAvatar($('#headerAvatar'), currentPfp()); if ($('#profileGames')) $('#profileGames').textContent = String(state.installed.length); if ($('#profileTotal')) $('#profileTotal').textContent = String(state.games.length);
-    if ($('#signInBtn')) $('#signInBtn').hidden = !!state.user; if ($('#signOutBtn')) $('#signOutBtn').hidden = !state.user; if ($('#authStatus')) $('#authStatus').textContent = state.user ? `Signed in as ${state.user.email || name}.` : 'Firebase account data is used when you sign in.';
+    const signedIn = !!state.user;
+    const name = signedIn ? currentDisplayName() : 'Sign in';
+    const handle = signedIn ? profileHandleValue() : '';
+    const bio = signedIn ? profileBioValue() : '';
+    if ($('#profileName')) $('#profileName').textContent = name;
+    if ($('#headerName')) $('#headerName').textContent = name;
+    if ($('#profileEmail')) $('#profileEmail').textContent = signedIn ? (state.user.email || '') : 'Sign in to sync your profile, friends and calls.';
+    if ($('#profileHandle')) { $('#profileHandle').textContent = handle ? `@${handle}` : ''; $('#profileHandle').hidden = !handle; }
+    if ($('#profileBio')) { $('#profileBio').textContent = bio; $('#profileBio').hidden = !bio; }
+    setAvatar($('#profileAvatar'), currentPfp()); setAvatar($('#headerAvatar'), currentPfp());
+    if ($('#profileGames')) $('#profileGames').textContent = String(state.installed.length);
+    if ($('#profileFavs')) $('#profileFavs').textContent = String(state.favourites.size);
+    if ($('#profileTotal')) $('#profileTotal').textContent = String(state.games.length);
+    if ($('#profileJoined')) $('#profileJoined').textContent = profileJoinedLabel();
+    if ($('#profileStats')) $('#profileStats').hidden = !signedIn;
+    if (!signedIn && $('#profileEditForm')) $('#profileEditForm').hidden = true;
+    if ($('#profileEditBtn')) $('#profileEditBtn').hidden = !signedIn;
+    if ($('#profileAuthBox')) $('#profileAuthBox').classList.toggle('is-signed-in', signedIn);
+    if ($('#signInBtn')) $('#signInBtn').hidden = signedIn;
+    if ($('#signOutBtn')) $('#signOutBtn').hidden = !signedIn;
+    if ($('#authStatus')) $('#authStatus').textContent = signedIn ? `Signed in as ${state.user.email || name}.` : 'Use your Flash Games account, or create one on the spot.';
   }
 
-  function renderStats() {
-    const panel = $('#profilePanel'); if (!panel) return; let card = $('.stats-card', panel);
-    if (!card) { card = document.createElement('div'); card.className = 'stats-card'; card.innerHTML = `<div class="panel-head"><div><h2>Stats</h2></div></div><div class="stats-grid"><div><strong id="statPlayed">0</strong><span>Games played</span></div><div><strong id="statInstalls">0</strong><span>Installed</span></div><div><strong id="statTime">0m</strong><span>Time played</span></div><div><strong id="statMember">New Member</strong><span>Member level</span></div></div>`; $('.profile-stats', panel)?.after(card); }
-    if ($('#statPlayed')) $('#statPlayed').textContent = String(state.stats.played); if ($('#statInstalls')) $('#statInstalls').textContent = String(state.stats.installs); if ($('#statTime')) $('#statTime').textContent = `${Math.floor(state.stats.time / 60000)}m`; if ($('#statMember')) $('#statMember').textContent = memberLevel(); refreshIcons(card);
+  function renderProfilePage() { renderProfile(); refreshIcons($('#profileView')); }
+
+  function openProfileEditor() {
+    if (!state.user) return;
+    const photo = currentPfp();
+    if ($('#profileEditName')) $('#profileEditName').value = currentDisplayName();
+    if ($('#profileEditHandle')) $('#profileEditHandle').value = profileHandleValue();
+    if ($('#profileEditBio')) $('#profileEditBio').value = profileBioValue();
+    if ($('#profileEditPfp')) $('#profileEditPfp').value = /^https?:\/\//i.test(photo) ? photo : '';
+    if ($('#profileEditForm')) $('#profileEditForm').hidden = false;
+    if ($('#profileEditBtn')) $('#profileEditBtn').hidden = true;
+    $('#profileEditName')?.focus({ preventScroll: true });
   }
 
-  function renderSettings() { applyPreferences(); refreshIcons($('#settingsPanel') || document); }
+  async function saveProfileEditor(event) {
+    event.preventDefault();
+    const user = state.user;
+    const db = window.__flashFirebase?.db;
+    if (!user || !db) { toast('Profile not saved', 'Sign in with a connection to save changes.', 'error'); return; }
+    const name = String($('#profileEditName')?.value || '').trim().slice(0, 32);
+    const handle = String($('#profileEditHandle')?.value || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
+    const bio = String($('#profileEditBio')?.value || '').trim().slice(0, 160);
+    const pfpInput = String($('#profileEditPfp')?.value || '').trim();
+    if (!name) { toast('Name required', 'Your profile needs a display name.', 'info'); return; }
+    if (!handle) { toast('Handle required', 'Pick a handle using letters, numbers, or underscores.', 'info'); return; }
+    const storedHandle = String(state.socialProfile?.handle || state.profile.handle || '').toLowerCase();
+    const photo = pfpInput || currentPfp();
+    const saveBtn = $('#profileEditSave'); if (saveBtn) saveBtn.disabled = true;
+    try {
+      const handleRef = db.collection('fg_handles').doc(handle);
+      const taken = await handleRef.get();
+      if (taken.exists && taken.data()?.uid !== user.uid) throw new Error('That handle is already taken.');
+      if (!taken.exists) await handleRef.set({ uid: user.uid, at: Date.now() });
+      const patch = { displayName: name, username: name, bio, pfp: photo, photoURL: photo };
+      await db.collection('users').doc(user.uid).set(patch, { merge: true });
+      await db.collection('fg_profiles').doc(user.uid).set({ name, handle, bio, photo }, { merge: true });
+      if (storedHandle && handle !== storedHandle) {
+        const previous = db.collection('fg_handles').doc(storedHandle);
+        const previousSnap = await previous.get().catch(() => null);
+        if (previousSnap?.exists && previousSnap.data()?.uid === user.uid) await previous.delete().catch(() => {});
+      }
+      state.profile = { ...(state.profile || {}), ...patch };
+      state.socialProfile = { ...(state.socialProfile || {}), name, handle, bio, photo };
+      try { await user.updateProfile({ displayName: name, photoURL: photo || null }); } catch {}
+      Promise.resolve(window.FlashSocial?.refreshProfile?.()).catch(() => {});
+      if ($('#profileEditForm')) $('#profileEditForm').hidden = true;
+      renderProfile();
+      toast('Profile updated', 'Your changes are live.', 'success');
+    } catch (error) {
+      toast('Profile not saved', error?.message || 'Firebase rejected the update.', 'error');
+    } finally { if (saveBtn) saveBtn.disabled = false; }
+  }
+
+  function bindProfileEditor() {
+    $('#profileEditBtn')?.addEventListener('click', openProfileEditor);
+    $('#profileEditCancel')?.addEventListener('click', () => {
+      if ($('#profileEditForm')) $('#profileEditForm').hidden = true;
+      if ($('#profileEditBtn')) $('#profileEditBtn').hidden = !state.user;
+    });
+    $('#profileEditForm')?.addEventListener('submit', saveProfileEditor);
+  }
+
   async function renderAdmin() { const target = $('#adminView'); if (target) await window.FlashAdmin?.render(target, state.user, state.profile, toast); }
 
   function paintView(render) {
@@ -1200,9 +1413,10 @@
   }
   function syncNavCondense() {
     const y = window.scrollY || document.documentElement.scrollTop || 0;
-    // The mark never moves. Past the first few pixels the bar folds into a
-    // pill that expands on hover; at the top it is the full navigation.
-    document.body.classList.toggle('nav-condensed', y > 24);
+    // Social always keeps the full navigation. Older design modes keep the
+    // classic full bar too; only the Latest shell folds into the mark pill.
+    const canCondense = state.design === 'latest' && state.route !== 'social';
+    document.body.classList.toggle('nav-condensed', canCondense && y > 24);
   }
 
   function setRoute(route) {
@@ -1211,33 +1425,20 @@
       state.gamesSection = route === 'library' ? 'mine' : 'store';
       route = legacy[route];
     }
-    const valid = ['home', 'eagler', 'games', 'quickq', 'ai', 'social', 'cloud', 'updates', 'admin', 'settings']; state.route = valid.includes(route) ? route : 'home';
+    const valid = ['home', 'eagler', 'games', 'quickq', 'ai', 'social', 'cloud', 'updates', 'profile', 'admin', 'settings']; state.route = valid.includes(route) ? route : 'home';
     // A cloaked window is an about:blank document that inherited this origin.
     // replaceState there would rewrite its URL back to the site, which is the
     // one thing the cloak exists to avoid. Keep the route in memory instead.
     if (!window.__CLOAKED__ && location.hash !== `#${state.route}`) history.replaceState(null, '', `#${state.route}`);
     $$('.view').forEach((view) => view.classList.toggle('active', view.dataset.view === state.route)); $$('.nav-item, .dock-item').forEach((button) => button.classList.toggle('active', button.dataset.route === state.route));
-    document.body.classList.toggle('social-route', state.route === 'social');
+    document.body.classList.toggle('frame-route', state.route === 'ai' || state.route === 'social');
     syncNavCondense();
-    if (state.route === 'home') paintView(renderHome); if (state.route === 'eagler') paintView(renderEagler); if (state.route === 'games') paintView(renderGames); if (state.route === 'quickq') paintView(() => window.QuickQ?.render?.()); if (state.route === 'ai') paintView(renderAI); if (state.route === 'social') paintView(renderSocial); if (state.route === 'cloud') paintView(renderCloud); if (state.route === 'updates') paintView(renderUpdates); if (state.route === 'admin') paintView(renderAdmin); if (state.route === 'settings') paintView(renderSettingsPage);
-    requestAnimationFrame(refreshNavIndicator);
+    if (state.route === 'home') paintView(renderHome); if (state.route === 'eagler') paintView(renderEagler); if (state.route === 'games') paintView(renderGames); if (state.route === 'quickq') paintView(() => window.QuickQ?.render?.()); if (state.route === 'ai') paintView(renderAI); if (state.route === 'social') paintView(renderSocial); if (state.route === 'cloud') paintView(renderCloud); if (state.route === 'updates') paintView(renderUpdates); if (state.route === 'profile') paintView(renderProfilePage); if (state.route === 'admin') paintView(renderAdmin); if (state.route === 'settings') paintView(renderSettingsPage);
     requestAnimationFrame(() => renderMermaid());
   }
-  function refreshNavIndicator() { /* the indicator is gone in shell 3.0 */ }
   window.FlashRoutes = Object.freeze({ go: (route) => setRoute(route), current: () => state.route });
-  function openPanel(id) { const panel = document.getElementById(id); if (panel) panel.hidden = false; if (id === 'profilePanel') { renderProfile(); renderStats(); } if (id === 'settingsPanel') renderSettings(); refreshIcons(panel || document); }
+  function openPanel(id) { const panel = document.getElementById(id); if (panel) panel.hidden = false; refreshIcons(panel || document); }
   function closePanel(id) { const panel = document.getElementById(id); if (panel) panel.hidden = true; }
-  function openSupport() {
-    const backdrop = document.getElementById('supportBackdrop');
-    if (!backdrop) return;
-    backdrop.hidden = false;
-    refreshIcons(backdrop);
-    requestAnimationFrame(() => {
-      const frame = document.getElementById('supportFrame');
-      if (frame) frame.focus({ preventScroll: true });
-    });
-  }
-
   /* ---------- required legal acceptance ---------- */
 
   const LEGAL_KEY = 'flashgames.consent.v1';
@@ -1292,7 +1493,7 @@
       ? `<ul>${section.items.map((text) => `<li>${esc(text)}</li>`).join('')}</ul>`
       : '';
     const contact = section.contact
-      ? `<button class="btn primary consent-contact" type="button" data-open-support>Contact support</button>`
+      ? `<button class="btn primary consent-contact" type="button" data-open-modmail>Message the moderators</button>`
       : '';
     return `<section class="consent-section"><h3>${esc(section.heading || '')}</h3>${paragraphs}${items}${contact}</section>`;
   }
@@ -1405,11 +1606,8 @@
       if (!legalAccepted()) showLegal('required');
     }).catch(() => {});
     // While the legal gate is open, keep keyboard focus and shortcuts inside
-    // it so the rest of the app cannot be used behind the overlay. The support
-    // sheet sits above the gate, so let it receive keys while it is open.
+    // it so the rest of the app cannot be used behind the overlay.
     document.addEventListener('keydown', (event) => {
-      const support = document.getElementById('supportBackdrop');
-      if (support && !support.hidden) return;
       const gate = document.getElementById('consentGate');
       if (!gate || gate.hidden) return;
       if (event.key === 'Escape' && gate.dataset.mode === 'review') { hideLegal(); return; }
@@ -1439,74 +1637,66 @@
     { id: 'exclusive', label: 'Exclusives' }, { id: 'eagler', label: 'Eaglercraft' }, { id: 'online', label: 'Online' }, { id: 'custom', label: 'Custom' }
   ];
 
-  function searchZoneOk(game, zone, installed) {
-    if (zone === 'all') return true;
-    if (zone === 'mine') return installed.has(game.id);
-    if (zone === 'offline') return game.zone !== 'LUMIN' && game.source !== 'Flash Exclusive';
-    if (zone === 'exclusive') return game.source === 'Flash Exclusive' || game.zone === 'FLASH EXCLUSIVE';
-    if (zone === 'eagler') return game.zone === 'EAGLECRAFT' || /eagler/i.test(`${game.name} ${game.category} ${(game.tags || []).join(' ')}`);
-    if (zone === 'online') return game.zone === 'LUMIN';
-    if (zone === 'custom') return game.zone === 'CUSTOM' || !!game.custom;
-    return true;
+  function searchUniverse() {
+    const all = gamesUniverse();
+    return [...all, ...state.installed.filter((game) => !all.some((live) => live.id === game.id))];
   }
-
-  function fuzzyScore(query, name) {
-    const haystack = name.toLowerCase();
-    if (!query) return 1;
-    if (haystack === query) return 1000;
-    if (haystack.startsWith(query)) return 900 - Math.min(200, haystack.length);
-    const direct = haystack.indexOf(query);
-    if (direct >= 0) return 700 - Math.min(400, direct) + (direct === 0 || /[\s\-_:.!]/.test(haystack[direct - 1]) ? 40 : 0);
-    // subsequence walk with continuity bonus (maRetc -> "Mario Kart"-ish)
-    let score = 0, cursor = -1, streak = 0, hit = 0;
-    for (const ch of query) {
-      const at = haystack.indexOf(ch, cursor + 1);
-      if (at < 0) return 0;
-      score += at === cursor + 1 ? 6 + streak : 3;
-      streak = at === cursor + 1 ? Math.min(12, streak + 1) : 0;
-      if (at === 0 || /[\s\-_:.!]/.test(haystack[at - 1] || '')) score += 12;
-      cursor = at; hit += 1;
-    }
-    return Math.min(320, score + hit) - Math.min(160, (haystack.length - cursor) / 4);
+  function searchPayload(universe, query, zone) {
+    return {
+      query, zone, installed: [...installedSet()],
+      games: universe.map((game) => ({
+        id: game.id,
+        name: game.name || game.title || '',
+        category: game.category || '',
+        zone: game.zone || '',
+        tags: game.tags || [],
+        source: game.source || '',
+        custom: !!game.custom
+      }))
+    };
   }
-
+  function mapSearchOrder(order, universe) {
+    if (!Array.isArray(order)) return [];
+    const byId = new Map(universe.map((game) => [game.id, game]));
+    return order.map((id) => byId.get(id)).filter(Boolean);
+  }
+  // Scoring lives in heavy-core.js, the same file the worker imports.
   function searchMatches() {
-    const query = state.query.trim().toLowerCase();
-    const zone = state.searchZone || 'all';
-    const installed = installedSet();
-    const universe = [
-      ...gamesUniverse(),
-      ...state.installed.filter((g) => !gamesUniverse().some((u) => u.id === g.id))
-    ];
-    const scored = [];
-    for (const game of universe) {
-      if (!searchZoneOk(game, zone, installed)) continue;
-      const nameScore = fuzzyScore(query, game.name || game.title || '');
-      const tagScore = fuzzyScore(query, game.category || '');
-      const zoneScore = fuzzyScore(query, game.zone || '');
-      const extra = query && `${(game.tags || []).join(' ')}`.toLowerCase().includes(query) ? 120 : 0;
-      const best = Math.max(nameScore, tagScore * 0.6, zoneScore * 0.5, extra);
-      if (best <= 0) continue;
-      scored.push({ game, score: best + (installed.has(game.id) ? 45 : 0) });
-    }
-    scored.sort((a, b) => b.score - a.score || (a.game.name || '').localeCompare(b.game.name || '', undefined, { numeric: true }));
-    return scored.slice(0, 48).map((entry) => entry.game);
+    const universe = searchUniverse();
+    const order = window.FlashHeavyCore.search(searchPayload(universe, state.query.trim().toLowerCase(), state.searchZone || 'all'));
+    return mapSearchOrder(order, universe);
+  }
+  // Same scoring, off the main thread. Only the fields the scorer reads cross
+  // the worker boundary, and the returned ids map back to live game objects.
+  async function searchMatchesAsync(query = state.query.trim().toLowerCase(), zone = state.searchZone || 'all') {
+    const universe = searchUniverse();
+    try {
+      const order = await backgroundWork.run('search', searchPayload(universe, query, zone));
+      return mapSearchOrder(order, universe);
+    } catch { return searchMatches(); }
   }
 
-  window.addEventListener('resize', sizeSocialClearance, { passive: true });
-
-  function renderSearchResults() {
+  async function renderSearchResults() {
     const target = $('#searchResults'); if (!target) return;
     const chips = $('#searchChips');
     if (chips) {
       chips.innerHTML = SEARCH_ZONES.map((z) => `<button class="search-chip ${((state.searchZone || 'all') === z.id) ? 'active' : ''}" data-search-zone="${z.id}">${esc(z.label)}</button>`).join('');
       $$('[data-search-zone]', chips).forEach((b) => b.addEventListener('click', () => { state.searchZone = b.dataset.searchZone; state.searchIndex = 0; renderSearchResults(); }));
     }
-    const results = searchMatches();
-    if (!results.length) { target.innerHTML = emptyState('No matches', state.query ? `Nothing matched “${esc(state.query)}”.` : 'Load more games from the collection first.', 'search-x'); refreshIcons(target); return; }
+    // Snapshot the query this pass is for: the box may keep changing while the
+    // worker answers, and keyboard shortcuts must never act on a stale list.
+    const query = state.query.trim().toLowerCase();
+    const zone = state.searchZone || 'all';
+    const token = (state.searchToken = (state.searchToken || 0) + 1);
+    const results = await searchMatchesAsync(query, zone);
+    // A newer keystroke owns the box now; never paint an older answer over it.
+    if (token !== state.searchToken) return;
+    state.searchList = results;
+    state.searchListKey = `${query}|${zone}`;
+    if (!results.length) { target.innerHTML = emptyState('No matches', query ? `Nothing matched “${esc(query)}”.` : 'Load more games from the collection first.', 'search-x'); refreshIcons(target); return; }
     state.searchIndex = Math.min(state.searchIndex, results.length - 1);
     const installed = installedSet();
-    const top = state.query ? `<div class="search-group">Best match</div>` : `<div class="search-group">Start typing — results drop in instantly</div>`;
+    const top = query ? `<div class="search-group">Best match</div>` : `<div class="search-group">Start typing — results drop in instantly</div>`;
     target.innerHTML = top + results.map((game, index) => `<button class="search-result ${index === state.searchIndex ? 'active' : ''}" data-search-game="${esc(game.id)}"><img loading="lazy" src="${esc(gameCover(game))}" alt="" onerror="this.onerror=null;this.src='./offline/logo.png'"><span><strong>${esc(game.name)}</strong><small>${esc(game.category || game.zone || 'HTML Game')}${installed.has(game.id) ? ' · installed' : ''}</small></span>${geneIcon(game.zone)}${icon('arrow-up-right')}</button>`).join('');
     refreshIcons(target);
   }
@@ -1676,7 +1866,6 @@
   function ghStore(scope) { try { return scope === 'session' ? sessionStorage : localStorage; } catch { return null; } }
   function ghPanel() { return document.getElementById('gameHacksPanel'); }
   const GH_OWNERS_KEY = 'flashgames.devtools.owners.v1';
-  const GH_INSPECT_LIMIT = 250000;
   const GH_APP_KEY = /^flashgames\./i;
 
   function ghGameKey() { return String(state.ghGameId || ''); }
@@ -1794,151 +1983,15 @@
   }
 
   /* ---------- value inspection ---------- */
-  function ghBytesFromBinary(binary) {
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i) & 255;
-    return bytes;
-  }
-  function ghUtf8(bytes) {
-    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return ''; }
-  }
-  function ghPrintable(text) {
-    if (!text) return 0;
-    let good = 0, total = 0;
-    for (const char of text) {
-      const code = char.codePointAt(0);
-      total += 1;
-      if (code === 9 || code === 10 || code === 13 || (code >= 32 && code !== 127)) good += 1;
-    }
-    return total ? good / total : 0;
-  }
-  function ghHexPreview(bytes) {
-    return Array.from(bytes.slice(0, 160)).map((byte) => byte.toString(16).padStart(2, '0')).join(' ');
-  }
-  function ghB64Bytes(text) {
-    const clean = String(text).replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
-    const padded = clean + '='.repeat((4 - clean.length % 4) % 4);
-    return ghBytesFromBinary(atob(padded));
-  }
-  function ghHexBytes(text) {
-    const clean = text.replace(/^0x/i, '');
-    const bytes = new Uint8Array(clean.length / 2);
-    for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-    return bytes;
-  }
-  function ghJwt(text) {
-    const match = /^([A-Za-z0-9_-]{8,})\.([A-Za-z0-9_-]{8,})\.([A-Za-z0-9_-]*)$/.exec(text);
-    if (!match) return null;
-    try {
-      const decode = (part) => JSON.parse(ghUtf8(ghB64Bytes(part)));
-      const header = decode(match[1]), payload = decode(match[2]);
-      return {
-        kind: 'JWT', chain: ['JWT', 'JSON'],
-        preview: `Header\n${JSON.stringify(header, null, 2)}\n\nPayload\n${JSON.stringify(payload, null, 2)}`,
-        note: 'JWT header and payload decoded. The signature is not verified.'
-      };
-    } catch { return null; }
-  }
-  function ghHex(text) {
-    const match = /^(?:0x)?([0-9a-f]{8,})$/i.exec(text);
-    if (!match || match[1].length % 2) return null;
-    const bytes = ghHexBytes(match[1]);
-    const decoded = ghUtf8(bytes);
-    if (decoded && ghPrintable(decoded) > .85) {
-      return { kind: 'Hex', chain: ['Hex'], preview: decoded, note: 'Decoded hexadecimal bytes to text.' };
-    }
-    return { kind: 'Hex', chain: ['Hex', 'Binary'], preview: ghHexPreview(bytes), note: 'Hexadecimal bytes; no readable text encoding.' };
-  }
-  function ghBase64(text, depth) {
-    if (text.length < 8 || text.length % 4 === 1 || /[^A-Za-z0-9+/=_-]/.test(text)) return null;
-    if (/^[0-9a-f]+$/i.test(text)) return null;
-    if (text.length < 16 && !text.includes('=')) return null;
-    let bytes;
-    try { bytes = ghB64Bytes(text); } catch { return null; }
-    if (!bytes.length) return null;
-    const decoded = ghUtf8(bytes);
-    if (decoded && ghPrintable(decoded) > .85) {
-      const inner = ghInspect(decoded, depth + 1);
-      const nested = inner.kind !== 'Text' && inner.kind !== 'Empty' && inner.kind !== 'Opaque';
-      return {
-        kind: 'Base64',
-        chain: ['Base64', ...(nested ? inner.chain : [])],
-        preview: nested ? inner.preview : decoded,
-        note: `Decoded Base64 to UTF-8.${nested ? ` Nested format: ${inner.chain.join(' → ')}.` : ''}`
-      };
-    }
-    const hasRange = /[A-Z]/.test(text) && /[a-z]/.test(text) && /\d/.test(text);
-    if (text.includes('=') || hasRange) {
-      return {
-        kind: 'Base64', chain: ['Base64', 'Binary'], preview: ghHexPreview(bytes),
-        note: 'Base64 decoded to binary data. It may be compressed or encrypted; no decryption key is available here.'
-      };
-    }
-    return null;
-  }
+  // The decoder lives in heavy-core.js so the page and the worker run one
+  // implementation. This synchronous call serves small values and list
+  // badges; ghIdbInfo sends large payloads to the worker.
   function ghInspect(raw, depth = 0) {
-    const text = String(raw ?? '');
-    if (!text) return { kind: 'Empty', chain: ['Empty'], preview: '(empty value)', note: '' };
-    if (text.length > GH_INSPECT_LIMIT) {
-      return { kind: 'Large', chain: ['Large'], preview: text.slice(0, 12000), note: `Value is ${text.length.toLocaleString()} characters; auto-decoding is paused for very large values.` };
-    }
-    const trimmed = text.trim();
-    if (!trimmed) return { kind: 'Text', chain: ['Text'], preview: text, note: '' };
-    if (depth > 2) return { kind: 'Text', chain: ['Text'], preview: text, note: '' };
-
-    if (/^[\[{]/.test(trimmed)) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        return { kind: 'JSON', chain: ['JSON'], preview: JSON.stringify(parsed, null, 2), note: 'Valid JSON, pretty-printed.' };
-      } catch {}
-    }
-    if (/^"/.test(trimmed)) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        if (typeof parsed === 'string' && parsed !== trimmed) {
-          const inner = ghInspect(parsed, depth + 1);
-          if (inner.kind !== 'Text' && inner.kind !== 'Empty') {
-            return { kind: inner.kind, chain: ['JSON string', ...inner.chain], preview: inner.preview, note: inner.note };
-          }
-        }
-      } catch {}
-    }
-
-    const jwt = ghJwt(trimmed);
-    if (jwt) return jwt;
-
-    if (/%[0-9a-f]{2}/i.test(trimmed)) {
-      try {
-        const decoded = decodeURIComponent(trimmed.replace(/\+/g, ' '));
-        if (decoded && decoded !== trimmed) {
-          const inner = ghInspect(decoded, depth + 1);
-          const nested = inner.kind !== 'Text' && inner.kind !== 'Empty' && inner.kind !== 'Opaque';
-          return {
-            kind: 'URL', chain: ['URL', ...(nested ? inner.chain : [])],
-            preview: nested ? inner.preview : decoded,
-            note: `Decoded URL encoding.${nested ? ` Nested format: ${inner.chain.join(' → ')}.` : ''}`
-          };
-        }
-      } catch {}
-    }
-
-    if (/&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]+);/i.test(trimmed)) {
-      const area = document.createElement('textarea');
-      area.innerHTML = trimmed;
-      if (area.value !== trimmed) return { kind: 'HTML', chain: ['HTML entities'], preview: area.value, note: 'Decoded HTML entities.' };
-    }
-
-    const hex = ghHex(trimmed);
-    if (hex) return hex;
-
-    const base64 = ghBase64(trimmed, depth);
-    if (base64) return base64;
-
-    if (text.length >= 32 && !/\s/.test(text) && /^[A-Za-z0-9+/=_-]+$/.test(text)) {
-      return { kind: 'Opaque', chain: ['Opaque'], preview: text, note: 'No supported encoding detected; this looks high-entropy. It may be encrypted or a random token.' };
-    }
-    return { kind: 'Text', chain: ['Text'], preview: text, note: '' };
+    const core = window.FlashHeavyCore;
+    if (core?.inspect) return core.inspect(raw, depth);
+    return { kind: 'Text', chain: ['Text'], preview: String(raw ?? ''), note: '' };
   }
+
   function ghBadgeClass(label) {
     const value = String(label).toLowerCase();
     if (value.includes('json')) return 'json';
@@ -2003,45 +2056,34 @@
     if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
     return null;
   }
-  function ghIdbStrings(bytes) {
-    const out = [];
-    let run = '';
-    const push = () => { if (run.length >= 4) out.push(run); run = ''; };
-    for (const byte of bytes) {
-      if (byte === 9 || byte === 10 || byte === 13 || (byte >= 32 && byte < 127)) run += String.fromCharCode(byte);
-      else push();
-      if (out.length >= 80) break;
-    }
-    push();
-    return out;
-  }
   function ghIdbBinaryInfo(bytes) {
-    if (bytes.length > 2000000) {
-      return { kind: 'Binary', chain: ['Binary'], preview: `Binary value · ${bytes.length.toLocaleString()} bytes\nPreview skipped to keep DevTools responsive.`, note: 'Large binary value.' };
-    }
-    const utf = ghUtf8(bytes);
-    const clean = utf && ghPrintable(utf) > .9 ? utf : '';
-    const runs = clean ? [] : ghIdbStrings(bytes);
-    const preview = clean || (runs.length ? `Readable strings\n${runs.join('\n')}\n\nHex preview\n${ghHexPreview(bytes)}` : `Hex preview\n${ghHexPreview(bytes)}`);
-    return {
-      kind: clean ? 'Text' : 'Binary', chain: clean ? ['Text'] : ['Binary'],
-      preview: preview.slice(0, 14000),
-      note: clean ? `Decoded UTF-8 · ${bytes.length.toLocaleString()} bytes` : `${bytes.length.toLocaleString()} bytes · readable strings and hex preview`
-    };
+    return window.FlashHeavyCore.binaryInfo(bytes);
   }
+
   async function ghIdbInfo(value) {
     if (typeof Blob !== 'undefined' && value instanceof Blob) {
       if (value.size > 2000000) return { kind: 'Blob', chain: ['Binary'], preview: `Blob · ${value.size.toLocaleString()} bytes\nPreview skipped to keep DevTools responsive.`, note: 'Large binary value.' };
-      return ghIdbBinaryInfo(new Uint8Array(await value.arrayBuffer()));
+      const bytes = new Uint8Array(await value.arrayBuffer());
+      const copy = bytes.slice();
+      try { return await backgroundWork.run('binary', { bytes: copy.buffer }, [copy.buffer]); }
+      catch { return ghIdbBinaryInfo(bytes); }
     }
     const bytes = ghIdbBytes(value);
-    if (bytes) return ghIdbBinaryInfo(bytes);
+    if (bytes) {
+      // Scan a copy so transferring it to the worker never detaches the cached
+      // record (editing a record must not turn its value into a zero-length view).
+      const copy = bytes.slice();
+      try { return await backgroundWork.run('binary', { bytes: copy.buffer }, [copy.buffer]); }
+      catch { return ghIdbBinaryInfo(bytes); }
+    }
     let text;
     if (typeof value === 'string') text = value;
     else if (value == null || ['number', 'boolean', 'bigint'].includes(typeof value)) text = String(value);
     else { try { text = JSON.stringify(value, null, 2); } catch { text = String(value); } }
     if (text.length > 200000) text = text.slice(0, 200000);
-    const info = ghInspect(text);
+    const info = text.length >= 2048
+      ? await backgroundWork.run('inspect', { text }).catch(() => ghInspect(text))
+      : ghInspect(text);
     return info.preview.length > 14000 ? { ...info, preview: `${info.preview.slice(0, 14000)}\n…` } : info;
   }
   function ghIdbCursor(store) {
@@ -2482,9 +2524,12 @@
   function toggleFavourite(game) { const enabled = !state.favourites.has(game.id); FlashGamesStore.setFavourite(game.id, enabled); state.favourites = FlashGamesStore.getFavourites(); toast(enabled ? 'Added to favorites' : 'Removed from favorites', game.name, 'success'); rerenderRoute(); }
 
   async function loadUserProfile(user) {
-    state.user = user || null; state.profile = {}; const db = window.__flashFirebase?.db;
-    if (user && db) { try { const snapshot = await db.collection('users').doc(user.uid).get(); if (snapshot.exists) state.profile = snapshot.data() || {}; } catch { /* profile document is optional */ } }
-    renderProfile(); updateAdminVisibility(); ghSync(); state.notifications = user ? await FlashData.loadNotifications(user.uid) : []; renderNotifications(); ensureWarningGate(); if (state.route === 'admin') await renderAdmin();
+    state.user = user || null; state.profile = {}; state.socialProfile = {}; const db = window.__flashFirebase?.db;
+    if (user && db) {
+      try { const snapshot = await db.collection('users').doc(user.uid).get(); if (snapshot.exists) state.profile = snapshot.data() || {}; } catch { /* profile document is optional */ }
+      try { const socialSnap = await db.collection('fg_profiles').doc(user.uid).get(); if (socialSnap.exists) state.socialProfile = socialSnap.data() || {}; } catch { /* social profile is optional */ }
+    }
+    renderProfile(); updateAdminVisibility(); ghSync(); state.notifications = user ? await FlashData.loadNotifications(user.uid) : []; renderNotifications(); ensureWarningNotice(); if (state.route === 'admin') await renderAdmin(); if (state.route === 'profile') renderProfilePage();
     const blocked = await enforceExclusions();
     if (blocked) stopLiveAccessWatch();
     else await enforceMaintenance();
@@ -2495,17 +2540,14 @@
   function dismissedAnnouncements() {
     try { const v = JSON.parse(localStorage.getItem(ANNOUNCE_KEY) || '[]'); return new Set(Array.isArray(v) ? v.map(String) : []); } catch { return new Set(); }
   }
+    let currentAnnouncementId = '';
   function renderAnnouncement() {
-    const banner = $('#globalBanner'); if (!banner) return;
-    // Announcements are island items now: the same message, one quiet card
-    // instead of a banner parked over the page.
-    banner.hidden = true;
+    // Announcements are island items: one quiet card per message.
     const dismissed = dismissedAnnouncements();
     const next = (state.announcements || []).find((a) => a && a.id && !dismissed.has(String(a.id)));
-    if (!next) { banner.removeAttribute('data-id'); return; }
-    banner.dataset.id = String(next.id);
+    if (!next) { currentAnnouncementId = ''; return; }
+    currentAnnouncementId = String(next.id);
     const level = ['warn', 'critical'].includes(next.level) ? next.level : 'info';
-    banner.dataset.level = level;
     window.FlashIsland?.notify({
       id: `announce-${next.id}`,
       title: next.title || 'Flash Games',
@@ -2517,46 +2559,44 @@
     });
   }
   function dismissAnnouncement() {
-    const banner = $('#globalBanner'); if (!banner) return;
-    const id = banner.dataset.id;
-    if (id) {
-      const set = dismissedAnnouncements(); set.add(String(id));
+    if (currentAnnouncementId) {
+      const set = dismissedAnnouncements(); set.add(String(currentAnnouncementId));
       try { localStorage.setItem(ANNOUNCE_KEY, JSON.stringify([...set].slice(-40))); } catch {}
     }
-    banner.hidden = true;
+    currentAnnouncementId = '';
     renderAnnouncement();
   }
 
-  function timeAgo(value) {
-    const t = Number(value || 0);
-    if (!t) return '';
-    const diff = Math.max(0, Date.now() - t);
-    const mins = Math.round(diff / 60000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
-    const hours = Math.round(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
-    const days = Math.round(hours / 24);
-    if (days < 7) return `${days}d ago`;
-    return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  }
   const NOTIF_ICONS = { warning: 'triangle-alert', moderator: 'shield', info: 'bell' };
+  const NOTIF_ISLAND_KEY = 'flashgames.notifications.island.v1';
+  function islandSeenNotifications() {
+    try { const raw = JSON.parse(localStorage.getItem(NOTIF_ISLAND_KEY) || '[]'); return new Set(Array.isArray(raw) ? raw.map(String) : []); } catch { return new Set(); }
+  }
+  function markIslandNotification(id) {
+    const seen = islandSeenNotifications(); seen.add(String(id));
+    try { localStorage.setItem(NOTIF_ISLAND_KEY, JSON.stringify([...seen].slice(-80))); } catch {}
+  }
   function renderNotifications() {
-    const list = $('#notificationList');
-    if (list) {
-      const items = (state.notifications || []).slice().sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
-      list.innerHTML = items.length
-        ? items.map((n) => {
-          const type = String(n.type || n.kind || 'info');
-          return `<article class="notification-item notification-${esc(type)}${n.read ? ' is-read' : ''}">
-            <span class="notification-icon">${icon(NOTIF_ICONS[type] || 'bell')}</span>
-            <div class="notification-copy"><div class="notification-meta"><strong>${esc(n.title || 'Notification')}</strong>${n.createdAt ? `<time>${esc(timeAgo(n.createdAt))}</time>` : ''}</div><p>${esc(n.message || n.body || '')}</p></div>
-          </article>`;
-        }).join('')
-        : emptyState('All caught up', 'You have no new notifications.', 'bell-off');
-      refreshIcons(list);
-    }
-    updateNotifBadge();
+    // The feed lives in the Dynamic Island. Warnings are persistent items that
+    // wait for an acknowledgement; every other notification is a normal card.
+    const seen = islandSeenNotifications();
+    const items = (state.notifications || [])
+      .filter((n) => String(n.type || n.kind || 'info') !== 'warning')
+      .slice().sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+    items.filter((n) => n.id && !seen.has(String(n.id))).slice(0, 3).forEach((note) => {
+      const type = String(note.type || note.kind || 'info');
+      markIslandNotification(note.id);
+      try {
+        window.FlashIsland?.notify({
+          id: `note-${note.id}`,
+          title: note.title || 'Flash Games',
+          text: note.message || note.body || '',
+          icon: NOTIF_ICONS[type] || 'bell',
+          tone: type === 'moderator' ? 'good' : '',
+          timeout: 7600
+        });
+      } catch {}
+    });
   }
 
   /* Warnings are not a feed item you can scroll past: they open a blocking
@@ -2571,54 +2611,48 @@
       .filter((n) => String(n.type || n.kind || '') === 'warning' && !n.read && !acks[n.id])
       .sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0))[0] || null;
   }
-  function ensureWarningGate() {
-    const existing = document.getElementById('warningGate');
-    if (existing) existing.remove();
+  function ensureWarningNotice() {
+    // Warnings are island notifications that wait for an acknowledgement,
+    // not a second notification layer that covers the whole screen.
     const note = pendingWarning();
     if (!note) return;
-    const wrap = document.createElement('div');
-    wrap.className = 'modal-backdrop warning-gate';
-    wrap.id = 'warningGate';
-    wrap.innerHTML = `<section class="warning-card" role="alertdialog" aria-modal="true" aria-labelledby="warningGateTitle">
-      <header class="warning-head"><span class="warning-mark">${icon('triangle-alert')}</span><div><h2 id="warningGateTitle">${esc(note.title || 'Warning from moderation')}</h2><p>${esc(note.message || note.body || '')}</p></div></header>
-      <p class="warning-foot">${note.createdAt ? `Sent ${esc(timeAgo(note.createdAt))}. ` : ''}It stays here until you acknowledge it.</p>
-      <div class="dialog-actions"><button class="btn primary" id="warningAck" type="button">I understand</button></div>
-    </section>`;
-    document.body.appendChild(wrap);
-    refreshIcons(wrap);
-    wrap.querySelector('#warningAck').onclick = async () => {
-      const acks = warningAcks(); acks[note.id] = Date.now();
-      try { localStorage.setItem(WARNING_ACK_KEY, JSON.stringify(acks)); } catch {}
-      note.read = true;
-      try { await window.__flashFirebase?.db?.collection('notifications').doc(note.id).update({ read: true, readAt: Date.now() }); } catch {}
-      wrap.remove();
-      renderNotifications();
-      ensureWarningGate();
-    };
-    wrap.querySelector('#warningAck').focus();
-  }
-
-  function toggleNotifDrop(force) {
-    const drop = $('#notifDrop'); if (!drop) return;
-    const show = force !== undefined ? force : drop.hidden;
-    if (show) { renderNotifications(); paintDownloads(); drop.hidden = false; }
-    else drop.hidden = true;
+    window.FlashIsland?.notify({
+      id: `warning-${note.id || note.createdAt || 'mod'}`,
+      title: note.title || 'Warning from moderation',
+      text: note.message || note.body || '',
+      icon: 'triangle-alert',
+      tone: 'bad',
+      size: 'large',
+      timeout: 0,
+      actions: [{
+        label: 'I understand',
+        icon: 'check',
+        onClick: async () => {
+          const acks = warningAcks(); acks[note.id] = Date.now();
+          try { localStorage.setItem(WARNING_ACK_KEY, JSON.stringify(acks)); } catch {}
+          note.read = true;
+          try { await window.__flashFirebase?.db?.collection('notifications').doc(note.id).update({ read: true, readAt: Date.now() }); } catch {}
+          renderNotifications();
+          ensureWarningNotice();
+        }
+      }]
+    });
   }
 
   /* ---------- member exclusions: ban / suspension / kick (5.4.3 ops deck) ---------- */
   const EXCLUSION_TIPS = {
     ban: [
       'Send an appeal from the button below; include your account email and what you were doing at the time.',
-      'A moderator reviews appeals in the order they arrive — the reply goes to your account email.',
+      'A moderator reviews appeals in the order they arrive — the reply appears in your mod mail thread.',
       'Do not create another account to get around this; that is treated as evasion and closes the appeal.'
     ],
     susp: [
       'Wait for the date above — access returns automatically when the suspension ends.',
-      'If you think this was a mistake, contact support from the button below and include your account email.'
+      'If you think this was a mistake, message the moderators from the button below and include your account email.'
     ],
     kick: [
       'Sign in again to continue; the session, not the account, was ended.',
-      'If this keeps happening, contact support and say what you were doing when you were removed.'
+      'If this keeps happening, message the moderators and say what you were doing when you were removed.'
     ]
   };
   function paintExclusion(kind, title, blurb, reason) {
@@ -2646,7 +2680,7 @@
           <ul>${tips.map((tip) => `<li>${tip}</li>`).join('')}</ul>
         </section>
         <div class="exclusion-actions">
-          <button class="btn primary" type="button" data-open-support>${icon('life-buoy')} Contact support</button>
+          <button class="btn primary" type="button" data-open-modmail>${icon('message-square')} Message the moderators</button>
           <button class="btn" type="button" id="exclusionRefresh">${icon('refresh-cw')} Check again</button>
         </div>
         <p class="exclusion-ref">Account reference ${esc(String(state.user?.uid || 'guest').slice(0, 10))}</p>
@@ -2734,14 +2768,6 @@
   }
 
   function handleClick(event) {
-    // Settings is re-rendered on every visit, which drops per-node listeners.
-    // The cloak rows are handled here so a fresh row still launches.
-    if (event.target.closest('.cloak-launch')) { try { localStorage.setItem('flashgames.cloak.mode', 'app'); } catch {} window.FlashCloak?.launch?.('app'); return; }
-    if (event.target.closest('.cloak-launch-tab')) { try { localStorage.setItem('flashgames.cloak.mode', 'tab'); } catch {} window.FlashCloak?.launch?.('tab'); return; }
-    const notifDrop = $('#notifDrop');
-    if (notifDrop && !notifDrop.hidden && !event.target.closest('#notifDrop') && !event.target.closest('#openNotifications')) { notifDrop.hidden = true; }
-    if (event.target.closest('#notifClose')) { notifDrop.hidden = true; return; }
-    if (event.target.closest('#openNotifications')) { toggleNotifDrop(); return; }
     const sectionButton = event.target.closest('[data-games-section]');
     if (sectionButton) {
       state.gamesSection = sectionButton.dataset.gamesSection;
@@ -2753,32 +2779,64 @@
     const routeButton = event.target.closest('[data-route]'); if (routeButton) { event.preventDefault(); setRoute(routeButton.dataset.route); return; }
     const close = event.target.closest('[data-close]'); if (close) { closePanel(close.dataset.close); return; }
     if (event.target.closest('#openSearch')) { openSearch(); return; }
-    if (event.target.closest('#openProfile') || event.target.closest('#mobileProfile')) { openPanel('profilePanel'); return; }
-    if (event.target.closest('#openSettings')) { closePanel('profilePanel'); openPanel('settingsPanel'); return; }
-    if (event.target.closest('#openSupport, .open-support, [data-open-support]')) { openSupport(); return; }
+    if (event.target.closest('#openProfile') || event.target.closest('#mobileProfile')) { setRoute('profile'); return; }
+    if (event.target.closest('.open-modmail, [data-open-modmail]')) { window.FlashSocial?.openModmail?.(); return; }
     if (event.target.closest('.open-legal, [data-open-legal]')) { openLegal(); return; }
     if (event.target.closest('.open-diagnostics, #openDiagnostics')) { window.FlashExtras?.openDiagnostics?.(); return; }
-    if (event.target.closest('#openStats')) { renderStats(); return; }
     if (event.target.closest('#closePlayer')) { closePlayer(); return; }
     const category = event.target.closest('[data-category]'); if (category) { state.category = category.dataset.category; renderStore(); return; }
     const packAction = event.target.closest('[data-pack-action]'); if (packAction) { const packCard = packAction.closest('[data-pack-id]'); if (packCard && packCard.dataset.packId) { if (packAction.dataset.packAction === 'view') openPackDetail(packCard.dataset.packId); else installPackFlow(packCard.dataset.packId); } return; }
     const searchGame = event.target.closest('[data-search-game]'); if (searchGame) { const game = gamesUniverse().find((item) => item.id === searchGame.dataset.searchGame); if (game) { closePanel('searchBackdrop'); playGame(game); } return; }
     const action = event.target.closest('[data-game-action]'); if (!action) return;
     const card = action.closest('[data-game-id]'); const id = action.dataset.gameId || card?.dataset.gameId; const game = gamesUniverse().find((item) => item.id === id) || state.installed.find((item) => item.id === id); if (!game) return;
+    if (action.dataset.gameAction === 'details') { openGameDetails(game); return; }
     if (action.dataset.gameAction === 'play') playGame(game); if (action.dataset.gameAction === 'install' && game.zone === 'LUMIN') { playGame(game); return; } if (action.dataset.gameAction === 'install') installGame(game); if (action.dataset.gameAction === 'remove') removeGame(game); if (action.dataset.gameAction === 'favorite') toggleFavourite(game);
     if (action.dataset.gameAction === 'boost') { state.performance = !state.performance; localStorage.setItem('flashgames.performance', state.performance ? '1' : '0'); applyPreferences(); toast(state.performance ? 'Performance mode on' : 'Performance mode off', 'Only interface effects are reduced.', 'success'); }
   }
 
+  function showSettingsSection(section) {
+    const panels = $$('#settingsView [data-settings-panel]');
+    if (!panels.length) return;
+    const next = panels.some((panel) => panel.dataset.settingsPanel === section) ? section : 'appearance';
+    state.settingsSection = next;
+    $$('#settingsView .settings-nav [data-settings-section]').forEach((button) => {
+      const active = button.dataset.settingsSection === next;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+    });
+    panels.forEach((panel) => {
+      const active = panel.dataset.settingsPanel === next;
+      panel.hidden = !active;
+      panel.classList.toggle('active', active);
+    });
+  }
+
   function handleSettings() {
     $$('.ui-choices button').forEach((button) => button.addEventListener('click', () => setUi(button.dataset.ui)));
-    $$('.theme-choices button').forEach((button) => button.addEventListener('click', () => setTheme(button.dataset.theme)));
+    $$('.settings-nav [data-settings-section]').forEach((button) => button.addEventListener('click', () => {
+      showSettingsSection(button.dataset.settingsSection);
+      if (matchMedia('(max-width: 760px)').matches) $('#settingsView .settings-panels')?.scrollIntoView({ behavior: state.motion ? 'smooth' : 'auto', block: 'start' });
+    }));
+    $$('.design-choices button').forEach((button) => button.addEventListener('click', () => setDesign(button.dataset.design)));
+    $$('.theme-choices button').forEach((button) => button.addEventListener('click', () => { setTheme(button.dataset.theme); applyPreferences(); }));
     $$('.accent-picker').forEach((picker) => picker.addEventListener('input', (event) => { state.accent = event.target.value; localStorage.setItem('flashgames.accent', state.accent); applyPreferences(); }));
+    $$('.accent-swatch').forEach((button) => button.addEventListener('click', () => { state.accent = button.dataset.accent; localStorage.setItem('flashgames.accent', state.accent); applyPreferences(); }));
+    $$('.bg-picker').forEach((picker) => picker.addEventListener('input', (event) => { state.customBg = event.target.value; localStorage.setItem('flashgames.bg', state.customBg); applyPreferences(); }));
+    $$('.bg-reset').forEach((button) => button.addEventListener('click', () => { state.customBg = ''; localStorage.removeItem('flashgames.bg'); applyPreferences(); }));
+    $$('.reset-look').forEach((button) => button.addEventListener('click', () => {
+      state.design = 'latest';
+      state.accent = '#ff5c35';
+      state.customBg = '';
+      localStorage.setItem('flashgames.design', 'latest');
+      localStorage.setItem('flashgames.accent', '#ff5c35');
+      localStorage.removeItem('flashgames.bg');
+      applyPreferences();
+      toast('Look reset', 'The Latest shell and default colours are back.', 'success');
+    }));
     $$('.opacity-range').forEach((range) => range.addEventListener('input', (event) => { state.opacity = Number(event.target.value); localStorage.setItem('flashgames.opacity', String(state.opacity)); applyPreferences(); }));
     $$('.blur-range').forEach((range) => range.addEventListener('input', (event) => { state.blur = Number(event.target.value); localStorage.setItem('flashgames.blur', String(state.blur)); applyPreferences(); }));
     $$('.toggle-motion').forEach((row) => row.addEventListener('click', () => { state.motion = !state.motion; localStorage.setItem('flashgames.motion', state.motion ? '1' : '0'); applyPreferences(); }));
     $$('.toggle-performance').forEach((row) => row.addEventListener('click', () => { state.performance = !state.performance; localStorage.setItem('flashgames.performance', state.performance ? '1' : '0'); applyPreferences(); }));
-    $$('.toggle-cloak-auto').forEach((row) => row.addEventListener('click', () => { state.cloakAuto = !state.cloakAuto; localStorage.setItem('flashgames.cloak.auto', state.cloakAuto ? '1' : '0'); applyPreferences(); }));
-    $$('.nav-choices button').forEach((button) => button.addEventListener('click', () => setNav(button.dataset.nav)));
     $$('.optimizer-open').forEach((row) => row.addEventListener('click', () => openOptimizer()));
     $$('.clear-library').forEach((row) => row.addEventListener('click', () => confirmDialog('Clear library?', 'All locally installed game files will be removed.', async () => { await FlashGamesStore.clearGameCache(); await loadInstalled(); renderProfile(); toast('Library cleared', 'Your installed games were removed.', 'success'); setRoute('games'); }, true)));
   }
@@ -2787,7 +2845,8 @@
     const input = $('#searchInput'); if (!input) return;
     input.addEventListener('input', () => { state.query = input.value; state.searchIndex = 0; clearTimeout(state.searchTimer); state.searchTimer = setTimeout(renderSearchResults, 60); });
     input.addEventListener('keydown', (event) => {
-      const results = searchMatches();
+      const key = `${state.query.trim().toLowerCase()}|${state.searchZone || 'all'}`;
+      const results = state.searchListKey === key && state.searchList?.length ? state.searchList : searchMatches();
       if (event.key === 'ArrowDown') { event.preventDefault(); state.searchIndex = Math.min(state.searchIndex + 1, Math.max(0, results.length - 1)); renderSearchResults(); $('#searchResults .search-result.active')?.scrollIntoView({ block: 'nearest' }); }
       if (event.key === 'ArrowUp') { event.preventDefault(); state.searchIndex = Math.max(0, state.searchIndex - 1); renderSearchResults(); $('#searchResults .search-result.active')?.scrollIntoView({ block: 'nearest' }); }
       if (event.key === 'Enter' && results[state.searchIndex]) {
@@ -2807,7 +2866,7 @@
     });
   }
 
-  function handleGlobalKeys(event) { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openSearch(); } if (event.key === 'Escape') { document.getElementById('packDetailBackdrop')?.remove(); document.getElementById('diagBackdrop')?.remove(); document.getElementById('flashStatsBackdrop')?.remove(); document.getElementById('customInstallBackdrop')?.remove(); closePanel('supportBackdrop'); const notifDrop = $('#notifDrop'); if (notifDrop) notifDrop.hidden = true; closePanel('searchBackdrop'); closePanel('profilePanel'); closePanel('settingsPanel'); closePanel('userManagementBackdrop'); closePlayer(); } }
+  function handleGlobalKeys(event) { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openSearch(); } if (event.key === 'Escape') { document.getElementById('packDetailBackdrop')?.remove(); document.getElementById('diagBackdrop')?.remove(); document.getElementById('customInstallBackdrop')?.remove(); closePanel('searchBackdrop'); closePanel('userManagementBackdrop'); closePlayer(); } }
 
   const ozSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -3901,40 +3960,6 @@
     types: () => GM_ORDER.slice()
   };
 
-  function askCloakOnBoot() {
-    try {
-      if (window.__CLOAKED__) return;
-      // The sign-in gate covers the app and swallows its clicks, so a prompt
-      // underneath it can never be answered. Offer the cloak once usable.
-      if (document.body.classList.contains('gated')) return;
-      const choice = localStorage.getItem('flashgames.cloak.auto');
-      if (choice === '0') return;                       // never
-      if (choice === '1' && window.FlashCloak) { window.FlashCloak.launch(); return; } // always
-      if ([...document.querySelectorAll('.modal-backdrop')].some((node) => !node.hidden)) { setTimeout(askCloakOnBoot, 1800); return; }
-      const backdrop = document.createElement('div');
-      backdrop.id = 'cloakAskBackdrop'; backdrop.className = 'modal-backdrop';
-      backdrop.innerHTML =
-        `<section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cloakAskTitle">` +
-        `<div class="panel-head"><div><h2 id="cloakAskTitle">Browse under about:blank?</h2></div><button class="icon-btn" data-cloak-later aria-label="Close"><i data-lucide="x"></i></button></div>` +
-        `<p class="panel-note">Flash Games runs natively inside about:blank — every script, game and save loads directly into it. An app-style window hides the address bar completely. Your current window stays untouched.</p>` +
-        `<label class="cloak-ask-toggle"><input type="checkbox" id="cloakDontAsk"><span><strong>Don't show this again</strong><small>Apply this answer at every startup.</small></span></label>` +
-        `<div class="dialog-actions"><button class="btn" id="cloakLater">Not now</button><button class="btn primary" id="cloakYes"><i data-lucide="ghost"></i> Open app window</button></div></section>`;
-      document.body.appendChild(backdrop);
-      const close = () => backdrop.remove();
-      backdrop.addEventListener('click', (e) => { if (e.target === backdrop || e.target.closest('[data-cloak-later]')) close(); });
-      const decide = (value, launch, mode) => {
-        const dont = backdrop.querySelector('#cloakDontAsk')?.checked;
-        if (dont) localStorage.setItem('flashgames.cloak.auto', value); // '0' never / '1' always
-        try { if (mode) localStorage.setItem('flashgames.cloak.mode', mode); } catch {}
-        close();
-        if (launch) window.FlashCloak?.launch?.(mode);
-      };
-      backdrop.querySelector('#cloakLater')?.addEventListener('click', () => decide('0', false, null));
-      backdrop.querySelector('#cloakYes')?.addEventListener('click', () => decide('1', true, 'app'));
-      window.lucide?.createIcons?.({ root: backdrop, attrs: { 'stroke-width': 1.5 } });
-    } catch {}
-  }
-
   function checkStartupNotifications() {
     try {
       const lastSeenUpdate = localStorage.getItem('flashgames.lastSeenUpdate') || '0.0.0';
@@ -3967,6 +3992,7 @@
     } catch {}
   }
 
+  /* ---------- Flash+ → Latest shell tour ---------- */
   function autoLightMode() {
     try {
       if (localStorage.getItem('flashgames.performance')) return; // user's own choice
@@ -4410,7 +4436,7 @@
     const dlDock = document.createElement('div');
     dlDock.id = 'dlDock'; dlDock.className = 'dl-dock'; dlDock.hidden = true;
     document.body.appendChild(dlDock);
-    document.addEventListener('click', handleClick); document.addEventListener('keydown', handleGlobalKeys); window.addEventListener('hashchange', () => setRoute(location.hash.replace('#', '') || 'home')); window.addEventListener('scroll', syncNavCondense, { passive: true }); window.addEventListener('resize', () => { requestAnimationFrame(syncNavCondense); requestAnimationFrame(refreshNavIndicator); }, { passive: true }); window.addEventListener('flashgames:library-changed', async () => { await loadInstalled(); rerenderRoute(); renderProfile(); });
+    document.addEventListener('click', handleClick); document.addEventListener('keydown', handleGlobalKeys); window.addEventListener('hashchange', () => setRoute(location.hash.replace('#', '') || 'home')); window.addEventListener('scroll', syncNavCondense, { passive: true }); window.addEventListener('resize', () => requestAnimationFrame(syncNavCondense), { passive: true }); window.addEventListener('flashgames:library-changed', async () => { await loadInstalled(); rerenderRoute(); renderProfile(); });
     // Initialize mermaid early so it's ready when articles render
     if (window.mermaid) {
       mermaid.initialize({ startOnLoad: false, theme: 'dark', themeVariables: { primaryColor: '#ff5c35', primaryTextColor: '#fff', primaryBorderColor: '#ff5c35', lineColor: '#9aa1b2', secondaryColor: '#1a1a2e', tertiaryColor: '#2a2a3e' }, suppressErrors: true, logLevel: 'error' });
@@ -4430,12 +4456,10 @@
       if (!state.gameStartedAt) state.gameStartedAt = Date.now();
       saveStats();
     });
-    handleSettings(); handleSearch(); applyPreferences(); refreshIcons();
+    handleSettings(); handleSearch(); bindProfileEditor(); applyPreferences(); refreshIcons();
     window.FlashSocial?.init?.();
     initUpdateFlow();
-    $('#gbClose')?.addEventListener('click', dismissAnnouncement);
     renderMermaid();
-    setTimeout(askCloakOnBoot, 1400);
     setTimeout(noticeOptimizer, 2400);
     ensureEaglerClients().catch(() => {});
     try {

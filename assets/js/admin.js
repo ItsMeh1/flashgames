@@ -276,7 +276,7 @@
             : `<div class="ops-empty">${icon('shield-check')}<strong>Clean record</strong><span>No warning entries have been recorded.</span></div>`}</div>
         </div>
         <div class="ops-panel">
-          <div class="ops-panel-head"><div><strong>Staff messages</strong><small class="ops-note">Sent to this member's notifications.</small></div></div>
+          <div class="ops-panel-head"><div><strong>Staff messages</strong><small class="ops-note">Delivered to their mod mail and island.</small></div></div>
           <div class="ops-log-list">${messages.length
             ? messages.slice(0, 8).map((message) => memberLogItem(message.subject, message.body, `${fmtDate(message.createdAt)}${message.by ? ` · ${message.by}` : ''}`)).join('')
             : `<div class="ops-empty">${icon('mail')}<strong>No messages</strong><span>Messages sent from Actions appear here.</span></div>`}</div>
@@ -314,7 +314,7 @@
           <div class="ops-arm"><input class="ops-input" data-ops-arm placeholder="Type ${ARM_WORDS.ban} to confirm" maxlength="12"><button type="button" class="ops-btn danger" data-ops-act="ban" disabled>${icon('gavel')} Ban member</button></div>
         </div>
         <div class="ops-panel">
-          <div class="ops-panel-head"><div><strong>Message this member</strong><small class="ops-note">Delivered to their notifications.</small></div></div>
+          <div class="ops-panel-head"><div><strong>Message this member</strong><small class="ops-note">Delivered to their mod mail and island.</small></div></div>
           <div class="ops-chips">${MESSAGE_TEMPLATES.map((template) => `<button type="button" class="ops-chip" data-ops-template="${template[0]}">${esc(template[1])}</button>`).join('')}</div>
           <label class="ops-inputlabel">Subject</label>
           <input class="ops-input" data-ops-msg-subject maxlength="80" placeholder="Message subject">
@@ -325,7 +325,7 @@
           <label class="ops-inputlabel">Warning</label>
           <textarea class="ops-input" data-ops-warning rows="3" maxlength="500" placeholder="Describe the warning shown to the member."></textarea>
           <div class="ops-steps"><button type="button" class="ops-btn" data-ops-act="warning">${icon('triangle-alert')} Issue warning + notify</button></div>
-          <p class="ops-note">Warnings appear in Overview and the member's notifications. Use messages for profile-picture or content changes.</p>
+          <p class="ops-note">Warnings appear in Overview and the island. Use messages for profile-picture or content changes.</p>
         </div>
       </div>
     </div>`;
@@ -619,6 +619,30 @@
     await store.collection('notifications').add({ uid, title, message, type, createdAt: Date.now(), createdBy: currentUid(), read: false });
   }
 
+  // Staff messages belong in the member's mod mail thread as well as the
+  // island. The two writes are separate so one denied rule does not lose the
+  // other delivery path.
+  async function deliverModmail(uid, subject, body) {
+    const store = db();
+    if (!store) return;
+    const member = state.users.find((entry) => entry.id === uid) || {};
+    const now = Date.now();
+    const ref = store.collection('fg_modmail').doc(uid);
+    // Save the message before the header: a failed write must not leave the
+    // thread advertising a message that was never delivered.
+    await ref.collection('messages').add({ from: currentUid(), role: 'mod', text: body, subject, at: now });
+    await ref.set({
+      uid,
+      name: nameOf(member) || 'Member',
+      photo: photoOf(member),
+      lastText: body.slice(0, 120),
+      lastAt: now,
+      lastFrom: currentUid(),
+      unreadForUser: 1,
+      at: now
+    }, { merge: true }).catch((error) => console.warn('Mod mail header write blocked', error?.code || error));
+  }
+
   function wireMemberPage(scope, x) {
     if (!x) return;
     const page = $('[data-ops-member-page]', scope);
@@ -705,9 +729,15 @@
             const message = { id: `msg-${Date.now().toString(36)}`, subject, body, createdAt: Date.now(), by: currentUid() };
             const messages = [message, ...messagesOf(x)].slice(0, 30);
             await saveRecord(x.id, { moderatorMessages: messages });
-            await notifyUser(x.id, subject, body, 'moderator');
+            let delivered = false;
+            try { await deliverModmail(x.id, subject, body); delivered = true; }
+            catch (error) { console.warn('Mod mail delivery failed', error?.code || error); }
+            // Mod mail is the live path; only fall back to the notifications
+            // feed if the thread write was refused, so one message never
+            // expands the island twice.
+            if (!delivered) await notifyUser(x.id, subject, body, 'moderator');
             Object.assign(x, { moderatorMessages: messages });
-            after('Message sent', `${name} will see it in notifications.`);
+            after('Message sent', `${name} will see it in mod mail and the island.`);
           } else if (act === 'warning') {
             const text = $('[data-ops-warning]', page)?.value.trim() || '';
             if (!text) { toast('Warning required', 'Describe the warning before issuing it.', 'warn'); return; }
@@ -716,7 +746,7 @@
             await saveRecord(x.id, { warnings, warningCount: warnings.length });
             await notifyUser(x.id, 'Warning from moderation', text, 'warning');
             Object.assign(x, { warnings, warningCount: warnings.length });
-            after('Warning issued', `${name} has been warned and notified.`);
+            after('Warning issued', `${name} has been warned and the island is waiting for their acknowledgement.`);
           } else if (act === 'deletefire') {
             if (!delInput || delInput.value.trim().toUpperCase() !== ARM_WORDS.delete) { toast('Confirmation word', `Type ${ARM_WORDS.delete} to confirm.`, 'info'); return; }
             await removeRecord(x.id);

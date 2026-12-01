@@ -22,6 +22,11 @@
   const MEDIA_DAYS = 7;
   const CALL_STALE = 90000;
   const MAX_CALL_PEOPLE = 6;
+  const PEER_WAIT_MS = 12000;
+  const ICE_SERVERS = [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+    { urls: 'stun:stun.cloudflare.com:3478' }
+  ];
 
   const timeShort = (at) => {
     const t = ms(at);
@@ -61,25 +66,120 @@
     counts: {},
     modThread: null,
     modMessages: [],
+    modInboxMessages: [],
     modThreads: [],
     modOpen: '',
     viewing: 'inbox',
     composerDraft: '',
     peer: null,
     peerReady: false,
+    peerRetryAt: 0,
+    peerMissing: false,
     localStream: null,
     call: null,
     calls: new Map(),
+    remoteStreams: new Map(),
+    cameraOff: false,
+    leaving: false,
+    audioUnlock: false,
     ringUnsub: null,
     ringing: '',
     listeners: [],
     lastNotified: '',
-    searchResults: []
+    searchResults: [],
+    paneDirty: new Set(['messages', 'friends', 'modmail']),
+    railHtml: '',
+    messagesHtml: '',
+    modBooted: false,
+    threadsBooted: false,
+    ringingData: null,
+    nameLookups: new Set(),
+    nameBackfill: new Set()
   };
 
   const profileOf = (uid) => S.profiles.get(uid) || {};
-  const nameOf = (uid) => profileOf(uid).name || (uid === uidNow() ? (S.profile.name || 'You') : 'Member');
-  const photoOf = (uid) => profileOf(uid).photo || '';
+
+  // Profiles are written by their owner, but reads of another member's profile
+  // can be denied by rules. Threads therefore carry a denormalized copy of each
+  // participant's name and photo (`names.<uid>`), so a DM can always say who is
+  // in it and who wrote a message instead of falling back to "Member".
+  function threadPerson(thread, uid) {
+    const entry = thread?.names?.[uid];
+    const profile = profileOf(uid);
+    return {
+      name: String(profile.name || profile.displayName || profile.username || entry?.name || '').trim(),
+      photo: profile.photo || profile.photoURL || profile.pfp || entry?.photo || '',
+      handle: String(profile.handle || entry?.handle || '').trim()
+    };
+  }
+  function memberCard(uid) {
+    for (const thread of S.threads) {
+      const card = threadPerson(thread, uid);
+      if (card.name || card.photo || card.handle) return card;
+    }
+    return threadPerson(null, uid);
+  }
+  const nameOf = (uid) => {
+    const own = uid === uidNow() ? S.profile : null;
+    const ownName = own ? String(own.name || own.displayName || own.username || '').trim() : '';
+    const card = memberCard(uid);
+    const name = ownName || card.name;
+    return name || (uid === uidNow() ? 'You' : (card.handle ? `@${card.handle}` : 'Member'));
+  };
+  const photoOf = (uid) => memberCard(uid).photo;
+
+  // The identity this build publishes into calls, rings, mod mail and threads.
+  function identityCard() {
+    const user = auth()?.currentUser;
+    const name = String(
+      S.profile.name || S.profile.displayName || S.profile.username
+      || user?.displayName || String(user?.email || '').split('@')[0] || ''
+    ).trim();
+    return {
+      name: name || 'Member',
+      photo: S.profile.photo || S.profile.photoURL || user?.photoURL || '',
+      handle: String(S.profile.handle || S.profile.username || '').trim(),
+      at: Date.now()
+    };
+  }
+  function rememberOwnName(threadId) {
+    const dbi = db();
+    const me = uidNow();
+    if (!dbi || !me || !threadId) return;
+    // One attempt per thread per session: a denied write must not be retried
+    // on every thread snapshot (which fires on every message). Skipped while
+    // the profile is still unknown so a placeholder name is never published.
+    if (S.nameBackfill.has(threadId)) return;
+    const card = identityCard();
+    if (!card.name || card.name === 'Member') return;
+    S.nameBackfill.add(threadId);
+    try {
+      // Nested maps, not "names.uid": this compat build stores dotted keys in
+      // set({merge:true}) literally, so a field path never reaches the map.
+      dbi.collection('fg_threads').doc(threadId)
+        .set({ names: { [me]: card } }, { merge: true })
+        .catch(() => {});
+    } catch {}
+  }
+
+  // Friendships made before names were denormalized still have the request
+  // that created them. It carries the sender's chosen name, so it repairs old
+  // threads immediately instead of waiting for both sides to update. Each pair
+  // is looked up at most once per session.
+  async function nameFromRequest(me, other) {
+    const dbi = db();
+    if (!dbi || !me || !other) return null;
+    const key = [me, other].sort().join('_');
+    if (S.nameLookups.has(key)) return null;
+    S.nameLookups.add(key);
+    for (const id of [requestId(other, me), requestId(me, other)]) {
+      const snap = await dbi.collection('fg_requests').doc(id).get().catch(() => null);
+      if (!snap?.exists) continue;
+      const data = snap.data() || {};
+      if (data.from === other && data.fromName) return { name: data.fromName, photo: data.fromPhoto || '' };
+    }
+    return null;
+  }
 
   function refreshIcons(root = document) {
     try { window.lucide?.createIcons?.({ root, attrs: { 'stroke-width': 1.7, width: 16, height: 16 } }); } catch {}
@@ -93,6 +193,33 @@
     S.listeners.forEach((unsub) => { try { unsub(); } catch {} });
     S.listeners = [];
     if (S.ringUnsub) { try { S.ringUnsub(); } catch {} S.ringUnsub = null; }
+    if (S.threadUnsub) { try { S.threadUnsub(); } catch {} S.threadUnsub = null; }
+    if (S.modUnsub) { try { S.modUnsub(); } catch {} S.modUnsub = null; }
+    if (S.modAdminUnsub) { try { S.modAdminUnsub(); } catch {} S.modAdminUnsub = null; }
+  }
+
+  function pane(name) { return $(`#socialView [data-social-pane="${name}"]`); }
+  function paneName(tab = S.tab) { return tab === 'friends' ? 'friends' : tab === 'modmail' ? 'modmail' : 'messages'; }
+  function showPane(name) {
+    $$('#socialView [data-social-pane]').forEach((node) => { node.hidden = node.dataset.socialPane !== name; });
+  }
+  function markPane(name) { S.paneDirty.add(name); }
+  function refreshFriendsPane() { if (S.tab === 'friends') paintFriends(); else markPane('friends'); }
+  function refreshThreadPane() {
+    if (S.tab !== 'messages') { markPane('messages'); return; }
+    if (S.threadId && !S.threads.some((thread) => thread.id === S.threadId)) { paintThread(); return; }
+    // Thread metadata only changes the rail and unread marks. The open thread's
+    // message listener paints its own bubbles, so never rebuild the composer
+    // or the scroll box for an incoming message.
+    paintMessages();
+  }
+  function paintActivePane(force = false) {
+    const name = paneName();
+    showPane(name);
+    if (!force && !S.paneDirty.has(name) && pane(name)?.childElementCount) return;
+    if (name === 'friends') paintFriends();
+    else if (name === 'modmail') paintModmail();
+    else paintThread();
   }
 
   /* ───────────────────────── identity ───────────────────────── */
@@ -145,16 +272,51 @@
     return data;
   }
 
+  async function refreshProfile() {
+    const user = auth()?.currentUser;
+    if (!user) return;
+    await ensureProfile(user);
+    if (S.mounted) paintSocial();
+  }
+
+  // Firebase's v9+ compat build no longer exposes Firestore#getAll. Every
+  // batched profile read therefore threw a TypeError that the surrounding
+  // catch swallowed, which is why other members never left “Member” and never
+  // showed as online. Read the documents in parallel and tolerate individual
+  // denials instead of losing the whole batch.
+  async function readDocs(dbi, collection, uids) {
+    const snaps = await Promise.all(uids.map((uid) => dbi.collection(collection).doc(uid).get().catch(() => null)));
+    return snaps.filter((snap) => snap && snap.exists);
+  }
+
   async function loadProfiles(uids) {
     const dbi = db();
     if (!dbi) return;
-    const wanted = [...new Set(uids)].filter((uid) => uid && !S.profiles.has(uid));
+    const wanted = [...new Set(uids)].filter((uid) => uid && (!S.profiles.has(uid) || !String(profileOf(uid).name || '').trim()));
     if (!wanted.length) return;
-    try {
-      const snaps = await dbi.getAll(...wanted.map((uid) => dbi.collection('fg_profiles').doc(uid)));
-      snaps.forEach((snap) => { if (snap.exists) S.profiles.set(snap.id, snap.data()); });
-    } catch {}
-    wanted.forEach((uid) => { if (!S.profiles.has(uid) && uid !== uidNow()) S.profiles.set(uid, { name: 'Member', photo: '' }); });
+    const snaps = await readDocs(dbi, 'fg_profiles', wanted);
+    snaps.forEach((snap) => {
+      S.profiles.set(snap.id, { ...(S.profiles.get(snap.id) || {}), ...(snap.data() || {}) });
+    });
+    // Someone can send a request before they ever open Social, so their
+    // fg_profile may not exist yet. The legacy users record still carries the
+    // display name and photo; read it so the island never says “Member”.
+    const missing = wanted.filter((uid) => !String(profileOf(uid).name || '').trim());
+    if (missing.length) {
+      const legacy = await readDocs(dbi, 'users', missing);
+      legacy.forEach((snap) => {
+        const data = snap.data() || {};
+        const merged = { ...(S.profiles.get(snap.id) || {}) };
+        const name = data.displayName || data.username || data.name || '';
+        const photo = data.pfp || data.photoURL || data.photo || '';
+        if (!merged.name && name) merged.name = name;
+        if (!merged.photo && photo) merged.photo = photo;
+        if (!merged.handle && data.username) merged.handle = cleanHandle(data.username);
+        S.profiles.set(snap.id, merged);
+      });
+    }
+    // Do not cache a "Member" placeholder: it would make later lookups skip
+    // the profile that carries the person's real name.
   }
 
   async function heartbeat() {
@@ -170,8 +332,8 @@
     const uids = S.friends.map((friend) => friend.uid).filter(Boolean);
     if (!uids.length) return;
     try {
-      const snaps = await dbi.getAll(...uids.map((uid) => dbi.collection('fg_presence').doc(uid)));
-      snaps.forEach((snap) => S.presence.set(snap.id, snap.exists ? snap.data() : null));
+      const snaps = await Promise.all(uids.map((uid) => dbi.collection('fg_presence').doc(uid).get().catch(() => null)));
+      snaps.forEach((snap) => { if (snap) S.presence.set(snap.id, snap.exists ? snap.data() : null); });
     } catch {}
   }
 
@@ -191,7 +353,7 @@
       }).filter((friend) => friend.uid);
       await loadProfiles(S.friends.map((friend) => friend.uid));
       await loadPresence();
-      if (S.tab === 'friends') renderFriends();
+      refreshFriendsPane();
       paintRail();
     }, (error) => console.warn('Social friends listener', error?.code || error)));
 
@@ -201,26 +363,31 @@
       S.requests.forEach((request) => {
         if (before.has(request.id)) return;
         loadProfiles([request.from]).then(() => {
-          if (S.tab === 'friends') renderFriends();
-          const name = nameOf(request.from);
+          const cached = profileOf(request.from);
+          if (request.fromName && !String(cached.name || '').trim()) {
+            S.profiles.set(request.from, { ...cached, name: request.fromName, photo: cached.photo || request.fromPhoto || '' });
+          }
+          refreshFriendsPane();
+          const name = request.fromName || nameOf(request.from);
           window.FlashIsland?.notify({
             id: `friend-${request.id}`,
             title: 'Friend request',
             text: `${name} wants to connect`,
-            avatar: avatarOf(profileOf(request.from), name),
+            avatar: request.fromPhoto || avatarOf(profileOf(request.from), name),
             icon: 'user-plus',
-            timeout: 8000,
+            size: 'large',
+            timeout: 10000,
             actions: [{ label: 'View', icon: 'users', onClick: () => { window.FlashRoutes?.go?.('social'); setTab('friends'); } }]
           });
         });
       });
-      if (S.tab === 'friends') renderFriends();
+      refreshFriendsPane();
       paintRail();
     }, (error) => console.warn('Social request listener', error?.code || error)));
 
     pushUnsub(dbi.collection('fg_requests').where('from', '==', me).onSnapshot((snap) => {
       S.requestsOut = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) })).filter((request) => request.status === 'pending');
-      if (S.tab === 'friends') renderFriends();
+      refreshFriendsPane();
     }, () => {}));
   }
 
@@ -230,10 +397,14 @@
     if (!me || !dbi || !targetUid || targetUid === me) return;
     if (S.friends.some((friend) => friend.uid === targetUid)) { window.FlashUI?.toast?.('Already friends', 'You two are already connected.', 'info'); return; }
     try {
-      await dbi.collection('fg_requests').doc(requestId(me, targetUid)).set({ from: me, to: targetUid, status: 'pending', at: Date.now() });
+      await dbi.collection('fg_requests').doc(requestId(me, targetUid)).set({
+        from: me, to: targetUid, status: 'pending', at: Date.now(),
+        fromName: identityCard().name,
+        fromPhoto: identityCard().photo
+      });
       window.FlashUI?.toast?.('Request sent', `We asked ${nameOf(targetUid)} to connect.`, 'success');
       S.searchResults = [];
-      renderFriends();
+      paintFriends();
     } catch (error) {
       window.FlashUI?.toast?.('Could not send request', 'Firestore refused the write. Check your connection.', 'error');
       console.warn('Friend request failed', error?.code || error);
@@ -261,13 +432,13 @@
     if (!dbi) return;
     try { await dbi.collection('fg_requests').doc(request.id).set({ status: 'declined', at: Date.now() }, { merge: true }); } catch {}
     S.requests = S.requests.filter((entry) => entry.id !== request.id);
-    renderFriends();
+    paintFriends();
   }
 
   async function searchMembers(query) {
     const dbi = db();
     const handle = cleanHandle(query);
-    if (!dbi || !handle) { S.searchResults = []; renderFriends(); return; }
+    if (!dbi || !handle) { S.searchResults = []; paintFriends(); return; }
     let found = null;
     try {
       const handleSnap = await dbi.collection('fg_handles').doc(handle).get();
@@ -281,7 +452,7 @@
     } catch (error) { console.warn('Handle lookup failed', error?.code || error); }
     S.searchResults = found ? [found] : [];
     if (found) S.profiles.set(found.uid, found);
-    renderFriends();
+    paintFriends();
   }
 
   /* ───────────────────────── threads ───────────────────────── */
@@ -292,13 +463,14 @@
     if (!thread) return '';
     if (thread.kind === 'group') return thread.title || 'Group';
     const other = (thread.members || []).find((uid) => uid !== uidNow());
-    return other ? nameOf(other) : 'Saved messages';
+    if (!other) return 'Saved messages';
+    return threadPerson(thread, other).name || nameOf(other);
   }
 
   function threadAvatar(thread) {
     if (thread?.kind === 'group') return avatarOf({ photo: thread.photo }, thread.title || 'G');
     const other = (thread?.members || []).find((uid) => uid !== uidNow());
-    return avatarOf(profileOf(other), nameOf(other));
+    return avatarOf({ photo: memberCard(other).photo }, nameOf(other));
   }
 
   function openThread(thread) {
@@ -306,11 +478,17 @@
     S.threadId = thread.id;
     S.messages = [];
     S.digest = null;
+    S.messagesHtml = '';
     S.tab = 'messages';
     S.viewing = 'thread';
+    markPane('messages');
+    showPane('messages');
+    $$('.social-tabs button').forEach((button) => button.classList.toggle('active', button.dataset.socialTab === 'messages'));
     paintThread();
+    paintRail();
     watchThread(thread.id);
-    try { db().collection('fg_threads').doc(thread.id).set({ [`seen.${uidNow()}`]: Date.now() }, { merge: true }); } catch {}
+    if (!thread.names?.[uidNow()]?.name) rememberOwnName(thread.id);
+    try { db().collection('fg_threads').doc(thread.id).set({ seen: { [uidNow()]: Date.now() } }, { merge: true }); } catch {}
   }
 
   function watchThread(threadId) {
@@ -322,11 +500,13 @@
       .orderBy('at', 'asc').limitToLast(80)
       .onSnapshot((snap) => {
         S.messages = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
-        paintMessages();
+        if (S.tab === 'messages' && S.threadId === threadId) paintMessages();
+        else markPane('messages');
       }, (error) => console.warn('Thread listener', error?.code || error));
     dbi.collection('fg_digests').doc(threadId).get().then((snap) => {
       S.digest = snap.exists ? snap.data() : null;
-      paintMessages();
+      if (S.tab === 'messages' && S.threadId === threadId) paintMessages();
+      else markPane('messages');
     }).catch(() => {});
   }
 
@@ -338,11 +518,22 @@
     const ref = dbi.collection('fg_threads').doc(id);
     const snap = await ref.get().catch(() => null);
     if (!snap?.exists) {
-      const data = { id, kind: 'dm', members: [me, friendUid].sort(), title: '', createdBy: me, at: Date.now(), lastAt: Date.now(), lastText: '', seen: {} };
+      const meCard = identityCard();
+      const friendCard = threadPerson(null, friendUid);
+      const names = { [me]: meCard };
+      if (friendCard.name || friendCard.handle) names[friendUid] = { ...friendCard, at: Date.now() };
+      const data = { id, kind: 'dm', members: [me, friendUid].sort(), title: '', createdBy: me, at: Date.now(), lastAt: Date.now(), lastText: '', seen: {}, names };
       try { await ref.set(data); } catch (error) { window.FlashUI?.toast?.('Could not open chat', 'Firestore refused the write.', 'error'); return null; }
       return data;
     }
-    return snap.data();
+    const data = snap.data() || {};
+    // Threads created before names were stored get ours on first open.
+    if (!data.names?.[me]?.name) {
+      const meCard = identityCard();
+      try { await ref.set({ names: { [me]: meCard } }, { merge: true }); } catch {}
+      data.names = { ...(data.names || {}), [me]: meCard };
+    }
+    return data;
   }
 
   async function openDm(friendUid) {
@@ -364,9 +555,13 @@
       const threadRef = dbi.collection('fg_threads').doc(threadId);
       const messageRef = threadRef.collection('messages').doc();
       const at = Date.now();
+      const meCard = identityCard();
       const batch = dbi.batch();
-      batch.set(messageRef, { from: me, text: body, at, kind: 'text' });
-      batch.set(threadRef, { lastText: body.slice(0, 140), lastAt: at, lastFrom: me, seen: { [me]: at }, at: Date.now() }, { merge: true });
+      // Each message carries its author's name, and the thread carries a copy
+      // of everyone's, so history renders with real names even when profile
+      // documents are not readable by the other side.
+      batch.set(messageRef, { from: me, fromName: meCard.name, fromPhoto: meCard.photo, text: body, at, kind: 'text' });
+      batch.set(threadRef, { lastText: body.slice(0, 140), lastAt: at, lastFrom: me, seen: { [me]: at }, at: Date.now(), names: { [me]: meCard } }, { merge: true });
       await batch.commit();
       return true;
     } catch (error) {
@@ -381,14 +576,43 @@
     const me = uidNow();
     if (!dbi || !me) return;
     pushUnsub(dbi.collection('fg_threads').where('members', 'array-contains', me).onSnapshot(async (snap) => {
+      const firstLoad = !S.threadsBooted;
+      S.threadsBooted = true;
       const before = new Map(S.threads.map((thread) => [thread.id, thread.lastAt]));
       S.threads = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }))
         .sort((a, b) => ms(b.lastAt || b.at) - ms(a.lastAt || a.at));
       const uids = [];
       S.threads.forEach((thread) => (thread.members || []).forEach((uid) => uids.push(uid)));
       await loadProfiles(uids);
+      // Publish our own name into any thread that predates name denormalization
+      // (a small, one-time write per thread) so the other side sees a person.
+      let claims = 0;
+      S.threads.forEach((thread) => {
+        if (thread.names?.[me]?.name || claims >= 20 || S.nameBackfill.has(thread.id)) return;
+        claims += 1;
+        rememberOwnName(thread.id);
+      });
+      // Old DMs whose counterpart cannot be read yet: recover their name from
+      // the friend request that created the friendship.
+      const unresolved = S.threads
+        .filter((thread) => thread.kind !== 'group')
+        .map((thread) => ({ thread, other: (thread.members || []).find((uid) => uid !== me) }))
+        .filter((entry) => entry.other && !threadPerson(entry.thread, entry.other).name)
+        .slice(0, 8);
+      if (unresolved.length) {
+        Promise.all(unresolved.map(async ({ thread, other }) => {
+          const card = await nameFromRequest(me, other);
+          if (!card) return;
+          const cached = S.profiles.get(other) || {};
+          S.profiles.set(other, { ...cached, name: card.name, photo: cached.photo || card.photo });
+          if (!thread.names?.[other]?.name) thread.names = { ...(thread.names || {}), [other]: { ...card, at: 0 } };
+        })).then(() => { paintRail(); refreshThreadPane(); }).catch(() => {});
+      }
       paintRail();
-      paintThread();
+      refreshThreadPane();
+      // The first snapshot is history, not news. Only later changes should
+      // expand the island, otherwise signing in replays every old message.
+      if (firstLoad) return;
       S.threads.forEach((thread) => {
         const previous = before.get(thread.id);
         const fresh = ms(thread.lastAt) > ms(previous) && thread.lastFrom && thread.lastFrom !== me;
@@ -413,29 +637,99 @@
 
   function ringId(uid) { return `ring_${uid}`; }
 
+  function dropPeer() {
+    if (S.peer) { try { S.peer.destroy(); } catch {} }
+    S.peer = null;
+    S.peerReady = false;
+    S.peerRetryAt = 0;
+  }
+
   function ensurePeer() {
-    if (S.peer) return S.peer;
-    if (!window.Peer) { window.FlashUI?.toast?.('Calls unavailable', 'The call engine could not load. Check your connection and try again.', 'error'); return null; }
+    if (S.peer && !S.peer.destroyed) return S.peer;
+    if (S.peer?.destroyed) S.peer = null;
+    if (!window.Peer) return null;
+    if (Date.now() < (S.peerRetryAt || 0)) return null;
     const me = uidNow();
     if (!me) return null;
-    S.peer = new window.Peer(`flash-${me}`, { debug: 0 });
-    S.peer.on('open', () => { S.peerReady = true; });
-    S.peer.on('call', async (call) => {
+    const peer = new window.Peer(`flash-${me}`, {
+      debug: 0,
+      config: { iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 }
+    });
+    S.peer = peer;
+    peer.on('open', () => {
+      if (S.peer !== peer) return;
+      S.peerReady = true;
+      S.peerRetryAt = 0;
+    });
+    peer.on('call', async (call) => {
       try {
-        const stream = await localStream(false);
-        if (!stream) { call.close(); return; }
+        // Do not answer a call after this session has already left it.
+        if (!S.call) { try { call.close(); } catch {} return; }
+        // The caller created a video call, so answer with video. Asking for an
+        // audio-only stream here used to stop the caller's camera track.
+        const wantsVideo = call.metadata?.video === true || S.call?.kind === 'video';
+        const stream = await localStream(!!wantsVideo);
+        if (!stream) { try { call.close(); } catch {} return; }
         call.answer(stream);
         attachCall(call);
       } catch (error) { console.warn('Peer answer failed', error); }
     });
-    S.peer.on('error', (error) => {
-      if (error?.type === 'unavailable-id') { try { S.peer.destroy(); } catch {} S.peer = null; S.peerReady = false; setTimeout(() => { try { ensurePeer(); } catch {} }, 2500); return; }
-      if (!['peer-unavailable', 'network', 'server-error', 'socket-error'].includes(error?.type)) console.warn('Peer error', error?.type, error?.message);
+    peer.on('disconnected', () => {
+      S.peerReady = false;
+      if (S.peer !== peer || peer.destroyed) return;
+      setTimeout(() => {
+        if (S.peer !== peer || peer.destroyed) return;
+        try { peer.reconnect(); } catch {}
+      }, 700);
     });
-    return S.peer;
+    peer.on('close', () => { if (S.peer === peer) S.peerReady = false; });
+    peer.on('error', (error) => {
+      if (error?.type === 'unavailable-id') {
+        // A previous socket for this account is still registered. Drop this
+        // attempt and let waitForPeer() create a fresh one shortly.
+        if (S.peer === peer) S.peer = null;
+        S.peerReady = false;
+        S.peerRetryAt = Date.now() + 1600;
+        try { peer.destroy(); } catch {}
+        return;
+      }
+      if (['network', 'server-error', 'socket-error'].includes(error?.type)) {
+        S.peerReady = false;
+        S.peerRetryAt = Date.now() + 1200;
+      }
+      if (error?.type === 'peer-unavailable' && S.call && !S.calls.size) {
+        window.FlashUI?.toast?.('Call not connected', 'The other device could not be reached. Try again in a moment.', 'error');
+        leaveCall();
+      }
+      if (!['peer-unavailable', 'network', 'server-error', 'socket-error'].includes(error?.type)) {
+        console.warn('Peer error', error?.type, error?.message);
+      }
+    });
+    return peer;
+  }
+
+  async function waitForPeer(timeout = PEER_WAIT_MS) {
+    if (!window.Peer) {
+      if (!S.peerMissing) {
+        S.peerMissing = true;
+        window.FlashUI?.toast?.('Calls unavailable', 'The call engine could not load. Check your connection and try again.', 'error');
+      }
+      return null;
+    }
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      const peer = ensurePeer();
+      if (peer?.open && !peer.destroyed && !peer.disconnected) { S.peerReady = true; return peer; }
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+    return null;
   }
 
   async function localStream(wantVideo) {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      window.FlashUI?.toast?.('Calls unavailable', 'This browser does not expose camera or microphone access.', 'error');
+      return null;
+    }
     if (S.localStream) {
       const hasVideo = S.localStream.getVideoTracks().length > 0;
       if (wantVideo === hasVideo) return S.localStream;
@@ -443,42 +737,93 @@
       S.localStream = null;
     }
     try {
-      S.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: wantVideo });
+      S.localStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: wantVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: { ideal: 'user' } } : false
+      });
+      S.cameraOff = false;
       return S.localStream;
     } catch (error) {
-      window.FlashUI?.toast?.('Microphone blocked', 'Allow microphone access to make calls.', 'error');
-      console.warn('Media failed', error?.message || error);
+      const denied = error?.name === 'NotAllowedError' || error?.name === 'SecurityError';
+      window.FlashUI?.toast?.(
+        wantVideo ? 'Camera or microphone blocked' : 'Microphone blocked',
+        denied ? 'Allow camera and microphone access in the browser, then try the call again.' : 'The browser could not start the call media. Try another microphone or camera.',
+        'error'
+      );
+      console.warn('Media failed', error?.name || '', error?.message || error);
       return null;
     }
+  }
+
+  function unlockCallAudio() {
+    if (S.audioUnlock) return;
+    S.audioUnlock = true;
+    const unlock = () => {
+      document.removeEventListener('pointerdown', unlock, true);
+      document.removeEventListener('keydown', unlock, true);
+      S.audioUnlock = false;
+      $$('audio[id^="call-audio-"]').forEach((audio) => audio.play?.()?.catch?.(() => {}));
+    };
+    document.addEventListener('pointerdown', unlock, true);
+    document.addEventListener('keydown', unlock, true);
+  }
+
+  function playCallAudio(audio) {
+    if (!audio) return;
+    let attempt;
+    try { attempt = audio.play?.(); } catch { unlockCallAudio(); return; }
+    if (attempt?.catch) attempt.catch(() => unlockCallAudio());
   }
 
   function attachCall(call) {
     if (!call) return;
     S.calls.set(call.peer, call);
+    call._flashHadStream = false;
     call.on('stream', (remote) => {
+      call._flashHadStream = true;
+      S.remoteStreams.set(call.peer, remote);
       let audio = document.getElementById(`call-audio-${call.peer}`);
       if (!audio) {
         audio = document.createElement('audio');
         audio.id = `call-audio-${call.peer}`;
         audio.autoplay = true;
+        audio.setAttribute('playsinline', '');
         audio.style.display = 'none';
         document.body.appendChild(audio);
       }
       audio.srcObject = remote;
-      audio.play?.().catch(() => {});
+      audio.muted = false;
+      audio.volume = 1;
+      audio.addEventListener('loadedmetadata', () => playCallAudio(audio), { once: true });
+      playCallAudio(audio);
       renderCallStage();
+      islandCall();
     });
-    call.on('close', () => detachCall(call.peer));
-    call.on('error', () => detachCall(call.peer));
+    call.on('close', () => {
+      const wasConnected = call._flashHadStream;
+      detachCall(call.peer);
+      if (wasConnected && S.call && !S.calls.size) leaveCall();
+    });
+    call.on('error', (error) => {
+      console.warn('Peer call error', call.peer, error?.type || error);
+      const wasOnly = S.calls.size <= 1;
+      detachCall(call.peer);
+      if (wasOnly && S.call && !S.calls.size) {
+        window.FlashUI?.toast?.('Call could not connect', 'The other device did not complete the media connection.', 'error');
+        leaveCall();
+      }
+    });
   }
 
   function detachCall(peerId) {
     const call = S.calls.get(peerId);
     try { call?.close?.(); } catch {}
     S.calls.delete(peerId);
+    S.remoteStreams.delete(peerId);
     const audio = document.getElementById(`call-audio-${peerId}`);
     if (audio) { audio.srcObject = null; audio.remove(); }
     renderCallStage();
+    if (S.call) islandCall();
   }
 
   function callPeople() {
@@ -497,17 +842,38 @@
     if (!S.call) { stage.hidden = true; stage.innerHTML = ''; return; }
     stage.hidden = false;
     const people = callPeople();
-    stage.innerHTML = `<div class="call-stage">
+    const video = S.call.kind === 'video';
+    const connected = S.remoteStreams.size;
+    const remoteVideos = video ? [...S.remoteStreams.keys()].map((peerId) => {
+      const uid = peerId.replace(/^flash-/, '');
+      return `<div class="call-video"><video data-call-remote="${esc(peerId)}" autoplay muted playsinline></video><span>${esc(nameOf(uid))}</span></div>`;
+    }).join('') : '';
+    const cameraButton = video
+      ? `<button class="call-btn ${S.cameraOff ? 'active' : ''}" data-call-ctl="camera" title="${S.cameraOff ? 'Turn camera on' : 'Turn camera off'}">${icon(S.cameraOff ? 'video-off' : 'video')}</button>`
+      : '';
+    stage.innerHTML = `<div class="call-stage ${video ? 'is-video' : ''}">
+      ${video ? `<div class="call-media">
+        <div class="call-video local"><video id="callLocalVideo" autoplay muted playsinline></video><span>${S.cameraOff ? 'Camera off' : 'You'}</span></div>
+        ${remoteVideos}
+      </div>` : ''}
       <h2>${esc(S.call.title || 'Call in progress')}</h2>
-      <p>${S.calls.size ? `${S.calls.size} connected` : 'Connecting…'} · ${people.length} in the room</p>
+      <p>${connected ? `${connected} connected` : 'Connecting…'} · ${people.length} in the room · ${S.muted ? 'Muted' : 'Mic live'}${video ? ` · ${S.cameraOff ? 'Camera off' : 'Camera on'}` : ''}</p>
       <div class="call-people">${people.map((person) => `<span class="call-person"><span class="avatar"><img src="${esc(person.photo || avatarOf({}, person.name))}" alt=""></span>${esc(person.name)}</span>`).join('')}</div>
       <div class="call-controls">
-        <button class="call-btn ${S.muted ? 'active' : ''}" data-call-ctl="mute" title="Mute">${icon(S.muted ? 'mic-off' : 'mic')}</button>
+        ${cameraButton}
+        <button class="call-btn ${S.muted ? 'active' : ''}" data-call-ctl="mute" title="${S.muted ? 'Unmute' : 'Mute'}">${icon(S.muted ? 'mic-off' : 'mic')}</button>
         <button class="call-btn" data-call-ctl="add" title="Add people">${icon('user-plus')}</button>
         <button class="call-btn" data-call-ctl="game" title="Play a game">${icon('gamepad-2')}</button>
         <button class="call-btn hangup" data-call-ctl="hangup" title="Leave">${icon('phone-off')}</button>
       </div></div>`;
+    const local = $('#callLocalVideo', stage);
+    if (local) { local.srcObject = S.localStream; local.play?.()?.catch?.(() => {}); }
+    stage.querySelectorAll('[data-call-remote]').forEach((element) => {
+      element.srcObject = S.remoteStreams.get(element.dataset.callRemote) || null;
+      element.play?.()?.catch?.(() => {});
+    });
     refreshIcons(stage);
+    stage.querySelector('[data-call-ctl="camera"]')?.addEventListener('click', () => toggleCamera());
     stage.querySelector('[data-call-ctl="mute"]')?.addEventListener('click', () => toggleMute());
     stage.querySelector('[data-call-ctl="add"]')?.addEventListener('click', addCallPeople);
     stage.querySelector('[data-call-ctl="game"]')?.addEventListener('click', () => { window.FlashRoutes?.go?.('games'); window.FlashUI?.toast?.('Game time', 'Your call stays live in the island.', 'info'); });
@@ -518,12 +884,15 @@
     if (!S.call) return;
     window.FlashIsland?.activeCall({
       id: S.call.id,
-      startedAt: S.call.at || Date.now(),
+      startedAt: S.call.startedAt || S.call.at || Date.now(),
       title: S.call.title || 'Call',
-      subtitle: S.call.kind === 'video' ? 'Video call' : 'Voice call',
+      subtitle: S.remoteStreams.size ? (S.call.kind === 'video' ? 'Video call' : 'Voice call') : 'Connecting…',
       people: callPeople(),
       muted: S.muted,
+      video: S.call.kind === 'video',
+      cameraOff: S.cameraOff,
       onToggleMute: () => toggleMute(),
+      onToggleCamera: () => toggleCamera(),
       onAdd: () => addCallPeople(),
       onHangup: () => leaveCall()
     });
@@ -536,36 +905,81 @@
     islandCall();
   }
 
+  function toggleCamera() {
+    if (!S.call || S.call.kind !== 'video') return;
+    const tracks = S.localStream?.getVideoTracks() || [];
+    if (!tracks.length) {
+      window.FlashUI?.toast?.('Camera unavailable', 'No camera track is active on this call.', 'error');
+      return;
+    }
+    S.cameraOff = !S.cameraOff;
+    tracks.forEach((track) => { track.enabled = !S.cameraOff; });
+    renderCallStage();
+    islandCall();
+  }
+
   async function startCall(kind = 'audio') {
+    if (S.call) { window.FlashUI?.toast?.('Already in a call', 'Leave the current call before starting another.', 'info'); return; }
+    kind = kind === 'video' ? 'video' : 'audio';
     const me = uidNow();
     const dbi = db();
     const thread = S.threads.find((entry) => entry.id === S.threadId);
     if (!me || !dbi || !thread) return;
     const targets = (thread.members || []).filter((uid) => uid !== me);
     if (!targets.length) { window.FlashUI?.toast?.('Nobody to call', 'Add a friend to this conversation first.', 'info'); return; }
-    const stream = await localStream(kind === 'video');
-    if (!stream) return;
-    ensurePeer();
     const id = `call_${me}_${Date.now().toString(36)}`;
+    const meCard = identityCard();
     const call = {
-      id, from: me, fromName: S.profile.name || 'Member', kind, threadId: thread.id,
+      id, from: me, fromName: meCard.name, kind, threadId: thread.id,
       title: thread.kind === 'group' ? (thread.title || 'Group call') : `${nameOf(targets[0])}`,
-      state: 'ringing', at: Date.now(),
-      participants: { [me]: { name: S.profile.name || 'Member', photo: S.profile.photo || '', at: Date.now() } }
+      state: 'ringing', at: Date.now(), startedAt: Date.now(),
+      participants: { [me]: { name: meCard.name, photo: meCard.photo, at: Date.now() } }
     };
+    // Show the connecting call immediately so the prompt and PeerJS setup do
+    // not look like a dead button. Ringing still waits until the socket is open.
     S.call = call;
     S.muted = false;
-    try { await dbi.collection('fg_calls').doc(id).set(call); } catch (error) { window.FlashUI?.toast?.('Call failed', 'Firestore refused the call record.', 'error'); S.call = null; return; }
+    S.cameraOff = false;
+    S.leaving = false;
+    renderCallStage();
+    islandCall();
+    refreshThreadPane();
+    // Warm the PeerJS socket while the permission prompt is open. Ringing only
+    // starts once the caller can actually receive the answer.
+    const [stream, peer] = await Promise.all([localStream(kind === 'video'), waitForPeer()]);
+    if (!S.call || S.call.id !== id) {
+      stream?.getTracks().forEach((track) => track.stop());
+      if (S.localStream === stream) S.localStream = null;
+      return;
+    }
+    if (!stream) { endLocalCall(); return; }
+    if (!peer) {
+      endLocalCall();
+      window.FlashUI?.toast?.('Call connection failed', 'Could not reach the call network. Check your connection and try again.', 'error');
+      return;
+    }
+    renderCallStage();
+    islandCall();
+    try { await dbi.collection('fg_calls').doc(id).set(call); }
+    catch (error) {
+      endLocalCall();
+      window.FlashUI?.toast?.('Call failed', 'Firestore refused the call record.', 'error');
+      return;
+    }
+    if (!S.call || S.call.id !== id) {
+      dbi.collection('fg_calls').doc(id).delete().catch(() => {});
+      return;
+    }
     targets.slice(0, MAX_CALL_PEOPLE - 1).forEach((uid) => {
       dbi.collection('fg_rings').doc(ringId(uid)).set({
-        callId: id, from: me, fromName: S.profile.name || 'Member', fromPhoto: S.profile.photo || '',
+        callId: id, from: me, fromName: meCard.name, fromPhoto: meCard.photo,
         threadId: thread.id, kind, title: call.title, at: Date.now(), state: 'ringing'
       }).catch(() => {});
     });
     watchCall(id);
     renderCallStage();
     islandCall();
-    paintThread();
+    refreshThreadPane();
   }
 
   function watchCall(callId) {
@@ -582,7 +996,7 @@
     }, () => {});
   }
 
-  async function joinCall(callId, meta) {
+  async function joinCall(callId) {
     const me = uidNow();
     const dbi = db();
     if (!me || !dbi) return;
@@ -590,65 +1004,100 @@
     const snap = await ref.get().catch(() => null);
     if (!snap?.exists) { window.FlashUI?.toast?.('Call ended', 'That call is no longer available.', 'info'); return; }
     const data = snap.data() || {};
-    const stream = await localStream(data.kind === 'video');
-    if (!stream) return;
-    ensurePeer();
+    const kind = data.kind === 'video' ? 'video' : 'audio';
     S.call = { ...data, id: callId };
     S.muted = false;
-    const existing = Object.entries(data.participants || {}).filter(([uid]) => uid !== me);
-    await ref.set({ participants: { [me]: { name: S.profile.name || 'Member', photo: S.profile.photo || '', at: Date.now() } }, at: Date.now() }, { merge: true }).catch(() => {});
+    S.cameraOff = false;
+    S.leaving = false;
     watchCall(callId);
-    S.ringing = '';
-    dbi.collection('fg_rings').doc(ringId(me)).delete().catch(() => {});
-    window.FlashIsland?.endCall();
     renderCallStage();
     islandCall();
-    // The joiner dials everyone already in the room; they answer.
-    const waitForPeer = () => new Promise((resolve) => {
-      if (S.peerReady || !S.peer) return resolve();
-      const timer = setTimeout(resolve, 4000);
-      S.peer?.once?.('open', () => { clearTimeout(timer); resolve(); });
-      S.peer?.on?.('open', () => { clearTimeout(timer); resolve(); });
-    });
-    await waitForPeer();
-    existing.forEach(([uid, entry]) => {
+    S.ringing = '';
+    dbi.collection('fg_rings').doc(ringId(me)).delete().catch(() => {});
+    const [stream, peer] = await Promise.all([localStream(kind === 'video'), waitForPeer()]);
+    if (!S.call || S.call.id !== callId) {
+      stream?.getTracks().forEach((track) => track.stop());
+      if (S.localStream === stream) S.localStream = null;
+      return;
+    }
+    if (!stream) { endLocalCall(); return; }
+    if (!peer) {
+      endLocalCall();
+      window.FlashUI?.toast?.('Call connection failed', 'Could not reach the call network. Check your connection and try again.', 'error');
+      return;
+    }
+    const existing = Object.entries(data.participants || {}).filter(([uid]) => uid !== me);
+    // Merge a nested map. Writing the whole participants map would replace
+    // everyone already in the room, and a dotted key would be stored literally.
+    const meCard = identityCard();
+    await ref.set({
+      participants: { [me]: { name: meCard.name, photo: meCard.photo, at: Date.now() } },
+      at: Date.now()
+    }, { merge: true }).catch((error) => console.warn('Could not publish call participant', error?.code || error));
+    if (!S.call || S.call.id !== callId) {
+      // The user left while the participant write was in flight.
       try {
-        const call = S.peer?.call(`flash-${uid}`, stream, { metadata: { callId } });
+        const latest = await ref.get();
+        const remove = window.firebase?.firestore?.FieldValue?.delete?.();
+        if (latest.exists && remove) await ref.set({ participants: { [me]: remove } }, { merge: true });
+      } catch {}
+      return;
+    }
+    renderCallStage();
+    islandCall();
+    // The joiner dials everyone already in the room; they answer with the same
+    // media kind, so a video call stays a video call on both sides.
+    existing.forEach(([uid]) => {
+      try {
+        const call = peer.call(`flash-${uid}`, stream, { metadata: { callId, video: kind === 'video' } });
         if (call) attachCall(call);
       } catch (error) { console.warn('Dial failed', uid, error); }
-      if (!entry) return;
     });
   }
 
   async function leaveCall() {
+    if (S.leaving) return;
+    S.leaving = true;
     const me = uidNow();
     const dbi = db();
     const call = S.call;
-    if (call?.id && dbi && me) {
-      const ref = dbi.collection('fg_calls').doc(call.id);
-      try {
+    // Cut local media first; Firestore cleanup must not keep the microphone on.
+    endLocalCall();
+    try {
+      if (call?.id && dbi && me) {
+        const ref = dbi.collection('fg_calls').doc(call.id);
         const snap = await ref.get();
         const data = snap.data() || {};
         const participants = { ...(data.participants || {}) };
         delete participants[me];
         await ref.set({ participants }, { merge: true });
         if (!Object.keys(participants).length) await ref.delete();
-      } catch {}
-    }
-    endLocalCall();
+        if (call.from === me) {
+          const thread = S.threads.find((entry) => entry.id === call.threadId);
+          const targets = new Set([...(thread?.members || []), ...Object.keys(call.participants || {})]);
+          targets.delete(me);
+          targets.forEach((uid) => dbi.collection('fg_rings').doc(ringId(uid)).delete().catch(() => {}));
+        }
+      }
+    } catch {}
+    S.leaving = false;
   }
 
   function endLocalCall() {
+    // Clear the call before closing peer connections: the close handler must
+    // not try to leave a call that is already being torn down.
+    S.call = null;
+    S.muted = false;
+    S.cameraOff = false;
     try { S.callWatch?.(); } catch {}
     S.callWatch = null;
     [...S.calls.keys()].forEach((peerId) => detachCall(peerId));
+    S.remoteStreams.clear();
     S.localStream?.getTracks().forEach((track) => track.stop());
     S.localStream = null;
-    S.call = null;
-    S.muted = false;
     window.FlashIsland?.endCall();
     renderCallStage();
-    paintThread();
+    refreshThreadPane();
   }
 
   async function addCallPeople() {
@@ -662,13 +1111,34 @@
     const me = uidNow();
     for (const uid of picked) {
       try {
-        await dbi.collection('fg_calls').doc(call.id).set({ participants: { [uid]: { name: nameOf(uid), photo: photoOf(uid), invitedBy: me, at: Date.now() } } }, { merge: true }).catch(() => {});
+        await dbi.collection('fg_calls').doc(call.id).set({
+          participants: { [uid]: { name: nameOf(uid), photo: photoOf(uid), invitedBy: me, at: Date.now() } }
+        }, { merge: true }).catch(() => {});
         await dbi.collection('fg_rings').doc(ringId(uid)).set({
-          callId: call.id, from: me, fromName: S.profile.name || 'Member', fromPhoto: S.profile.photo || '',
+          callId: call.id, from: me, fromName: identityCard().name, fromPhoto: identityCard().photo,
           threadId: call.threadId, kind: call.kind, title: call.title || 'Group call', at: Date.now(), state: 'ringing'
         });
       } catch (error) { console.warn('Invite failed', error?.code || error); }
     }
+  }
+
+  function notifyMissedCall(ring = {}) {
+    if (!ring?.from) return;
+    const caller = ring.fromName || nameOf(ring.from);
+    window.FlashIsland?.notify({
+      id: `missed-${ring.callId || ring.at || Date.now()}`,
+      title: 'Missed call',
+      text: `${caller} · ${ring.kind === 'video' ? 'video call' : 'voice call'}`,
+      avatar: ring.fromPhoto || photoOf(ring.from) || '',
+      icon: 'phone-missed',
+      tone: 'bad',
+      timeout: 9000,
+      actions: [{ label: 'Call back', icon: 'phone', onClick: () => {
+        const thread = S.threads.find((entry) => entry.id === ring.threadId);
+        if (thread) { openThread(thread); startCall(ring.kind || 'audio'); }
+        else window.FlashRoutes?.go?.('social');
+      } }]
+    });
   }
 
   function watchRings() {
@@ -677,19 +1147,45 @@
     if (!me || !dbi) return;
     if (S.ringUnsub) { try { S.ringUnsub(); } catch {} }
     S.ringUnsub = dbi.collection('fg_rings').doc(ringId(me)).onSnapshot(async (snap) => {
-      if (!snap.exists) return;
+      if (!snap.exists) {
+        const previous = S.ringingData;
+        S.ringingData = null;
+        if (S.ringing && previous?.callId === S.ringing) {
+          S.ringing = '';
+          notifyMissedCall(previous);
+        }
+        return;
+      }
       const ring = snap.data() || {};
       if (!ring.callId || ring.state !== 'ringing') return;
-      if (Date.now() - ms(ring.at) > CALL_STALE) { dbi.collection('fg_rings').doc(ringId(me)).delete().catch(() => {}); return; }
+      if (Date.now() - ms(ring.at) > CALL_STALE) {
+        dbi.collection('fg_rings').doc(ringId(me)).delete().catch(() => {});
+        S.ringingData = null;
+        notifyMissedCall(ring);
+        return;
+      }
       if (S.call || S.ringing === ring.callId) return;
       S.ringing = ring.callId;
+      S.ringingData = ring;
       const callSnap = await dbi.collection('fg_calls').doc(ring.callId).get().catch(() => null);
+      if (callSnap && !callSnap.exists) {
+        dbi.collection('fg_rings').doc(ringId(me)).delete().catch(() => {});
+        S.ringing = '';
+        S.ringingData = null;
+        notifyMissedCall(ring);
+        return;
+      }
       const call = callSnap?.exists ? callSnap.data() : null;
       window.FlashIsland?.incomingCall({
         id: ring.callId,
         from: { name: ring.fromName || nameOf(ring.from), photo: ring.fromPhoto || photoOf(ring.from) },
         kind: ring.kind,
-        onAccept: () => { S.ringing = ''; joinCall(ring.callId, ring); },
+        onAccept: () => {
+          S.ringing = '';
+          dbi.collection('fg_rings').doc(ringId(me)).delete().catch(() => {});
+          window.FlashIsland?.endCall();
+          joinCall(ring.callId);
+        },
         onDecline: () => {
           S.ringing = '';
           dbi.collection('fg_rings').doc(ringId(me)).delete().catch(() => {});
@@ -701,25 +1197,28 @@
 
   /* ───────────────────────── mod mail ───────────────────────── */
 
-  async function openModmail() {
+  async function openModmail(keepView = false) {
     const me = uidNow();
     const dbi = db();
     if (!me || !dbi) return;
     S.tab = 'modmail';
-    S.viewing = 'modmail';
+    if (!keepView) S.viewing = 'modmail';
     const ref = dbi.collection('fg_modmail').doc(me);
     const snap = await ref.get().catch(() => null);
     if (!snap?.exists) {
-      try {
-        await ref.set({ uid: me, name: S.profile.name || 'Member', photo: S.profile.photo || '', at: Date.now(), lastAt: Date.now(), lastText: '', lastFrom: '', unreadForUser: 0, unreadForMods: 0 });
-      } catch {}
+      const meCard = identityCard();
+      const fresh = { uid: me, name: meCard.name, photo: meCard.photo, at: Date.now(), lastAt: Date.now(), lastText: '', lastFrom: '', unreadForUser: 0, unreadForMods: 0 };
+      S.modThread = fresh;
+      try { await ref.set(fresh); } catch {}
+    } else {
+      S.modThread = snap.data() || {};
     }
     if (S.modUnsub) { try { S.modUnsub(); } catch {} }
     S.modUnsub = ref.collection('messages').orderBy('at', 'asc').limitToLast(80).onSnapshot((messages) => {
       S.modMessages = messages.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
-      renderModmail();
+      paintModmail();
     }, (error) => console.warn('Mod mail listener', error?.code || error));
-    renderModmail();
+    paintModmail();
     paintRail();
   }
 
@@ -728,54 +1227,74 @@
     const me = uidNow();
     const dbi = db();
     if (!body || !me || !dbi) return false;
+    const user = auth()?.currentUser;
+    const ref = dbi.collection('fg_modmail').doc(me);
+    const now = Date.now();
+    const meCard = identityCard();
+    const summary = {
+      uid: me,
+      name: meCard.name,
+      photo: meCard.photo,
+      lastText: body.slice(0, 120), lastAt: now, lastFrom: me,
+      unreadForMods: (S.modThread?.unreadForMods || 0) + 1, at: now
+    };
     try {
-      const ref = dbi.collection('fg_modmail').doc(me);
-      const batch = dbi.batch();
-      batch.set(ref.collection('messages').doc(), { from: me, role: 'user', text: body, at: Date.now() });
-      batch.set(ref, { uid: me, name: S.profile.name || 'Member', photo: S.profile.photo || '', lastText: body.slice(0, 120), lastAt: Date.now(), lastFrom: me, unreadForMods: (S.modThread?.unreadForMods || 0) + 1, at: Date.now() }, { merge: true });
-      await batch.commit();
-      return true;
-    } catch (error) { window.FlashUI?.toast?.('Message not sent', 'Firestore refused the write.', 'error'); return false; }
+      // Save the message first. If this fails, the thread header must stay
+      // untouched so the inbox never advertises a reply that isn't there.
+      await ref.collection('messages').add({ from: me, role: 'user', text: body, at: now });
+    } catch (error) {
+      console.warn('Mod mail write failed', error?.code || error);
+      window.FlashUI?.toast?.('Message not sent', error?.code === 'permission-denied' ? 'The staff inbox refused the write. Check the fg_modmail rules.' : 'Firestore refused the write. Try again.', 'error');
+      return false;
+    }
+    await ref.set(summary, { merge: true }).catch((error) => console.warn('Mod mail header write blocked', error?.code || error));
+    S.modThread = { ...(S.modThread || {}), ...summary };
+    return true;
   }
 
   async function loadModInbox() {
     const dbi = db();
-    if (!dbi) return;
+    if (!dbi || !S.admin) return;
     try {
       const snap = await dbi.collection('fg_modmail').orderBy('lastAt', 'desc').limit(40).get();
       S.modThreads = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
-      renderModmail();
+      paintModmail();
     } catch (error) { console.warn('Mod inbox failed', error?.code || error); }
   }
 
   async function openModThread(uid) {
     const dbi = db();
-    if (!dbi) return;
+    if (!dbi || !S.admin) return;
     S.modOpen = uid;
     if (S.modAdminUnsub) { try { S.modAdminUnsub(); } catch {} }
     const ref = dbi.collection('fg_modmail').doc(uid);
     S.modAdminUnsub = ref.collection('messages').orderBy('at', 'asc').limitToLast(80).onSnapshot((messages) => {
-      S.modMessages = messages.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
-      renderModmail();
-    });
-    renderModmail();
+      S.modInboxMessages = messages.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+      paintModmail();
+    }, (error) => console.warn('Mod inbox listener', error?.code || error));
+    paintModmail();
   }
 
   async function sendModReply(text) {
     const body = clampText(text);
     const me = uidNow();
     const dbi = db();
-    if (!body || !me || !dbi || !S.modOpen) return false;
+    if (!body || !me || !dbi || !S.modOpen || !S.admin) return false;
+    const ref = dbi.collection('fg_modmail').doc(S.modOpen);
+    const now = Date.now();
     try {
-      const ref = dbi.collection('fg_modmail').doc(S.modOpen);
-      const batch = dbi.batch();
-      batch.set(ref.collection('messages').doc(), { from: me, role: 'mod', text: body, at: Date.now() });
-      batch.set(ref, { lastText: body.slice(0, 120), lastAt: Date.now(), lastFrom: me, unreadForUser: 1, unreadForMods: 0 }, { merge: true });
-      await batch.commit();
-      return true;
-    } catch { return false; }
+      // Message first: a failed reply must not move the thread header.
+      await ref.collection('messages').add({ from: me, role: 'mod', text: body, at: now });
+    } catch (error) {
+      console.warn('Mod reply write failed', error?.code || error);
+      window.FlashUI?.toast?.('Reply not sent', error?.code === 'permission-denied' ? 'The staff inbox refused the write. Check the fg_modmail rules.' : 'Firestore refused the write. Try again.', 'error');
+      return false;
+    }
+    await ref.set({ lastText: body.slice(0, 120), lastAt: now, lastFrom: me, unreadForUser: 1, unreadForMods: 0 }, { merge: true }).catch((error) => console.warn('Mod reply header write blocked', error?.code || error));
+    return true;
   }
 
+  const MOD_NOTIFIED_KEY = 'flashgames.modmail.notified.v1';
   function watchModmail() {
     const me = uidNow();
     const dbi = db();
@@ -784,18 +1303,106 @@
       if (!snap.exists) return;
       const data = snap.data() || {};
       if (data.lastFrom && data.lastFrom !== me && ms(data.lastAt) > 0) {
-        if (S.lastNotified === `mod:${data.lastAt}`) return;
-        S.lastNotified = `mod:${data.lastAt}`;
+        const at = ms(data.lastAt);
+        let already = 0;
+        try { already = Number(localStorage.getItem(MOD_NOTIFIED_KEY) || 0); } catch {}
+        if (already >= at) return;
+        try { localStorage.setItem(MOD_NOTIFIED_KEY, String(at)); } catch {}
         window.FlashIsland?.notify({
           id: `modmail-${data.lastAt}`,
           title: 'Mod mail',
           text: data.lastText || 'A moderator replied',
           icon: 'shield',
-          timeout: 7000,
+          size: 'large',
+          timeout: 9000,
           actions: [{ label: 'Open', icon: 'arrow-up-right', onClick: () => { window.FlashRoutes?.go?.('social'); setTab('modmail'); } }]
         });
       }
     }, () => {}));
+  }
+
+  function openModmailModal() {
+    const user = auth()?.currentUser;
+    if (!user) {
+      window.FlashUI?.toast?.('Sign in to message the moderators', 'Open Profile and sign in first.', 'info');
+      document.getElementById('openProfile')?.click();
+      return;
+    }
+    const dbi = db();
+    if (!dbi) {
+      window.FlashUI?.toast?.('Mod mail unavailable', 'The account service is not connected right now.', 'error');
+      return;
+    }
+    document.getElementById('modmailBackdrop')?.remove();
+    const meCard = identityCard();
+    const name = meCard.name;
+    const photo = meCard.photo;
+    const wrap = document.createElement('div');
+    wrap.id = 'modmailBackdrop';
+    wrap.className = 'modal-backdrop modmail-backdrop';
+    wrap.innerHTML = `<section class="modal-card modmail-sheet" role="dialog" aria-modal="true" aria-labelledby="modmailTitle">
+      <div class="panel-head"><div><span class="eyebrow">Private staff line</span><h2 id="modmailTitle">Message the moderators</h2><p class="panel-note">Any moderator can read and reply. This stays available while an account is restricted.</p></div><button class="icon-btn" type="button" data-modmail-close aria-label="Close mod mail">${icon('x')}</button></div>
+      <div class="modmail-person"><span class="avatar">${photo ? `<img src="${esc(photo)}" alt="">` : esc(initial(name))}</span><span><strong>${esc(name)}</strong><small>Only you and the moderation team</small></span><span class="modmail-lock">${icon('shield-check')} Staff-read</span></div>
+      <div class="mod-thread modmail-modal-thread" id="modmailModalThread" aria-live="polite"></div>
+      <form class="modmail-composer" id="modmailModalForm"><textarea id="modmailModalInput" rows="3" maxlength="1200" placeholder="Write to the moderators — reports, appeals, account questions…" required></textarea><button class="btn primary" id="modmailModalSend" type="submit">${icon('send')} Send</button></form>
+    </section>`;
+    document.body.appendChild(wrap);
+    refreshIcons(wrap);
+    const thread = $('#modmailModalThread', wrap);
+    const form = $('#modmailModalForm', wrap);
+    const input = $('#modmailModalInput', wrap);
+    const send = $('#modmailModalSend', wrap);
+    let unsub = null;
+    let closed = false;
+
+    const paint = (messages = []) => {
+      if (closed || !thread) return;
+      thread.innerHTML = messages.length ? messages.map((message) => {
+        const mine = message.from === user.uid;
+        const mod = message.role === 'mod';
+        return `<div class="mod-bubble ${mod ? 'mod' : mine ? 'mine' : ''}">${esc(message.text || '')}<span class="modmail-stamp">${esc(mod ? 'Moderator' : mine ? 'You' : 'Moderator')}${message.at ? ` · ${esc(stamp(message.at))}` : ''}</span></div>`;
+      }).join('') : `<div class="social-empty">${icon('shield')}<div><strong>No messages yet.</strong><br>Say what happened and a moderator will reply here.</div></div>`;
+      thread.scrollTop = thread.scrollHeight;
+    };
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      try { unsub?.(); } catch {}
+      document.removeEventListener('keydown', onKey, true);
+      wrap.remove();
+    };
+    const onKey = (event) => { if (event.key === 'Escape') { event.preventDefault(); close(); } };
+    document.addEventListener('keydown', onKey, true);
+    wrap.addEventListener('click', (event) => {
+      if (event.target === wrap || event.target.closest('[data-modmail-close]')) close();
+    });
+    const ref = dbi.collection('fg_modmail').doc(user.uid);
+    (async () => {
+      const snap = await ref.get().catch(() => null);
+      if (!snap?.exists) {
+        await ref.set({ uid: user.uid, name, photo, at: Date.now(), lastAt: Date.now(), lastText: '', lastFrom: '', unreadForUser: 0, unreadForMods: 0 }).catch(() => {});
+      }
+      if (closed) return;
+      unsub = ref.collection('messages').orderBy('at', 'asc').limitToLast(80).onSnapshot(
+        (messages) => paint(messages.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }))),
+        (error) => console.warn('Mod mail modal listener', error?.code || error)
+      );
+    })();
+    paint([]);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const body = clampText(input.value);
+      if (!body) return;
+      send.disabled = true;
+      const ok = await sendModmail(body);
+      if (ok) {
+        input.value = '';
+        window.FlashUI?.toast?.('Message sent', 'A moderator will see it in the staff inbox.', 'success');
+      }
+      send.disabled = false;
+      if (!closed) input.focus({ preventScroll: true });
+    });
+    requestAnimationFrame(() => input.focus({ preventScroll: true }));
   }
 
   /* ───────────────────────── retention ───────────────────────── */
@@ -854,8 +1461,9 @@
   function paintRail() {
     const rail = $('#socialList');
     if (!rail) return;
+    let html;
     if (S.tab === 'messages') {
-      rail.innerHTML = S.threads.length
+      html = S.threads.length
         ? S.threads.map((thread) => {
           const unread = ms(thread.seen?.[uidNow()]) < ms(thread.lastAt) && thread.lastFrom !== uidNow();
           return `<button class="social-row ${thread.id === S.threadId ? 'active' : ''}" data-thread="${esc(thread.id)}">
@@ -867,27 +1475,32 @@
         : `<div class="social-empty">${icon('messages-square')}<div>No conversations yet.<br>Open Friends to start one.</div></div>`;
     } else if (S.tab === 'friends') {
       const pending = S.requests.length + S.friends.length;
-      rail.innerHTML = `<div class="social-row" style="cursor:default"><span class="social-row-copy"><strong>${S.friends.length} friends</strong><span>${S.requests.length ? `${S.requests.length} requests waiting` : 'All caught up'}</span></span></div>`;
-      if (!pending) rail.innerHTML += `<div class="social-empty">${icon('users')}<div>Find people by handle above.</div></div>`;
+      html = `<div class="social-row" style="cursor:default"><span class="social-row-copy"><strong>${S.friends.length} friends</strong><span>${S.requests.length ? `${S.requests.length} requests waiting` : 'All caught up'}</span></span></div>`;
+      if (!pending) html += `<div class="social-empty">${icon('users')}<div>Find people by handle above.</div></div>`;
     } else {
-      rail.innerHTML = `<div class="social-row" style="cursor:default"><span class="social-row-copy"><strong>Moderators</strong><span>Private, staff-read inbox</span></span></div>`;
+      html = `<div class="social-row" style="cursor:default"><span class="social-row-copy"><strong>Moderators</strong><span>Private, staff-read inbox</span></span></div>`;
     }
+    if (S.railHtml === html) return;
+    S.railHtml = html;
+    rail.innerHTML = html;
     refreshIcons(rail);
   }
 
   function paintThread() {
-    const main = $('#socialMain');
+    const main = pane('messages') || $('#socialMain');
     if (!main) return;
     const thread = S.threads.find((entry) => entry.id === S.threadId);
     if (!thread) {
       main.innerHTML = `<div class="social-main-head"><strong>Messages</strong><span class="spacer"></span><button class="icon-btn" data-social-action="new-group" aria-label="New group">${icon('users')}</button></div>
         <div class="social-body"><div class="social-empty">${icon('message-circle')}<div>Pick a conversation on the left, or start one from Friends.</div></div></div>`;
-      bindMain();
+      bindMain(main);
       refreshIcons(main);
+      S.paneDirty.delete('messages');
       return;
     }
     const people = (thread.members || []).filter((uid) => uid !== uidNow());
     const online = people.filter((uid) => Date.now() - ms(S.presence.get(uid)?.at) < 120000).length;
+    S.messagesHtml = '';
     main.innerHTML = `<div class="social-main-head">
       <span class="avatar"><img src="${esc(threadAvatar(thread))}" alt=""></span>
       <div><strong>${esc(threadTitle(thread))}</strong><br><span>${thread.kind === 'group' ? `${people.length + 1} members` : online ? 'Online' : 'Offline'}</span></div>
@@ -902,9 +1515,11 @@
       <textarea id="socialComposer" rows="1" placeholder="Message ${esc(threadTitle(thread))}" maxlength="1200"></textarea>
       <button class="icon-btn solid" id="socialSend" aria-label="Send">${icon('arrow-up')}</button>
     </div>`;
-    bindMain();
+    bindMain(main);
     paintMessages();
+    renderCallStage();
     refreshIcons(main);
+    S.paneDirty.delete('messages');
     const composer = $('#socialComposer');
     if (composer) {
       composer.value = S.composerDraft || '';
@@ -934,30 +1549,39 @@
     const box = $('#socialMessages');
     if (!box) return;
     const me = uidNow();
+    const thread = S.threads.find((entry) => entry.id === S.threadId);
     const digest = S.digest?.text ? `<div class="msg-event">Older messages archived · ${esc(String(S.digest.count || '') )} folded</div>` : '';
     const rows = S.messages.map((message) => {
       if (message.kind === 'call') return `<div class="msg-event">${esc(message.text || 'Call')}</div>`;
       const mine = message.from === me;
+      const author = message.fromName || threadPerson(thread, message.from).name || nameOf(message.from);
       return `<div class="msg ${mine ? 'mine' : 'them'}">
-        ${mine ? '' : `<span class="msg-author">${esc(nameOf(message.from))}</span>`}
+        ${mine ? '' : `<span class="msg-author">${esc(author)}</span>`}
         <div class="msg-text">${esc(message.text || '')}</div>
         <time>${esc(stamp(message.at))}</time>
       </div>`;
     }).join('');
-    box.innerHTML = digest + rows || `<div class="social-empty">${icon('message-circle')}<div>Say hello. Messages here stay private to the thread.</div></div>`;
-    box.scrollTop = box.scrollHeight;
+    const html = digest + rows || `<div class="social-empty">${icon('message-circle')}<div>Say hello. Messages here stay private to the thread.</div></div>`;
+    if (S.messagesHtml === html) return;
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 56;
+    S.messagesHtml = html;
+    box.innerHTML = html;
+    refreshIcons(box);
+    if (nearBottom || !box.scrollTop) box.scrollTop = box.scrollHeight;
   }
 
   function paintFriends() {
-    const main = $('#socialMain');
+    const main = pane('friends');
     if (!main) return;
     const me = uidNow();
     const rows = (list, kind) => list.map((entry) => {
       const uid = entry.uid || entry.from;
       const online = Date.now() - ms(S.presence.get(uid)?.at) < 120000;
+      const label = (kind === 'request' && entry.fromName) || nameOf(uid);
+      const handle = memberCard(uid).handle;
       return `<div class="friend-card">
-        <span class="avatar"><img src="${esc(avatarOf(profileOf(uid), nameOf(uid)))}" alt=""></span>
-        <span class="friend-card-copy"><strong>${esc(nameOf(uid))}</strong><span>@${esc(profileOf(uid).handle || 'member')} · ${online ? 'online' : 'offline'}</span></span>
+        <span class="avatar"><img src="${esc((kind === 'request' && entry.fromPhoto) || avatarOf({ photo: memberCard(uid).photo }, label))}" alt=""></span>
+        <span class="friend-card-copy"><strong>${esc(label)}</strong><span>${handle ? `@${esc(handle)} · ` : ''}${online ? 'online' : 'offline'}</span></span>
         <span class="friend-actions">${kind === 'request'
           ? `<button class="btn primary" data-accept="${esc(entry.id)}">Accept</button><button class="btn" data-decline="${esc(entry.id)}">Ignore</button>`
           : kind === 'out'
@@ -965,16 +1589,19 @@
             : `<button class="btn" data-dm="${esc(uid)}">Message</button><button class="btn" data-call-dm="${esc(uid)}">Call</button>`}</span>
       </div>`;
     }).join('');
-    const results = S.searchResults.map((profile) => `<div class="friend-card">
-        <span class="avatar"><img src="${esc(avatarOf(profile, profile.name))}" alt=""></span>
-        <span class="friend-card-copy"><strong>${esc(profile.name || 'Member')}</strong><span>@${esc(profile.handle || '')}</span></span>
+    const results = S.searchResults.map((profile) => {
+      const label = profile.name || profile.displayName || profile.username || profile.handle || 'Member';
+      return `<div class="friend-card">
+        <span class="avatar"><img src="${esc(avatarOf(profile, label))}" alt=""></span>
+        <span class="friend-card-copy"><strong>${esc(label)}</strong><span>@${esc(profile.handle || '')}</span></span>
         <span class="friend-actions">${
           S.friends.some((friend) => friend.uid === profile.uid)
             ? '<span class="social-note">Friends</span>'
             : S.requestsOut.some((request) => request.to === profile.uid)
               ? '<span class="social-note">Requested</span>'
               : `<button class="btn primary" data-add-friend="${esc(profile.uid)}">Add friend</button>`
-        }</span></div>`).join('');
+        }</span></div>`;
+    }).join('');
     main.innerHTML = `<div class="social-main-head"><strong>Friends</strong><span class="spacer"></span><span class="social-note">${S.friends.length} connected</span></div>
       <div class="social-side">
         <div class="social-panel">
@@ -1005,28 +1632,52 @@
       startCall('audio');
     }));
     $$('[data-add-friend]', main).forEach((button) => button.addEventListener('click', () => sendFriendRequest(button.dataset.addFriend)));
+    S.paneDirty.delete('friends');
+  }
+
+  function bindModComposer(main, sendFn) {
+    const input = $('#modComposer', main);
+    const button = $('#modSend', main);
+    if (!input || !button) return;
+    let busy = false;
+    const send = async () => {
+      const text = clampText(input.value);
+      if (!text || busy) return;
+      busy = true;
+      button.disabled = true;
+      const ok = await sendFn(text);
+      if (ok) input.value = '';
+      busy = false;
+      button.disabled = false;
+      if (!ok) input.focus({ preventScroll: true });
+    };
+    button.addEventListener('click', send);
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); }
+    });
   }
 
   function paintModmail() {
-    const main = $('#socialMain');
+    const main = pane('modmail') || $('#socialMain');
     if (!main) return;
     if (S.admin && S.viewing === 'inbox') {
-      main.innerHTML = `<div class="social-main-head"><strong>Mod mail</strong><span class="spacer"></span><span class="social-note">${S.modThreads.length} threads</span></div>
+      main.innerHTML = `<div class="social-main-head"><strong>Moderator inbox</strong><span class="spacer"></span><span class="social-note">${S.modThreads.length} threads</span><button class="btn" data-social-action="my-modmail">${icon('user-round')} My thread</button></div>
         <div class="social-side"><div class="social-panel">
           ${S.modThreads.length ? S.modThreads.map((thread) => `<button class="social-row ${thread.id === S.modOpen ? 'active' : ''}" data-mod-thread="${esc(thread.id)}">
-            <span class="avatar"><img src="${esc(avatarOf({ photo: thread.photo }, thread.name))}" alt=""></span>
-            <span class="social-row-copy"><strong>${esc(thread.name || 'Member')}</strong><span>${esc(thread.lastText || 'No messages yet')}</span></span>
+            <span class="avatar"><img src="${esc(avatarOf({ photo: thread.photo || photoOf(thread.uid || thread.id) }, thread.name || nameOf(thread.uid || thread.id)))}" alt=""></span>
+            <span class="social-row-copy"><strong>${esc(thread.name || nameOf(thread.uid || thread.id))}</strong><span>${esc(thread.lastText || 'No messages yet')}</span></span>
             ${thread.unreadForMods ? '<span class="social-unread">•</span>' : `<time>${esc(timeShort(thread.lastAt))}</time>`}
           </button>`).join('') : `<div class="social-empty">${icon('inbox')}<div>No mod mail yet.</div></div>`}
-          ${S.modOpen ? `<div class="mod-thread">${S.modMessages.map((message) => {
+          ${S.modOpen ? `<div class="mod-thread">${S.modInboxMessages.length ? S.modInboxMessages.map((message) => {
             const mine = message.role === 'mod';
-            return `<div class="mod-bubble ${mine ? 'mod' : 'mine'}">${esc(message.text)}</div>`;
-          }).join('')}</div>
-          <div class="social-composer"><textarea id="modComposer" rows="1" maxlength="1200" placeholder="Reply as a moderator"></textarea><button class="icon-btn solid" id="modSend">${icon('arrow-up')}</button></div>` : ''}
+            return `<div class="mod-bubble ${mine ? 'mod' : 'mine'}">${esc(message.text)}<span class="modmail-stamp">${esc(mine ? 'Moderator' : 'Member')} · ${esc(stamp(message.at))}</span></div>`;
+          }).join('') : `<div class="social-empty">${icon('messages-square')}<div>No messages in this thread yet.</div></div>`}</div>
+          <div class="social-composer"><textarea id="modComposer" rows="1" maxlength="1200" placeholder="Reply as a moderator"></textarea><button class="icon-btn solid" id="modSend" aria-label="Send reply">${icon('arrow-up')}</button></div>` : '<div class="social-empty">' + icon('inbox') + '<div>Pick a thread to read and reply.</div></div>'}
         </div></div>`;
       refreshIcons(main);
       $$('[data-mod-thread]', main).forEach((button) => button.addEventListener('click', () => openModThread(button.dataset.modThread)));
-      $('#modSend')?.addEventListener('click', async () => { const input = $('#modComposer'); if (!input || !clampText(input.value)) return; const ok = await sendModReply(input.value); if (ok) input.value = ''; });
+      bindModComposer(main, sendModReply);
+      S.paneDirty.delete('modmail');
       return;
     }
     const me = uidNow();
@@ -1040,18 +1691,17 @@
         <div class="social-composer"><textarea id="modComposer" rows="1" maxlength="1200" placeholder="Message the moderators"></textarea><button class="icon-btn solid" id="modSend">${icon('arrow-up')}</button></div>
       </div></div>`;
     refreshIcons(main);
-    $('#modSend')?.addEventListener('click', async () => { const input = $('#modComposer'); if (!input || !clampText(input.value)) return; const ok = await sendModmail(input.value); if (ok) input.value = ''; });
+    bindModComposer(main, sendModmail);
+    S.paneDirty.delete('modmail');
   }
 
-  function paintSocial() {
+  function paintSocial(force = false) {
     paintRail();
-    if (S.tab === 'friends') paintFriends();
-    else if (S.tab === 'modmail') paintModmail();
-    else paintThread();
+    paintActivePane(force);
   }
 
-  function bindMain() {
-    const main = $('#socialMain');
+  function bindMain(root = pane('messages') || $('#socialMain')) {
+    const main = root;
     if (!main) return;
     $$('[data-call-start]', main).forEach((button) => button.addEventListener('click', () => startCall(button.dataset.callStart)));
     $$('[data-social-action="new-group"]', main).forEach((button) => button.addEventListener('click', newGroup));
@@ -1094,22 +1744,38 @@
   }
 
   function setTab(tab) {
-    S.tab = tab;
-    S.viewing = tab === 'modmail' ? 'modmail' : S.viewing;
-    $$('.social-tabs button').forEach((button) => button.classList.toggle('active', button.dataset.socialTab === tab));
-    if (tab === 'modmail') {
-      if (S.admin) { S.viewing = S.modOpen ? 'inbox' : 'modmail'; loadModInbox(); }
-      openModmail();
-    } else {
-      paintSocial();
-    }
+    const next = ['messages', 'friends', 'modmail'].includes(tab) ? tab : 'messages';
+    S.tab = next;
+    $$('.social-tabs button').forEach((button) => button.classList.toggle('active', button.dataset.socialTab === next));
+    showPane(paneName(next));
     paintRail();
+    if (next === 'modmail') {
+      if (!S.modBooted) {
+        S.modBooted = true;
+        if (S.admin && S.viewing !== 'modmail') S.viewing = 'inbox';
+        paintModmail();
+        if (S.admin) {
+          loadModInbox();
+          openModmail(S.viewing === 'modmail');
+        } else {
+          openModmail();
+        }
+      } else {
+        paintActivePane();
+      }
+      return;
+    }
+    paintActivePane();
   }
 
   function buildShell() {
     const target = $('#socialView');
-    if (!target || target.dataset.shell === '2') return;
-    target.dataset.shell = '2';
+    if (!target) return;
+    if (target.dataset.shell === '3' && target.querySelector('[data-social-pane]')) return;
+    target.dataset.shell = '3';
+    S.railHtml = '';
+    S.messagesHtml = '';
+    S.paneDirty = new Set(['messages', 'friends', 'modmail']);
     target.innerHTML = `<div class="social-app">
       <aside class="social-rail">
         <div class="social-rail-head"><strong>Social</strong><button class="icon-btn" data-social-action="refresh" aria-label="Refresh">${icon('refresh-cw')}</button></div>
@@ -1120,11 +1786,15 @@
         </div>
         <div class="social-list" id="socialList"></div>
       </aside>
-      <section class="social-main" id="socialMain"></section>
+      <section class="social-main" id="socialMain">
+        <div class="social-pane" data-social-pane="messages"></div>
+        <div class="social-pane" data-social-pane="friends" hidden></div>
+        <div class="social-pane" data-social-pane="modmail" hidden></div>
+      </section>
     </div>`;
     refreshIcons(target);
     $$('.social-tabs button', target).forEach((button) => button.addEventListener('click', () => setTab(button.dataset.socialTab)));
-    target.querySelector('[data-social-action="refresh"]')?.addEventListener('click', () => { paintSocial(); loadPresence().then(() => paintSocial()); });
+    target.querySelector('[data-social-action="refresh"]')?.addEventListener('click', () => { paintSocial(true); loadPresence().then(() => paintSocial(true)); });
     target.addEventListener('click', (event) => {
       const thread = event.target.closest('[data-thread]');
       if (thread) {
@@ -1134,6 +1804,15 @@
       }
       const inbox = event.target.closest('[data-social-action="inbox"]');
       if (inbox) { S.viewing = 'inbox'; S.tab = 'modmail'; loadModInbox(); paintModmail(); return; }
+      const myThread = event.target.closest('[data-social-action="my-modmail"]');
+      if (myThread) {
+        S.viewing = 'modmail';
+        S.modOpen = '';
+        S.modInboxMessages = [];
+        if (S.modAdminUnsub) { try { S.modAdminUnsub(); } catch {} S.modAdminUnsub = null; }
+        openModmail();
+        return;
+      }
       const group = event.target.closest('[data-social-action="new-group"]');
       if (group) { newGroup(); return; }
     });
@@ -1149,8 +1828,17 @@
   async function bootForUser(user) {
     clearListeners();
     S.user = user;
+    S.paneDirty = new Set(['messages', 'friends', 'modmail']);
+    S.railHtml = '';
+    S.messagesHtml = '';
+    S.modBooted = false;
+    S.threadsBooted = false;
     if (!user) return;
+    if (S.peer && S.peer.id !== `flash-${user.uid}`) dropPeer();
     await ensureProfile(user);
+    // Warm the signalling socket in the background so the first call does not
+    // spend its ring-up time waiting for PeerJS.
+    setTimeout(() => { if (!S.call) ensurePeer(); }, 900);
     watchFriends();
     watchThreads();
     watchRings();
@@ -1164,15 +1852,17 @@
     const target = root || $('#socialView');
     if (!target) return;
     if (!auth()?.currentUser) {
+      target.dataset.shell = '';
       target.innerHTML = gateHtml();
       refreshIcons(target);
       target.querySelector('[data-social-signin]')?.addEventListener('click', () => document.getElementById('openProfile')?.click());
       return;
     }
     buildShell();
+    showPane(paneName());
     if (!S.mounted) {
       S.mounted = true;
-      bootForUser(auth().currentUser).then(() => { paintSocial(); });
+      bootForUser(auth().currentUser).then(() => { paintSocial(true); });
     } else {
       paintSocial();
     }
@@ -1188,16 +1878,23 @@
     a.onAuthStateChanged(async (user) => {
       if (!user) {
         clearListeners();
+        if (S.call) endLocalCall();
+        dropPeer();
         S.user = null;
         S.threads = [];
         S.friends = [];
         S.requests = [];
         S.threadId = '';
+        S.mounted = false;
+        S.modBooted = false;
+        S.threadsBooted = false;
+        S.messagesHtml = '';
+        S.railHtml = '';
         if ($('#socialView')) mount();
         return;
       }
-      bootForUser(user);
-      if ($('#socialView')?.dataset.shell === '2') mount();
+      if ($('#socialView')) mount();
+      else bootForUser(user);
     });
   }
 
@@ -1210,9 +1907,11 @@
 
   window.FlashSocial = Object.freeze({
     mount,
-    init: () => { bindAuth(); if (auth()?.currentUser) bootForUser(auth().currentUser); },
+    init: () => { bindAuth(); if (auth()?.currentUser) mount(); },
+    refreshProfile,
     openThread,
     openDm,
+    openModmail: openModmailModal,
     startCall,
     state: () => S
   });

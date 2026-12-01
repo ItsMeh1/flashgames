@@ -493,23 +493,6 @@
     };
   }
 
-  /* ---------- condensing navbar on scroll (rAF-throttled) ---------- */
-
-  let condensedTick = false;
-  function updateCondensed() {
-    condensedTick = false;
-    const y = window.scrollY || document.documentElement.scrollTop || 0;
-    const condensed = y > 140 || document.body.classList.contains('social-route');
-    if (document.body.classList.contains('nav-condensed') !== condensed) {
-      document.body.classList.toggle('nav-condensed', condensed);
-    }
-  }
-  function onScroll() {
-    if (condensedTick) return;
-    condensedTick = true;
-    requestAnimationFrame(updateCondensed);
-  }
-
   /* ---------- custom install from URL ---------- */
 
   function closeCustom() { document.getElementById('customInstallBackdrop')?.remove(); }
@@ -570,39 +553,6 @@
     btn.addEventListener('click', openCustom);
     head.appendChild(btn);
     icons(btn);
-  }
-
-  /* ---------- stats modal ---------- */
-
-  function openStats() {
-    document.getElementById('flashStatsBackdrop')?.remove();
-    const backdrop = document.createElement('div');
-    backdrop.className = 'modal-backdrop';
-    backdrop.id = 'flashStatsBackdrop';
-    backdrop.innerHTML =
-      `<section class="modal-card" role="dialog" aria-modal="true"><div class="panel-head"><div><h2>Your stats</h2></div>` +
-      `<button class="icon-btn" id="closeFlashStats" aria-label="Close">${icon('x')}</button></div>` +
-      `<div class="stats-grid"><div><strong id="flashStatPlayed">0</strong><span>Games played</span></div>` +
-      `<div><strong id="flashStatInstalls">0</strong><span>Installed</span></div>` +
-      `<div><strong id="flashStatTime">0m</strong><span>Time played</span></div>` +
-      `<div><strong id="flashStatMember">New Member</strong><span>Member level</span></div></div></section>`;
-    document.body.appendChild(backdrop);
-    try {
-      const s = JSON.parse(localStorage.getItem('flashgames.stats') || '{}');
-      const played = Number(s.played || 0), installs = Number(s.installs || 0);
-      const mins = Math.floor(Number(s.time || 0) / 60000);
-      backdrop.querySelector('#flashStatPlayed').textContent = String(played);
-      backdrop.querySelector('#flashStatInstalls').textContent = String(installs);
-      backdrop.querySelector('#flashStatTime').textContent = `${mins}m`;
-      backdrop.querySelector('#flashStatMember').textContent =
-        played >= 100 || mins >= 600 ? 'Elite Member'
-        : played >= 30 || mins >= 120 || installs >= 30 ? 'Dedicated Member'
-        : played >= 5 || installs >= 5 ? 'Active Member' : 'New Member';
-    } catch {}
-    icons(backdrop);
-    backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop || e.target.closest('#closeFlashStats')) backdrop.remove();
-    });
   }
 
   /* ---------- store sync button (actually refreshes the view) ---------- */
@@ -680,12 +630,9 @@
   function boot() {
     ensurePlayer();
     /* From URL + Sync live in the unified options bar now (app.js). */
-    updateCondensed();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    document.getElementById('openStats')?.addEventListener('click', openStats);
     setInterval(() => { ensurePlayer(); ensureModerationTools(); }, 1500);
   }
-  window.FlashExtras = { openCustom, openStats, openDiagnostics };
+  window.FlashExtras = { openCustom, openDiagnostics };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
   else boot();
 })();

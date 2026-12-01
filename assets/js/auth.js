@@ -10,13 +10,7 @@
 
   function notify(title, message, type = 'info') {
     if (window.FlashUI?.toast) { window.FlashUI.toast(title, message, type); return; }
-    const stack = document.getElementById('toastStack');
-    if (!stack) return;
-    const node = document.createElement('article');
-    node.className = 'toast show';
-    node.innerHTML = `<div><strong>${title}</strong><p>${message}</p></div>`;
-    stack.appendChild(node);
-    setTimeout(() => node.remove(), 4200);
+    window.FlashIsland?.notify({ title, text: message, icon: type === 'success' ? 'circle-check' : 'info', timeout: 4400 });
   }
 
   function setSignupMode(on) {

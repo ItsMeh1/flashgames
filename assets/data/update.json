@@ -1,7 +1,55 @@
 {
   "version": "5.4.4",
-  "build": "3",
+  "build": "5",
   "releases": [
+    {
+      "version": "5.4.4",
+      "build": "5",
+      "date": "November 28, 2026",
+      "description": "Build 5 smooths the move from Flash+ to Latest and makes Social switch instantly. The Dynamic Island is now the one place for every message, call and system notice.",
+      "changes": [
+        {
+          "type": "add",
+          "text": "Flash+ users opening the Latest shell get a one-time tour that asks which shell they want. Sample Latest switches the whole app live without saving anything, then Keep Latest or Back to Flash+ finishes the choice. Settings → Help can replay it."
+        },
+        {
+          "type": "edit",
+          "text": "Social tabs no longer rebuild their panels. Messages, Friends and Mod mail stay mounted, keep their scroll and draft state, and only repaint when their own data changes."
+        },
+        {
+          "type": "edit",
+          "text": "Every transient message now goes through the Dynamic Island. Sign-in, QuickQ and system toasts no longer use a separate bottom stack. Staff messages also land in the member's mod mail and missed calls get an island card."
+        },
+        {
+          "type": "edit",
+          "text": "The navigation now cascades in and gives its icons a small hover lift, and the open section gets a quiet animated accent bar. The hover accent sweep was removed, and nav controls and game cards got slightly rounder corners."
+        }
+      ]
+    },
+    {
+      "version": "5.4.4",
+      "build": "4",
+      "date": "November 27, 2026",
+      "description": "Build 4 tightens the shell around the mark: the logo is the pill, cards show only art and a name, and AI, Social and Profile each get a full section of their own.",
+      "changes": [
+        {
+          "type": "edit",
+          "text": "The Flash mark now lives at the left edge of the navigation pill. Hovering the mark opens the icon row; hovering a single icon opens only that icon's label."
+        },
+        {
+          "type": "edit",
+          "text": "Game cards are down to the cover and the game name, with rounder corners. Category badges, install tags, ratings, sizes and descriptions are gone."
+        },
+        {
+          "type": "edit",
+          "text": "AI and Social now run as full-viewport frames with their own rails instead of inset cards, and Profile is a full section with view and edit modes."
+        },
+        {
+          "type": "remove",
+          "text": "The idle island no longer shows a floating logo pill; it appears only when there is a message, download or call. The Eaglercraft promo band and the dead profile/settings drawers are gone."
+        }
+      ]
+    },
     {
       "version": "5.4.4",
       "build": "3",

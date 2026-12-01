@@ -15,20 +15,85 @@
     timer: 0,
     call: null,
     minimized: false,
-    durationTimer: 0
+    durationTimer: 0,
+    closeTimer: 0,
+    heightTimer: 0,
+    swapTimer: 0,
+    paintedId: ''
   };
+
+  const ISLAND_MS = 420;
+  const reducedMotion = () => document.body.classList.contains('reduce-motion')
+    || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function paintIcons(node) {
     try { window.lucide?.createIcons?.({ root: node, attrs: { 'stroke-width': 1.9, width: 15, height: 15 } }); } catch {}
   }
 
-  function setOpen(open) {
-    const node = root();
+  function clearTimer() { if (state.timer) { clearTimeout(state.timer); state.timer = 0; } }
+
+  function animateOpen(node) {
     if (!node) return;
-    node.dataset.open = open ? 'true' : 'false';
+    clearTimeout(state.closeTimer); state.closeTimer = 0;
+    clearTimeout(state.swapTimer); state.swapTimer = 0;
+    node.dataset.swapping = 'false';
+    const reduced = reducedMotion();
+    const current = Math.ceil(node.getBoundingClientRect().height) || 0;
+    node.dataset.idle = 'false';
+    node.dataset.open = 'true';
+    node.style.height = 'auto';
+    const target = Math.ceil(node.getBoundingClientRect().height);
+    if (!target) { node.style.height = ''; return; }
+    if (!reduced) {
+      node.style.height = `${current || 34}px`;
+      void node.offsetHeight;
+      node.style.height = `${target}px`;
+    } else {
+      node.style.height = `${target}px`;
+    }
+    clearTimeout(state.heightTimer);
+    state.heightTimer = setTimeout(() => {
+      if (node.dataset.open === 'true' && node.dataset.idle !== 'true') node.style.height = '';
+    }, reduced ? 0 : ISLAND_MS);
   }
 
-  function clearTimer() { if (state.timer) { clearTimeout(state.timer); state.timer = 0; } }
+  function closeIsland(node) {
+    if (!node) return;
+    clearTimeout(state.heightTimer); state.heightTimer = 0;
+    clearTimeout(state.swapTimer); state.swapTimer = 0;
+    node.dataset.swapping = 'false';
+    state.paintedId = '';
+    const reduced = reducedMotion();
+    const current = Math.ceil(node.getBoundingClientRect().height) || 0;
+    node.style.height = `${current}px`;
+    node.dataset.open = 'false';
+    node.dataset.idle = 'true';
+    node.dataset.min = 'false';
+    void node.offsetHeight;
+    node.style.height = '0px';
+    clearTimeout(state.closeTimer);
+    state.closeTimer = setTimeout(() => {
+      if (node.dataset.idle !== 'true') return;
+      node.innerHTML = '';
+      node.style.height = '';
+      node.style.width = '';
+      node.removeAttribute('data-size');
+      node.removeAttribute('title');
+      node.dataset.kind = 'idle';
+    }, reduced ? 0 : ISLAND_MS);
+  }
+
+  function swapToNext() {
+    const node = root();
+    if (!node) { pump(); return; }
+    const reduced = reducedMotion();
+    node.dataset.swapping = 'true';
+    clearTimeout(state.swapTimer);
+    state.swapTimer = setTimeout(() => {
+      node.dataset.swapping = 'false';
+      pump();
+    }, reduced ? 0 : 140);
+  }
 
   function schedule(item) {
     clearTimer();
@@ -45,33 +110,46 @@
     const node = root();
     const call = state.call;
     if (!node || !call) return;
+    if (state.durationTimer) { clearInterval(state.durationTimer); state.durationTimer = 0; }
     node.dataset.kind = 'call';
+    node.dataset.idle = 'false';
+    node.dataset.size = '';
+    const paintedKey = `call:${call.id}:${state.minimized ? 'min' : 'open'}`;
+    const entering = state.paintedId !== paintedKey;
+    state.paintedId = paintedKey;
     if (state.minimized) {
-      node.dataset.open = 'false';
-      node.innerHTML = `<div class="island-body" style="gap:6px"><span class="social-dot"></span><span class="island-copy"><strong style="font-size:11px">${esc(formatDuration(Date.now() - call.startedAt))}</strong></span></div>`;
+      node.dataset.min = 'true';
       node.dataset.open = 'true';
       node.style.width = '96px';
-      node.dataset.min = 'true';
+      node.innerHTML = `<div class="island-body${entering ? ' is-entering' : ''}" style="gap:6px"><span class="social-dot"></span><span class="island-copy"><strong style="font-size:11px">${esc(formatDuration(Date.now() - call.startedAt))}</strong></span></div>`;
+      paintIcons(node);
+      animateOpen(node);
       return;
     }
     node.dataset.min = 'false';
     node.dataset.open = 'true';
     node.style.width = '';
-    const people = (call.people || []).map((person) => `<span class="call-person"><span class="avatar"><img src="${esc(person.photo || './offline/logo.png')}" alt=""></span>${esc(person.name || 'Guest')}</span>`).join('');
-    node.innerHTML = `<div class="island-body">
+    const camera = call.video
+      ? `<button class="island-btn only-icon${call.cameraOff ? ' is-off' : ''}" data-call="camera" title="${call.cameraOff ? 'Turn camera on' : 'Turn camera off'}" aria-label="${call.cameraOff ? 'Turn camera on' : 'Turn camera off'}">${icon(call.cameraOff ? 'video-off' : 'video')}</button>`
+      : '';
+    const count = (call.people || []).length;
+    const suffix = count > 1 ? ` · ${count} on call` : '';
+    const subline = `${call.subtitle || formatDuration(Date.now() - call.startedAt)}${suffix}`;
+    node.innerHTML = `<div class="island-body${entering ? ' is-entering' : ''}">
       <span class="island-mark tone-call">${icon('phone-call')}</span>
-      <span class="island-copy"><strong>${esc(call.title || 'Call in progress')}</strong><small>${esc(call.subtitle || formatDuration(Date.now() - call.startedAt))}</small></span>
+      <span class="island-copy"><strong>${esc(call.title || 'Call in progress')}</strong><small data-count-suffix="${esc(suffix)}">${esc(subline)}</small></span>
       <span class="island-actions">
+        ${camera}
         <button class="island-btn only-icon" data-call="mute" title="${call.muted ? 'Unmute' : 'Mute'}" aria-label="${call.muted ? 'Unmute' : 'Mute'}">${icon(call.muted ? 'mic-off' : 'mic')}</button>
         <button class="island-btn only-icon" data-call="add" title="Add people" aria-label="Add people">${icon('user-plus')}</button>
         <button class="island-btn bad only-icon" data-call="hangup" title="Leave call" aria-label="Leave call">${icon('phone-off')}</button>
-      </span></div>
-      <div style="display:flex;gap:10px;justify-content:center;padding-top:8px">${people}</div>`;
+      </span></div>`;
     paintIcons(node);
+    animateOpen(node);
     const timer = setInterval(() => {
       if (!state.call) { clearInterval(timer); return; }
       const sub = node.querySelector('.island-copy small');
-      if (sub && !state.call.subtitle) sub.textContent = formatDuration(Date.now() - state.call.startedAt);
+      if (sub && !state.call.subtitle) sub.textContent = `${formatDuration(Date.now() - state.call.startedAt)}${sub.dataset.countSuffix || ''}`;
     }, 1000);
     state.durationTimer = timer;
   }
@@ -80,16 +158,17 @@
     const node = root();
     if (!node) return;
     if (state.call) { renderCall(); return; }
-    node.dataset.kind = state.item?.kind || 'idle';
-    if (!state.item) {
-      node.dataset.open = 'false';
-      node.style.width = '';
-      node.innerHTML = `<div class="island-idle"><img src="./offline/logo.png" alt=""></div>`;
-      return;
-    }
+    if (!state.item) { closeIsland(node); return; }
     const item = state.item;
-    node.dataset.open = 'true';
+    const entering = state.paintedId !== item.id;
+    state.paintedId = item.id;
+    node.dataset.kind = item.kind || 'notice';
+    node.dataset.size = item.size || '';
+    node.dataset.min = 'false';
     node.style.width = '';
+    node.title = item.text ? `${item.title || 'Flash Games'} — ${item.text}` : (item.title || '');
+    node.dataset.idle = 'false';
+    node.dataset.open = 'true';
     const tone = item.tone ? `tone-${esc(item.tone)}` : '';
     const mark = item.avatar
       ? `<span class="island-avatar"><img src="${esc(item.avatar)}" alt=""></span>`
@@ -100,7 +179,8 @@
     const progress = Number.isFinite(item.progress)
       ? `<div class="island-progress"><i style="width:${Math.max(0, Math.min(100, item.progress))}%"></i></div>`
       : '';
-    node.innerHTML = `<div class="island-body">
+    clearTimeout(state.swapTimer); state.swapTimer = 0;
+    node.innerHTML = `<div class="island-body${entering ? ' is-entering' : ''}">
       ${mark}
       <span class="island-copy"><strong>${esc(item.title || '')}</strong>${item.text ? `<small>${esc(item.text)}</small>` : ''}${progress}</span>
       ${actions ? `<span class="island-actions">${actions}</span>` : ''}
@@ -114,6 +194,7 @@
       });
     });
     paintIcons(node);
+    animateOpen(node);
   }
 
   function pump() {
@@ -133,6 +214,7 @@
       tone: options.tone || '',
       avatar: options.avatar || '',
       actions: Array.isArray(options.actions) ? options.actions.slice(0, 2) : [],
+      size: options.size || '',
       timeout: options.timeout ?? 5200,
       progress: Number.isFinite(options.progress) ? options.progress : undefined
     };
@@ -160,6 +242,7 @@
     if (state.item?.id === id) {
       clearTimer();
       state.item = null;
+      if (state.queue.length) { swapToNext(); return; }
       pump();
       return;
     }
@@ -173,6 +256,7 @@
   }
 
   function incomingCall(options = {}) {
+    if (state.durationTimer) { clearInterval(state.durationTimer); state.durationTimer = 0; }
     const call = {
       id: options.id || `call-${Date.now()}`,
       incoming: true,
@@ -185,14 +269,24 @@
       onDecline: options.onDecline,
       timeout: 0
     };
-    if (state.call) endCall();
+    if (state.call) {
+      state.call = null;
+      state.minimized = false;
+      clearTimeout(state.timer);
+    }
     state.call = call;
+    state.minimized = false;
     const node = root();
     if (!node) return;
+    const entering = state.paintedId !== `call:${call.id}:incoming`;
+    state.paintedId = `call:${call.id}:incoming`;
     node.dataset.kind = 'call';
+    node.dataset.idle = 'false';
+    node.dataset.min = 'false';
     node.dataset.open = 'true';
+    node.dataset.size = '';
     node.style.width = '';
-    node.innerHTML = `<div class="island-body">
+    node.innerHTML = `<div class="island-body${entering ? ' is-entering' : ''}">
       <span class="island-avatar"><img src="${esc(call.avatar || './offline/logo.png')}" alt=""></span>
       <span class="island-copy"><strong>${esc(call.title)}</strong><small>${esc(call.subtitle)}</small></span>
       <span class="island-actions">
@@ -200,22 +294,28 @@
         <button class="island-btn good only-icon" data-call="accept" aria-label="Accept">${icon('phone')}</button>
       </span></div>`;
     paintIcons(node);
+    animateOpen(node);
   }
 
   function activeCall(options = {}) {
+    const id = options.id || state.call?.id || `call-${Date.now()}`;
+    const keepMinimized = state.call?.id === id && !state.call?.incoming && state.minimized;
     state.call = {
-      id: options.id || state.call?.id || `call-${Date.now()}`,
+      id,
       incoming: false,
       startedAt: options.startedAt || Date.now(),
       title: options.title || 'Call in progress',
       subtitle: options.subtitle || '',
       people: options.people || [],
       muted: !!options.muted,
+      video: options.video === true,
+      cameraOff: !!options.cameraOff,
       onToggleMute: options.onToggleMute,
+      onToggleCamera: options.onToggleCamera,
       onAdd: options.onAdd,
       onHangup: options.onHangup
     };
-    state.minimized = false;
+    state.minimized = keepMinimized;
     renderCall();
     clearTimeout(state.timer);
     state.timer = setTimeout(() => {
@@ -240,11 +340,15 @@
 
   function reset() {
     clearTimer();
+    clearTimeout(state.closeTimer);
+    clearTimeout(state.heightTimer);
+    clearTimeout(state.swapTimer);
     if (state.durationTimer) clearInterval(state.durationTimer);
     state.queue = [];
     state.item = null;
     state.call = null;
     state.minimized = false;
+    state.paintedId = '';
     renderItem();
   }
 
@@ -277,6 +381,7 @@
       return;
     }
     if (!state.call) return;
+    if (action === 'camera') { try { state.call.onToggleCamera?.(); } catch {} return; }
     if (action === 'mute') {
       state.call.muted = !state.call.muted;
       try { state.call.onToggleMute?.(state.call.muted); } catch (error) { console.warn('Mute failed', error); }

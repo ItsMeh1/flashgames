@@ -68,13 +68,7 @@
 
   function toast(title, message, type = 'info') {
     if (window.FlashUI?.toast) return window.FlashUI.toast(title, message, type);
-    const stack = document.getElementById('toastStack');
-    if (!stack) return;
-    const node = document.createElement('article');
-    node.className = 'toast show';
-    node.innerHTML = `<div><strong>${esc(title)}</strong><p>${esc(message)}</p></div>`;
-    stack.appendChild(node);
-    setTimeout(() => node.remove(), 4200);
+    window.FlashIsland?.notify({ title, text: message, icon: type === 'success' ? 'circle-check' : 'info', timeout: 4400 });
   }
 
   function refreshIcons(root = document.getElementById('quickqView')) {
