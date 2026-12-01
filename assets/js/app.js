@@ -964,6 +964,7 @@
     const accentPresets = ['#ff5c35', '#eab308', '#22c55e', '#06b6d4', '#6366f1', '#d946ef', '#f43f5e'];
     const bgFallback = document.documentElement.dataset.theme === 'light' ? '#fbfbfc' : '#050506';
     const appearance = settingsGroup('Appearance', 'LOOK & FEEL', [
+      `<div class="setting setting-block"><div><strong>Interface age</strong><small>Go back to Legacy or Flash+, or keep the Latest shell.</small></div><div class="segmented design-choices" role="group" aria-label="Interface design"><button type="button" data-design="legacy">Legacy</button><button type="button" data-design="flash">Flash+</button><button type="button" data-design="latest">Latest</button></div></div>`,
       `<div class="setting setting-block"><div><strong>Theme</strong><small>Choose the light or dark foundation.</small></div><div class="segmented theme-choices"><button data-theme="dark">Dark</button><button data-theme="light">Light</button><button data-theme="system">Auto</button></div></div>`,
       `<div class="setting setting-block"><div><strong>Accent colour</strong><small>Used for primary actions, marks and focus states.</small></div><div class="appearance-controls"><div class="accent-presets" aria-label="Accent presets">${accentPresets.map((color) => `<button class="accent-swatch" type="button" data-accent="${color}" style="--swatch:${color}" aria-label="Use accent ${color}"></button>`).join('')}</div><input class="color-picker accent-picker" type="color" value="${state.accent}" aria-label="Custom accent colour"></div></div>`,
       `<div class="setting setting-block"><div><strong>Page background</strong><small>Paint the whole app with your own colour.</small></div><div class="appearance-controls"><input class="color-picker bg-picker" type="color" value="${state.customBg || bgFallback}" aria-label="Custom page background"><button class="btn bg-reset" type="button">Use theme</button></div></div>`,
@@ -988,6 +989,7 @@
     ], 'Your account is yours.');
     const help = settingsGroup('Help', 'SUPPORT', [
       settingsLinkRow('open-diagnostics', 'stethoscope', 'Diagnostics', 'System health and connectivity checks.'),
+      settingsLinkRow('replay-shell-tour', 'sparkles', 'Replay shell tour', 'Compare Flash+ with Latest again, and sample the new shell live.'),
       settingsLinkRow('open-modmail', 'message-square', 'Mod mail', 'Message the moderation team without leaving Settings.'),
       settingsLinkRow('open-legal', 'file-text', 'Terms & privacy', 'Read the rules and how your data is handled.'),
       `<button class="setting-action" type="button" data-route="updates"><span>${icon('history')}<span><strong>Release notes</strong><small>What changed in each update.</small></span></span>${icon('chevron-right')}</button>`,
@@ -2768,6 +2770,7 @@
   }
 
   function handleClick(event) {
+    if (event.target.closest('.replay-shell-tour')) { openShellTour(true); return; }
     const sectionButton = event.target.closest('[data-games-section]');
     if (sectionButton) {
       state.gamesSection = sectionButton.dataset.gamesSection;
@@ -3993,6 +3996,132 @@
   }
 
   /* ---------- Flash+ → Latest shell tour ---------- */
+  const SHELL_TOUR_KEY = 'flashgames.shell-tour.latest.v1';
+  let shellTourRetry = 0;
+
+  function shellTourSeen() {
+    try { return !!localStorage.getItem(SHELL_TOUR_KEY); } catch { return false; }
+  }
+  function markShellTour(choice) {
+    try { localStorage.setItem(SHELL_TOUR_KEY, JSON.stringify({ choice, at: Date.now(), version: RELEASE.label })); } catch {}
+  }
+  function shellTourBlocked() {
+    if (document.body.classList.contains('gated') || document.body.classList.contains('updating')) return true;
+    if (document.querySelector('#consentGate:not([hidden]), #updateScreen:not([hidden])')) return true;
+    return [...document.querySelectorAll('.modal-backdrop')].some((node) => !node.hidden && node.id !== 'shellTour');
+  }
+  function previewShell(design) {
+    state.design = design === 'flash' ? 'flash' : 'latest';
+    applyPreferences();
+    syncNavCondense();
+  }
+  function openShellTour(manual = false) {
+    try {
+      if (window.__CLOAKED__) return false;
+      const savedDesign = localStorage.getItem('flashgames.design');
+      if (!manual && (savedDesign !== 'flash' || shellTourSeen())) return false;
+      if (document.getElementById('shellTour') || document.getElementById('migrationSample')) return true;
+      if (shellTourBlocked()) {
+        clearTimeout(shellTourRetry);
+        shellTourRetry = setTimeout(() => openShellTour(manual), 1400);
+        return false;
+      }
+      const startDesign = state.design === 'flash' ? 'flash' : 'latest';
+      const wrap = document.createElement('div');
+      wrap.id = 'shellTour';
+      wrap.className = 'modal-backdrop shell-tour-backdrop';
+      wrap.innerHTML = `<section class="shell-tour" role="dialog" aria-modal="true" aria-labelledby="shellTourTitle">
+        <header class="shell-tour-head">
+          <span class="shell-tour-kicker">${icon('sparkles')} Flash+ → Latest</span>
+          <button class="icon-btn" type="button" data-tour-close aria-label="Keep my current shell">${icon('x')}</button>
+        </header>
+        <div class="shell-tour-body">
+          <div class="shell-tour-copy">
+            <h1 id="shellTourTitle">Same Flash. A new shell.</h1>
+            <p>You came from Flash+. Latest keeps every game, friend and setting — and moves the whole interface forward.</p>
+            <ul class="shell-tour-list">
+              <li>${icon('layout-grid')} <span><strong>Square shelf.</strong> 1:1 cards with floating names and a real details window.</span></li>
+              <li>${icon('smartphone')} <span><strong>Dynamic Island.</strong> Messages, calls, installs and notices all arrive in one place.</span></li>
+              <li>${icon('palette')} <span><strong>Your Flash.</strong> A sectioned Settings workspace with your own accent and page background.</span></li>
+            </ul>
+            <p class="shell-tour-note">Nothing is saved until you choose. Flash+ stays available in <strong>Settings → Appearance</strong>.</p>
+          </div>
+          <div class="shell-tour-preview" aria-hidden="true">
+            <div class="shell-tour-frame is-old"><span>Flash+</span><i></i><div class="shell-tour-tiles"><b></b><b></b><b></b><b></b></div></div>
+            <div class="shell-tour-frame is-new"><span>Latest</span><i class="pip"></i><div class="shell-tour-tiles is-square"><b></b><b></b><b></b><b></b></div></div>
+          </div>
+        </div>
+        <footer class="shell-tour-foot">
+          <span>You can switch back at any time.</span>
+          <div class="dialog-actions">
+            <button class="btn" type="button" data-tour-stay>Stay on Flash+</button>
+            <button class="btn primary" type="button" data-tour-sample>${icon('play')} Sample Latest</button>
+          </div>
+        </footer>
+      </section>`;
+      document.body.appendChild(wrap);
+      refreshIcons(wrap);
+      const close = () => {
+        clearTimeout(shellTourRetry);
+        document.removeEventListener('keydown', onKey, true);
+        wrap.remove();
+      };
+      const finish = (design, message) => {
+        close();
+        setDesign(design);
+        markShellTour(design);
+        if (message) toast(design === 'latest' ? 'Latest is on' : 'Flash+ kept', message, design === 'latest' ? 'success' : 'info');
+      };
+      const sample = () => {
+        close();
+        previewShell('latest');
+        const bar = document.createElement('div');
+        bar.id = 'migrationSample';
+        bar.className = 'migration-sample-bar';
+        bar.setAttribute('role', 'region');
+        bar.setAttribute('aria-label', 'Latest shell sample');
+        bar.innerHTML = `<span class="migration-sample-mark">${icon('sparkles')}</span><div class="migration-sample-copy"><strong>Sampling the Latest shell</strong><small>Browse around, then keep it or go back. Your current choice is not saved yet.</small></div><div class="migration-sample-actions"><button class="btn" type="button" data-sample-back>Back to Flash+</button><button class="btn primary" type="button" data-sample-keep>Keep Latest</button><button class="icon-btn" type="button" data-sample-close aria-label="Close sample">${icon('x')}</button></div>`;
+        document.body.appendChild(bar);
+        refreshIcons(bar);
+        const done = (design, message) => {
+          document.removeEventListener('keydown', onSampleKey, true);
+          bar.remove();
+          setDesign(design);
+          markShellTour(design);
+          toast(design === 'latest' ? 'Latest is on' : 'Flash+ kept', message, design === 'latest' ? 'success' : 'info');
+        };
+        const onSampleKey = (event) => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          done(startDesign, 'Your original shell is back. You can switch anytime in Settings.');
+        };
+        document.addEventListener('keydown', onSampleKey, true);
+        bar.addEventListener('click', (event) => {
+          if (event.target.closest('[data-sample-keep]')) done('latest', 'Your games and account are unchanged. Flash+ is still in Settings.');
+          else if (event.target.closest('[data-sample-back]')) done('flash', 'Flash+ is back. You can try Latest again from Settings → Help.');
+          else if (event.target.closest('[data-sample-close]')) done(startDesign, 'Your original shell is back.');
+        });
+        requestAnimationFrame(() => bar.querySelector('[data-sample-keep]')?.focus({ preventScroll: true }));
+      };
+      const onKey = (event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        finish(startDesign, '');
+      };
+      document.addEventListener('keydown', onKey, true);
+      wrap.addEventListener('click', (event) => {
+        if (event.target === wrap || event.target.closest('[data-tour-close]')) finish(startDesign, '');
+        else if (event.target.closest('[data-tour-stay]')) finish('flash', 'You can try Latest anytime from Settings → Help.');
+        else if (event.target.closest('[data-tour-sample]')) sample();
+      });
+      requestAnimationFrame(() => wrap.querySelector('[data-tour-sample]')?.focus({ preventScroll: true }));
+      return true;
+    } catch (error) {
+      console.warn('Shell tour failed', error);
+      return false;
+    }
+  }
+
   function autoLightMode() {
     try {
       if (localStorage.getItem('flashgames.performance')) return; // user's own choice
@@ -4461,6 +4590,7 @@
     initUpdateFlow();
     renderMermaid();
     setTimeout(noticeOptimizer, 2400);
+    setTimeout(() => openShellTour(false), 1500);
     ensureEaglerClients().catch(() => {});
     try {
       await loadInstalled(); state.favourites = FlashGamesStore.getFavourites();
