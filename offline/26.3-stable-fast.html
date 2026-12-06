@@ -1,0 +1,3266 @@
+<!DOCTYPE html>
+<html lang="en" style="width:100%;height:100%;margin:0;background:#ef323d;">
+<head>
+<script>(function(){try{if(new URLSearchParams(location.search).get("music")!=="off")return;var mute=function(el){try{el.muted=true;el.volume=0;}catch(e){}};var play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){mute(this);return play.apply(this,arguments);};document.addEventListener("DOMContentLoaded",function(){var list=document.querySelectorAll("audio");for(var i=0;i<list.length;i++)mute(list[i]);},{once:true});new MutationObserver(function(records){records.forEach(function(record){var nodes=record.addedNodes;for(var i=0;i<nodes.length;i++){var node=nodes[i];if(node&&node.nodeType===1&&String(node.tagName).toUpperCase()==="AUDIO")mute(node);}});}).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}})();</script>
+<meta charset="UTF-8" />
+<!-- Flash Games performance profile: caps devicePixelRatio to a ~1.5 MP render budget. -->
+<script>(function(){try{if(/[?&]hd=1(?:&|$)/.test(location.search))return;var d=window.devicePixelRatio||1,P=1500000,R=1.5,N=1;function r(){var p=Math.max(1,window.innerWidth)*Math.max(1,window.innerHeight);return Math.min(d,R,Math.max(N,Math.sqrt(P/p)));}if(r()<d-0.01)Object.defineProperty(window,"devicePixelRatio",{configurable:true,get:r});}catch(e){}})();</script>
+<script>(function(){try{function stageEl(){return document.getElementById("stage");}function bootEl(){return document.getElementById("boot");}function booted(){var b=bootEl();return !b||b.classList.contains("failed")||b.classList.contains("gone");}var owned=false;function set(txt,force){var s=stageEl();if(!s)return;try{if(!owned&&!force&&!/^Loading the 108 MB client/.test(s.textContent))return;owned=true;s.textContent=txt;}catch(e){}}var n=0;function tick(){try{n++;if(booted())return;var f=document.getElementById("fill");var w=f?(parseFloat(f.style.width||"0")||0):0;if(n>=3){set("Still unpacking after 45 seconds \u2014 if this never finishes, reload the page, close other tabs, or open the file in current Chrome or Edge.",true);}else if(w<=0){set(n<2?"Still unpacking the 108 MB client \u2014 first load can take up to a minute. Keep this tab visible.":"Still stuck? Close other tabs to free memory, reload, or open the file in current Chrome or Edge. A file preview or an old browser cannot run it.");}}catch(e){}if(n<4)setTimeout(tick,n===1?15000:18000);}setTimeout(tick,12000);}catch(e){}})();</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>Minecraft</title>
+<meta name="author" content="chiikabu (github.com/chiikabu)" />
+<meta name="theme-color" content="#ef323d" />
+<meta name="minecraft-build" content="26.3 offline, engine e365611df163, sound" />
+<link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAEc0lEQVR42u3dMWtdZRzH8eeGm5gYb6pJxVRJaY1LO5gSnYSA4CKBjA6Kg7jawaEgvgBBVMSlGaXvIQ51EMQsDm0wS8ChaTGoDcYkJuESCjfxLfgbHjz33s9n/oece5Mv5wx/ntO69d3yeQmMjIwk46XX60Xzx8fHpaaJiYlo/vDwMJrvdDrR/PT0dDR/enoazZ+cnFT9e6X/D+n1HxwcRPNzc3PZ9RcYYgJAACAAEAAIAAQAAgABgABAADBo2q1WK/qBbrcbzV/uzEbzU0+PV91F2fpyK5q/8NHzVb+fdPfp9flXo/nexMVofudkN5rf39+P5icnJ6P5sbGxaP7s7MwdAAQAAgABgABAACAAEAAIAASAAGBYtWefys6luff5vWj+xtfXo/mff92I5kdHR6t+QePj2W7SP7f/iuZf+uRqNL/XO4rmZ0ayc4pembkczf/0xaNovvtet+o5Tkere+4AIAAQAAgABAACAAGAAEAAIAAEAMOq9e7StegdYTMLb0W/4O/NH6p+gNlb2e7K469+a9QfYOzDZ6L5J99m7/y6+PGL0fzeN39E81dmn4vmHz0+qPp9ptfjDoBHIBAACAAEAAIAAYAAQAAgABAADJDW6s3laBdoZ/cw+gVzLzwbzc9fys4punP3fjS/tJCdw5N+3lTt3ZhUuuvV2d2o+v+wvvmw2AUCj0AgABAACAAEAAIAAYAAQAAgAPhP2umuS7q7ku5+PPhzv9Tc/Sh9vqtT/fOG5zh1wutJ/9/Sz/vmjZfdAUAAIAAQAAgABAACAAGAAEAACACGVev7z96PzgX68ZftRn2AqcWVaP5oY63q9aS7KKn0+2/a9aS7YbXPoXIHwCMQCAAEAAIAAYAAQAAgABAACAAGSLv2bk/tXZQHv69H8xcq76LU3o1JzylKz1mqrfZujzsACAAEAAIAAYAAQAAgABAACAABwBBrz/X5bkzTdktqv1NsaeFqadKuTm3rmw9LzXeKuQPgEQgEAAIAAYAAQAAgABAACAAEAAOkXXuXJt3lKA3bLUmluyilz3d1+v0dZO4AeAQCAYAAQAAgABAACAAEAAIAAcAAadf+BeluTNN2S9LrSd/Jle4mffD2a1W/nzt37zfqHWRTiyvR/M7GmjsACAAEAAIAAYAAQAAgABAACAABwLBqrd5cPi8NOpem9ju85i9NlyadS7NVsl2j62W7NOncofSdaOk7zmpfjzsAHoFAACAAEAAIAAQAAgABgABAADBAWp++88Z5P+9+9PvuEOV/PSfKHQCPQCAAEAAIAAQAAgABgABAACAAKEP8jrDauz2p7b0n0fxor1uadK5R7XNv0neKpe8Iq/0OuNrvIHMHwCMQCAAEAAIAAYAAQAAgABAACAAGSLvfd1fSc3jS60nV/ryp9PupvetV+51r7gAgABAACAAEAAIAAYAAQAAgAAQAxblA1aS7Luk5MLV3RaYWV6L5KxtrjTr3JtW0d7TV3j1zB8AjEAgABAACAAGAAEAAIAAQAAgABsi/NRQv87aGMe0AAAAASUVORK5CYII=" />
+<style>
+/* twitcraft.css: page chrome around the engine (boot screen, share pills, toasts, phone controls). */
+
+:root {
+	--mojang-red: #ef323d;
+	--mc-text: #ffffff;
+	--mc-shadow: #3f3f3f;
+	--mc-btn: #6f6f6f;
+	--mc-btn-hi: #a9a9a9;
+	--mc-btn-lo: #4a4a4a;
+	--mc-panel: rgba(16, 16, 16, 0.9);
+	--mc-yellow: #ffff55;
+	--mc-font: "Minecraft", "Minecraftia", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+html, body {
+	margin: 0; width: 100%; height: 100%; overflow: hidden;
+	background: var(--mojang-red); color: var(--mc-text);
+	font-family: var(--mc-font);
+	overscroll-behavior: none;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-user-select: none; user-select: none;
+}
+#game_frame { width: 100%; height: 100%; display: block; border: 0; background: var(--mojang-red); }
+#log { display: none; }
+
+/* ---- boot: the same screen the game shows next, so the hand-off is invisible ---- */
+
+/* Geometry copied from vanilla LoadingOverlay (twitcraft-shell.js sets the variables):
+   logo height = min(75% width, height) / 4, logo and bar are 4x that wide, the logo is centred
+   on the middle of the screen and the 10-GUI-pixel bar on 83.25% of its height. */
+#boot {
+	--lh: 120px; --gu: 2px;
+	position: fixed; inset: 0; z-index: 2000;
+	background: var(--mojang-red);
+	transition: opacity .35s ease;
+}
+#boot.gone { opacity: 0; pointer-events: none; }
+#logo {
+	position: absolute; left: 50%; top: 50%;
+	width: calc(var(--lh) * 4); height: var(--lh);
+	transform: translate(-50%, -50%);
+	/* RenderPipelines.MOJANG_LOGO blends SRC_ALPHA, ONE: additive, so grey reads as pink on red. */
+	mix-blend-mode: plus-lighter;
+}
+#bar {
+	position: absolute; left: 50%; top: calc(83.25% - var(--gu) * 5);
+	transform: translateX(-50%);
+	box-sizing: border-box;
+	width: calc(var(--lh) * 4); height: calc(var(--gu) * 10);
+	border: var(--gu) solid #fff; padding: var(--gu);
+}
+#fill { height: 100%; width: 0; background: #fff; transition: width .25s linear; }
+#stage, #joining {
+	position: absolute; left: 0; right: 0; text-align: center;
+	font-size: 13px; letter-spacing: .02em;
+	color: rgba(255, 255, 255, .78);
+}
+#stage { top: calc(83.25% + var(--gu) * 5 + 12px); }
+#joining { top: calc(50% + var(--lh) / 2 + 14px); color: #fff; font-size: 15px; }
+#boot.failed #stage { color: #fff; font-size: 15px; padding: 0 16px; }
+@media (prefers-reduced-motion: reduce) {
+	#boot, #fill { transition: none; }
+}
+
+/* ---- Minecraft-style buttons ---- */
+
+.tc-btn {
+	font: 15px/1 var(--mc-font);
+	color: var(--mc-text);
+	text-shadow: 2px 2px 0 var(--mc-shadow);
+	background: var(--mc-btn);
+	border: 2px solid #000;
+	box-shadow: inset 2px 2px 0 var(--mc-btn-hi), inset -2px -3px 0 var(--mc-btn-lo);
+	padding: 9px 14px 10px;
+	cursor: pointer;
+	touch-action: manipulation;
+	white-space: nowrap;
+}
+.tc-btn:hover, .tc-btn:focus-visible { border-color: #fff; outline: none; }
+.tc-btn:active { box-shadow: inset 2px 2px 0 var(--mc-btn-lo), inset -2px -2px 0 var(--mc-btn-hi); }
+.tc-btn:disabled { color: #a0a0a0; text-shadow: none; cursor: default; border-color: #000; }
+.tc-btn.tc-small { font-size: 13px; padding: 6px 10px 7px; }
+.tc-btn.tc-wide { width: 100%; }
+
+/* ---- toasts (advancement-toast look) ---- */
+
+#tc-toasts {
+	position: fixed; z-index: 1200;
+	top: calc(max(10px, env(safe-area-inset-top)) + 48px); right: max(10px, env(safe-area-inset-right));
+	display: flex; flex-direction: column; gap: 8px; align-items: flex-end;
+	pointer-events: none;
+}
+.tc-toast {
+	pointer-events: auto;
+	box-sizing: border-box; width: min(340px, calc(100vw - 20px));
+	background: var(--mc-panel);
+	border: 2px solid #000; box-shadow: inset 0 0 0 2px #555;
+	padding: 10px 12px;
+	animation: tc-in .25s ease-out;
+	transition: opacity .3s, transform .3s;
+}
+.tc-toast.out { opacity: 0; transform: translateX(16px); }
+.tc-toast-title { color: var(--mc-yellow); font-size: 14px; text-shadow: 2px 2px 0 #3f3f15; }
+.tc-toast-body { color: #fff; font-size: 13px; margin-top: 5px; line-height: 1.35; word-break: break-word; text-shadow: 1px 1px 0 var(--mc-shadow); }
+.tc-toast-actions { display: flex; gap: 6px; margin-top: 8px; }
+.tc-toast-actions:empty { display: none; }
+@keyframes tc-in { from { opacity: 0; transform: translateX(16px); } }
+
+/* ---- dialogs (hosting) ---- */
+
+.tc-dialog-back {
+	position: fixed; inset: 0; z-index: 1300;
+	background: rgba(0, 0, 0, .6);
+	display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.tc-dialog {
+	box-sizing: border-box; width: min(420px, 100%); max-height: 100%; overflow: auto;
+	display: flex; flex-direction: column; gap: 8px;
+	background: var(--mc-panel); border: 2px solid #000; box-shadow: inset 0 0 0 2px #555; padding: 16px;
+}
+.tc-dialog h2 { margin: 0 0 6px; text-align: center; font: 16px var(--mc-font); text-shadow: 2px 2px 0 var(--mc-shadow); }
+.tc-input {
+	font: 15px var(--mc-font); color: #fff; background: #000;
+	border: 2px solid #a0a0a0; padding: 8px; user-select: text; -webkit-user-select: text;
+}
+.tc-input:focus { border-color: #fff; outline: none; }
+.tc-row { display: flex; gap: 8px; }
+.tc-row > .tc-btn { flex: 1; }
+.tc-error { color: #ff5555; font-size: 13px; min-height: 1em; }
+.tc-worlds { display: flex; flex-direction: column; gap: 4px; min-height: 120px; max-height: 50vh; overflow: auto; font-size: 13px; }
+.tc-world {
+	display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px;
+	text-align: left; font: 14px var(--mc-font); color: #fff;
+	background: transparent; border: 2px solid transparent; padding: 6px; cursor: pointer;
+}
+.tc-world:hover, .tc-world:focus-visible { border-color: #a0a0a0; outline: none; }
+.tc-world img { grid-row: span 2; image-rendering: pixelated; }
+.tc-world-meta { color: #a0a0a0; font-size: 12px; }
+
+/* ---- phone controls (twitcraft-touch.js) ---- */
+
+/* The engine's own grey buttons are replaced; its look/menu handling on the canvas stays. */
+[aria-label="Touch controls"] > button { display: none !important; }
+
+#tc-touch {
+	--u: clamp(46px, 10.5vmin, 66px);
+	position: fixed; inset: 0; z-index: 1001; pointer-events: none;
+	font-family: var(--mc-font);
+}
+#tc-touch > * { pointer-events: auto; }
+#tc-touch .tc-pad, #tc-touch .tc-jump, #tc-touch .tc-inv, #tc-touch .tc-hotbar, #tc-touch .tc-top > .tc-t:nth-child(2) { display: none; }
+#tc-touch.playing .tc-pad { display: grid; }
+#tc-touch.playing .tc-jump, #tc-touch.playing .tc-inv, #tc-touch.playing .tc-hotbar { display: block; }
+#tc-touch.playing .tc-top > .tc-t:nth-child(2) { display: flex; }
+#tc-touch.playing .tc-kb { display: none; }
+#tc-touch .tc-when-playing, #tc-touch.playing .tc-when-menu { display: none; }
+#tc-touch.playing .tc-when-playing { display: block; }
+/* In menus the back button sits top-left, clear of centred titles and logos. */
+#tc-touch:not(.playing) .tc-top { left: max(10px, env(safe-area-inset-left)); transform: none; }
+
+.tc-t {
+	box-sizing: border-box; margin: 0; padding: 0;
+	display: flex; align-items: center; justify-content: center;
+	color: #fff; background: rgba(32, 32, 32, .42);
+	border: 2px solid rgba(255, 255, 255, .45);
+	touch-action: none; -webkit-user-select: none; user-select: none; cursor: pointer;
+}
+.tc-t svg { width: 46%; height: 46%; fill: rgba(255, 255, 255, .9); pointer-events: none; }
+.tc-t.on, .tc-t.latched { background: rgba(255, 255, 255, .38); border-color: #fff; }
+.tc-t[hidden] { visibility: hidden; display: flex !important; }
+
+.tc-pad {
+	position: absolute;
+	left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom));
+	grid-template-columns: repeat(3, var(--u)); grid-template-rows: repeat(3, var(--u));
+	gap: 3px; touch-action: none;
+}
+.tc-pad .tc-sneak { border-radius: 50%; transform: scale(.72); }
+.tc-jump {
+	position: absolute;
+	right: max(18px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--u) * .6);
+	width: calc(var(--u) * 1.35); height: calc(var(--u) * 1.35); border-radius: 50%;
+}
+.tc-jump svg { width: 42%; height: 42%; }
+.tc-top {
+	position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+	display: flex; gap: 8px;
+}
+.tc-small-btn { width: calc(var(--u) * .74); height: calc(var(--u) * .74); }
+.tc-kb { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); }
+.tc-inv { position: absolute; bottom: max(2px, env(safe-area-inset-bottom)); width: 34px; height: 34px; }
+.tc-hotbar {
+	position: absolute; left: 50%; transform: translateX(-50%);
+	bottom: env(safe-area-inset-bottom);
+	background: transparent; touch-action: none;
+}
+.tc-field { position: absolute; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px; }
+.tc-rotate {
+	display: none; position: absolute; inset: 0; z-index: 5;
+	align-items: center; justify-content: center; text-align: center; padding: 24px;
+	background: rgba(0, 0, 0, .78); font-size: 18px; text-shadow: 2px 2px 0 var(--mc-shadow);
+}
+@media (orientation: portrait) and (max-width: 700px) {
+	#tc-touch.playing .tc-rotate { display: flex; }
+}
+
+</style>
+<script>
+/* Decode checked MCXZ archives with native gzip or the source-built XZ decoder. */
+globalThis.__minecraftHTML85Decode = function (text) {
+  var alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;.=>?@^_`{|}~';
+  var digits = new Int16Array(128);
+  digits.fill(-1);
+  for (var i = 0; i < alphabet.length; i++) { digits[alphabet.charCodeAt(i)] = i; }
+  text = text.replace(/[\t\n\f\r ]/g, '');
+  if (text.length % 5 === 1) { throw new Error('Invalid base85 payload length'); }
+  var bytes = new Uint8Array(Math.floor(text.length * 4 / 5)), cursor = 0;
+  for (var offset = 0; offset < text.length; offset += 5) {
+    var value = 0;
+    for (var j = 0; j < 5; j++) {
+      var digit = offset + j < text.length ? digits[text.charCodeAt(offset + j)] : 84;
+      if (!(digit >= 0)) { throw new Error('Invalid base85 payload character'); }
+      value = value * 85 + digit;
+    }
+    if (value > 0xFFFFFFFF) { throw new Error('Base85 payload overflow'); }
+    for (var j = 0; j < 4 && cursor < bytes.length; j++) { bytes[cursor++] = value >>> (24 - j * 8); }
+  }
+  return bytes;
+};
+
+globalThis.__minecraftXZDecode = async function (input, wasmInput) {
+  input = input instanceof Uint8Array ? input : new Uint8Array(input);
+  var td = new TextDecoder('utf-8', {fatal: true});
+  var magic = input.length >= 16 ? td.decode(input.subarray(0, 8)) : '';
+  if (magic !== 'MCXC001\0' && magic !== 'MCGC001\0') {
+    throw new Error('Invalid compressed container header');
+  }
+  var header = new DataView(input.buffer, input.byteOffset, input.byteLength);
+  var rawSize = header.getUint32(8, true), packedSize = header.getUint32(12, true);
+  // Bound compressed input and decoded output before either decoder allocates storage.
+  if (rawSize < 12 || packedSize !== input.length - 16 || rawSize + packedSize > 1073741824) {
+    throw new Error('Invalid or oversized compressed container');
+  }
+  var raw;
+  if (magic === 'MCGC001\0') {
+    if (typeof DecompressionStream === 'undefined') { throw new Error('DecompressionStream unavailable'); }
+    raw = new Uint8Array(rawSize);
+    var stream = new ReadableStream({start: function (controller) {
+      controller.enqueue(input.subarray(16)); controller.close();
+    }});
+    var reader = stream.pipeThrough(new DecompressionStream('gzip')).getReader();
+    var written = 0;
+    try {
+      while (true) {
+        var chunk = await reader.read();
+        if (chunk.done) { break; }
+        if (chunk.value.length > rawSize - written) { throw new Error('Gzip output exceeds declared length'); }
+        raw.set(chunk.value, written);
+        written += chunk.value.length;
+      }
+      if (written !== rawSize) { throw new Error('Gzip output shorter than declared length'); }
+    } catch (error) {
+      await reader.cancel(error).catch(function () {});
+      throw error;
+    }
+  } else {
+    var loaded = await WebAssembly.instantiate(wasmInput, {}), exports = loaded.instance.exports;
+    exports._initialize();
+    var pointer = exports.malloc(rawSize + packedSize) >>> 0;
+    if (!pointer) { throw new Error('Cannot allocate XZ decoder buffer'); }
+    new Uint8Array(exports.memory.buffer).set(input.subarray(16), pointer);
+    var status = exports.decode(pointer, packedSize, pointer + packedSize, rawSize);
+    if (status !== 1) { throw new Error('XZ payload is corrupt or unsupported, code ' + status); }
+    // These views own the instance's buffer. Do not free their storage while they are live.
+    raw = new Uint8Array(exports.memory.buffer, pointer + packedSize, rawSize);
+  }
+  if (td.decode(raw.subarray(0, 8)) !== 'MCXZ001\0') { throw new Error('Invalid XZ archive magic'); }
+  var view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  var count = view.getUint32(8, true), cursor = 12, spans = [], decoded = Object.create(null);
+  if (count > (raw.length - 12) / 12) { throw new Error('Invalid XZ archive count'); }
+  for (var i = 0; i < count; i++) {
+    if (cursor + 12 > raw.length) { throw new Error('Truncated XZ archive record'); }
+    var nameLen = view.getUint16(cursor, true), reserved = view.getUint16(cursor + 2, true);
+    var offset = view.getUint32(cursor + 4, true), length = view.getUint32(cursor + 8, true);
+    cursor += 12;
+    if (reserved || offset + length > raw.length || cursor + nameLen > raw.length) {
+      throw new Error('Invalid XZ archive record');
+    }
+    var name = td.decode(raw.subarray(cursor, cursor + nameLen));
+    cursor += nameLen;
+    if (Object.prototype.hasOwnProperty.call(decoded, name)) { throw new Error('Duplicate XZ archive name'); }
+    decoded[name] = raw.subarray(offset, offset + length);
+    spans.push([offset, length]);
+  }
+  for (var span of spans) {
+    if (span[0] !== cursor) { throw new Error('Overlapping or noncontiguous XZ payload'); }
+    cursor += span[1];
+  }
+  if (cursor !== raw.length) { throw new Error('Trailing XZ archive bytes'); }
+  return decoded;
+};
+
+</script>
+<script type="text/plain" id="mesh-worker-src">// TWITCRAFT chunk section mesher (worker kernel).
+//
+// Plain JavaScript, no game classes. The page (Web262MeshOffload.java through twitcraft-mesh.js)
+// sends three kinds of little-endian blobs, first u32 = kind:
+//   3 RESET  epoch, cutoutLeaves, stateCount            -> forget every definition
+//   4 TAGS   on, stateCount, 0, then two i32 tables     -> shader pack block ids (see readTags)
+//   1 DEFS   epoch, then records (shape / part / model / fluid model / state), see readDefs
+//   2 JOB    header (64 B), state ids (u16 per halo cell), light (u8 per halo cell: sky << 4 | block),
+//            then per-cell extras (tint colours, random offset, custom model seed)
+// and gets back one ArrayBuffer per job: header (64 B), animated sprite ids, then the BLOCK-format
+// vertices (7 x int32: x y z as float bits, ABGR, u v as float bits, packed light) for the SOLID,
+// CUTOUT and TRANSLUCENT layers, in the order SectionCompiler would have produced them.
+//
+// This is a port of 26.3's SectionCompiler / ModelBlockRenderer / BlockModelLighter / FluidRenderer /
+// VisGraph arithmetic. Parity target is byte-identical vertex streams (?meshverify checks it against
+// the main-thread mesher), so every float operation that is a float in Java goes through Math.fround.
+// A job the kernel cannot do exactly is answered with status 1 and meshed on the main thread.
+//
+// Provenance: written from this repository's own 26.3 classes only. No Sodium or Voxy code was read
+// or adapted, and nothing here merges faces or otherwise changes the geometry vanilla produces.
+"use strict";
+
+var fr = Math.fround;
+
+// Capability bits this kernel can mesh. Must match Web262MeshOffload.CAP_* / NEED_*.
+var CAP_AO = 4, NEED_NONCUBE = 1 << 8, NEED_TINT = 1 << 9, NEED_SHAPES = 1 << 10, NEED_FLUID = 1 << 11,
+	NEED_TRANSLUCENT = 1 << 12, NEED_OFFSET = 1 << 13, NEED_SEED = 1 << 14, NEED_CUTOUT = 1 << 15;
+var KERNEL_CAPS = NEED_NONCUBE | NEED_TINT | NEED_SHAPES | NEED_TRANSLUCENT | NEED_OFFSET | NEED_SEED | NEED_CUTOUT | NEED_FLUID;
+// Smooth lighting reads light-permeability two blocks out along the face normal: needs a halo of 2.
+var KERNEL_CAPS_HALO2 = CAP_AO;
+
+var F_AIR = 1, F_SOLID_RENDER = 2, F_MODEL = 4, F_EMISSIVE = 8, F_FORCE_OPAQUE = 16, F_LIGHT_PERMEABLE = 32,
+	F_COLLISION_FULL = 64, F_HAS_OFFSET = 128, F_CUSTOM_SEED = 256, F_LEAVES = 512, F_SOLID = 1024,
+	F_BLOCKS_FLUID_FLOW = 2048, F_ICE = 4096, F_OVERLAY_NEIGHBOUR = 8192, F_FLUID_SOURCE = 1 << 15,
+	F_FLUID_FALLING = 1 << 16, F_FLUID_TINT = 1 << 17;
+var EX_OFFSET = 1, EX_SEED = 2;
+var FULL_BRIGHT = 15728880;
+
+// Direction ordinals: DOWN UP NORTH SOUTH WEST EAST.
+var STEP_X = [0, 0, 0, 0, -1, 1], STEP_Y = [-1, 1, 0, 0, 0, 0], STEP_Z = [0, 0, -1, 1, 0, 0];
+var OPPOSITE = [1, 0, 3, 2, 5, 4];
+
+// ---- definitions ---------------------------------------------------------------------------------
+
+var epoch = 0;
+var MAX_STATES = 65536;
+var sKnown = new Uint8Array(MAX_STATES), sFlags = new Int32Array(MAX_STATES), sNeed = new Int32Array(MAX_STATES),
+	sEmission = new Uint8Array(MAX_STATES), sShade = new Float32Array(MAX_STATES), sSkipRule = new Uint8Array(MAX_STATES),
+	sSkipKey = new Uint16Array(MAX_STATES), sBlock = new Uint16Array(MAX_STATES), sOcc = new Uint16Array(MAX_STATES * 6),
+	sTints = new Uint8Array(MAX_STATES), sModel = new Uint16Array(MAX_STATES), sFluidGroup = new Uint8Array(MAX_STATES),
+	sFluidModel = new Uint16Array(MAX_STATES), sAmount = new Uint8Array(MAX_STATES), sOwnHeight = new Float32Array(MAX_STATES),
+	sSturdy = new Uint8Array(MAX_STATES), sExtra = new Uint8Array(MAX_STATES);
+var sNames = [];
+var shapeRows = [null, null]; // id -> Uint16Array(16); 0 = empty, 1 = full block (handled by id)
+var FULL_ROWS = new Uint16Array(16).fill(65535);
+// Quads: 20 floats (12 position, 8 uv), 6 bounds floats, 8 ints of metadata.
+var quadCount = 0, QF = new Float32Array(20 * 4096), QB = new Float32Array(6 * 4096), QM = new Int32Array(8 * 4096);
+var QM_DIR = 0, QM_LAYER = 1, QM_TINT = 2, QM_SHADE = 3, QM_EMISSION = 4, QM_SPRITE = 5, QM_FLAGS = 6;
+var QFLAG_PARTIAL = 1, QFLAG_PLANAR = 2, QFLAG_BOUNDARY = 4;
+var partAO = [], partStart = [], partCount = []; // start/count: 7 buckets per part
+var modelKind = [], modelData = []; // kind 0: part id; 1: {total, weights[], children[]}; 2: children[]
+var fluidModels = [];
+var E4 = fr(1.0E-4), N4 = fr(0.9999);
+
+function resetDefs() {
+	sKnown.fill(0);
+	sNames = [];
+	shapeRows = [null, null];
+	quadCount = 0;
+	partAO = []; partStart = []; partCount = [];
+	modelKind = []; modelData = [];
+	fluidModels = [];
+}
+
+function growQuads() {
+	var n = QF.length / 20 * 2;
+	var f = new Float32Array(20 * n); f.set(QF); QF = f;
+	var b = new Float32Array(6 * n); b.set(QB); QB = b;
+	var m = new Int32Array(8 * n); m.set(QM); QM = m;
+}
+
+function readDefs(buf) {
+	var dv = new DataView(buf), p = 8, end = buf.byteLength, named = [];
+	while (p < end) {
+		var rec = dv.getUint8(p); p += 1;
+		if (rec === 1) { // shape
+			var sid = dv.getUint16(p, true); p += 2;
+			var rows = new Uint16Array(16);
+			for (var r = 0; r < 16; r++) { rows[r] = dv.getUint16(p, true); p += 2; }
+			shapeRows[sid] = rows;
+		} else if (rec === 2) { // part
+			var pid = dv.getUint16(p, true); p += 2;
+			partAO[pid] = dv.getUint8(p); p += 1;
+			for (var b = 0; b < 7; b++) {
+				var n = dv.getUint16(p, true); p += 2;
+				partStart[pid * 7 + b] = quadCount;
+				partCount[pid * 7 + b] = n;
+				for (var i = 0; i < n; i++) {
+					if ((quadCount + 1) * 20 > QF.length) { growQuads(); }
+					var q = quadCount++, f = q * 20, m = q * 8;
+					for (var k = 0; k < 20; k++) { QF[f + k] = dv.getFloat32(p, true); p += 4; }
+					var dir = dv.getUint8(p);
+					QM[m + QM_DIR] = dir;
+					QM[m + QM_LAYER] = dv.getUint8(p + 1);
+					QM[m + QM_TINT] = dv.getInt8(p + 2);
+					QM[m + QM_SHADE] = dv.getInt8(p + 3);
+					QM[m + QM_EMISSION] = dv.getUint8(p + 4);
+					QM[m + QM_SPRITE] = dv.getUint16(p + 6, true);
+					p += 8;
+					// BlockModelLighter.prepareQuadShape, the part that only depends on the quad.
+					var minX = 32, minY = 32, minZ = 32, maxX = -32, maxY = -32, maxZ = -32;
+					for (var v = 0; v < 4; v++) {
+						var x = QF[f + v * 3], y = QF[f + v * 3 + 1], z = QF[f + v * 3 + 2];
+						minX = Math.min(minX, x); minY = Math.min(minY, y); minZ = Math.min(minZ, z);
+						maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); maxZ = Math.max(maxZ, z);
+					}
+					var bb = q * 6;
+					QB[bb] = minX; QB[bb + 1] = minY; QB[bb + 2] = minZ; QB[bb + 3] = maxX; QB[bb + 4] = maxY; QB[bb + 5] = maxZ;
+					var partial, planar, boundary;
+					if (dir < 2) {
+						partial = minX >= E4 || minZ >= E4 || maxX <= N4 || maxZ <= N4;
+						planar = minY === maxY; boundary = dir === 0 ? minY < E4 : maxY > N4;
+					} else if (dir < 4) {
+						partial = minX >= E4 || minY >= E4 || maxX <= N4 || maxY <= N4;
+						planar = minZ === maxZ; boundary = dir === 2 ? minZ < E4 : maxZ > N4;
+					} else {
+						partial = minY >= E4 || minZ >= E4 || maxY <= N4 || maxZ <= N4;
+						planar = minX === maxX; boundary = dir === 4 ? minX < E4 : maxX > N4;
+					}
+					QM[m + QM_FLAGS] = (partial ? QFLAG_PARTIAL : 0) | (planar ? QFLAG_PLANAR : 0) | (boundary ? QFLAG_BOUNDARY : 0);
+				}
+			}
+		} else if (rec === 3) { // model
+			var mid = dv.getUint16(p, true); p += 2;
+			var kind = dv.getUint8(p); p += 1;
+			modelKind[mid] = kind;
+			if (kind === 0) {
+				modelData[mid] = dv.getUint16(p, true); p += 2;
+			} else if (kind === 1) {
+				var cn = dv.getUint16(p, true); p += 2;
+				var total = dv.getInt32(p, true); p += 4;
+				var weights = new Int32Array(cn), children = new Int32Array(cn);
+				for (var c = 0; c < cn; c++) { weights[c] = dv.getInt32(p, true); children[c] = dv.getUint16(p + 4, true); p += 6; }
+				modelData[mid] = { total: total, weights: weights, children: children };
+			} else {
+				var mn = dv.getUint16(p, true); p += 2;
+				var kids = new Int32Array(mn);
+				for (var c2 = 0; c2 < mn; c2++) { kids[c2] = dv.getUint16(p, true); p += 2; }
+				modelData[mid] = kids;
+			}
+		} else if (rec === 4) { // fluid model
+			var fid = dv.getUint16(p, true); p += 2;
+			var fm = { layer: dv.getUint8(p), overlay: dv.getUint8(p + 1) !== 0, tint: dv.getUint8(p + 2) !== 0, sprites: [] };
+			p += 3;
+			for (var s = 0; s < 3; s++) {
+				fm.sprites.push({ u0: dv.getFloat32(p, true), u1: dv.getFloat32(p + 4, true), v0: dv.getFloat32(p + 8, true),
+					v1: dv.getFloat32(p + 12, true), id: dv.getUint16(p + 16, true) });
+				p += 18;
+			}
+			fluidModels[fid] = fm;
+		} else if (rec === 5) { // state
+			var id = dv.getUint16(p, true); p += 2;
+			sFlags[id] = dv.getInt32(p, true); sNeed[id] = dv.getInt32(p + 4, true); p += 8;
+			sEmission[id] = dv.getUint8(p); p += 1;
+			sShade[id] = dv.getFloat32(p, true); p += 4;
+			sSkipRule[id] = dv.getUint8(p); sSkipKey[id] = dv.getUint16(p + 1, true); sBlock[id] = dv.getUint16(p + 3, true); p += 5;
+			for (var d = 0; d < 6; d++) { sOcc[id * 6 + d] = dv.getUint16(p, true); p += 2; }
+			sTints[id] = dv.getUint8(p); sModel[id] = dv.getUint16(p + 1, true); p += 3;
+			sFluidGroup[id] = dv.getUint8(p); sFluidModel[id] = dv.getUint16(p + 1, true); sAmount[id] = dv.getUint8(p + 3); p += 4;
+			sOwnHeight[id] = dv.getFloat32(p, true); p += 4;
+			sSturdy[id] = dv.getUint8(p); sExtra[id] = dv.getUint8(p + 1); p += 2;
+			var len = dv.getUint16(p, true); p += 2;
+			var name = "";
+			for (var ch = 0; ch < len; ch++) { name += String.fromCharCode(dv.getUint8(p + ch)); }
+			p += len;
+			sNames[id] = name;
+			sKnown[id] = 1;
+			named.push([id, name, sNeed[id]]);
+		} else {
+			throw new Error("mesh kernel: unknown definition record " + rec + " at " + (p - 1));
+		}
+	}
+	if (named.length) { postMessage({ names: named }); }
+}
+
+// ---- 64-bit helpers (Mth.getSeed, SingleThreadedRandomSource) -------------------------------------
+
+var m64lo = 0, m64hi = 0;
+function mul64(alo, ahi, blo, bhi) {
+	var a48 = ahi >>> 16, a32 = ahi & 65535, a16 = alo >>> 16, a00 = alo & 65535;
+	var b48 = bhi >>> 16, b32 = bhi & 65535, b16 = blo >>> 16, b00 = blo & 65535;
+	var c48 = 0, c32 = 0, c16 = 0, c00 = 0;
+	c00 += a00 * b00; c16 += c00 >>> 16; c00 &= 65535;
+	c16 += a16 * b00; c32 += c16 >>> 16; c16 &= 65535;
+	c16 += a00 * b16; c32 += c16 >>> 16; c16 &= 65535;
+	c32 += a32 * b00; c48 += c32 >>> 16; c32 &= 65535;
+	c32 += a16 * b16; c48 += c32 >>> 16; c32 &= 65535;
+	c32 += a00 * b32; c48 += c32 >>> 16; c32 &= 65535;
+	c48 += a48 * b00 + a32 * b16 + a16 * b32 + a00 * b48; c48 &= 65535;
+	m64lo = (c16 << 16 | c00) | 0;
+	m64hi = (c48 << 16 | c32) | 0;
+}
+
+// Mth.getSeed(x, y, z) -> seedLo / seedHi.
+var seedLo = 0, seedHi = 0;
+function mthSeed(x, y, z) {
+	var a = Math.imul(x, 3129871); // int multiply, then widened
+	mul64(z | 0, z >> 31, 116129781, 0);
+	var lo = a ^ m64lo ^ y, hi = (a >> 31) ^ m64hi ^ (y >> 31);
+	mul64(lo, hi, lo, hi);
+	mul64(m64lo, m64hi, 42317861, 0);
+	var p1lo = m64lo, p1hi = m64hi;
+	mul64(lo, hi, 11, 0);
+	var sumLo = (p1lo >>> 0) + (m64lo >>> 0);
+	var sumHi = (p1hi + m64hi + (sumLo > 4294967295 ? 1 : 0)) | 0;
+	sumLo = sumLo | 0;
+	seedLo = (sumLo >>> 16 | sumHi << 16) | 0; // seed >> 16
+	seedHi = sumHi >> 16;
+}
+
+// java.util.Random's 48-bit LCG as two 24-bit halves.
+var rngHi = 0, rngLo = 0;
+function rngSetSeed(lo, hi) {
+	rngLo = (lo & 16777215) ^ 15525485; // 0xECE66D
+	rngHi = (((lo >>> 24) | (hi << 8)) & 16777215) ^ 1502; // 0x5DE
+}
+function rngNext(bits) {
+	var lo = rngLo * 15525485 + 11;
+	var carry = Math.floor(lo / 16777216);
+	lo = lo - carry * 16777216;
+	var hi = (rngHi * 15525485 + rngLo * 1502 + carry) % 16777216;
+	rngLo = lo; rngHi = hi;
+	// (int)(seed >> (48 - bits)), bits is 31 or 32 here
+	return bits === 32 ? (hi * 256 + (lo >>> 16)) | 0 : (hi * 128 + (lo >>> 17)) | 0;
+}
+function rngNextInt(bound) {
+	if ((bound & (bound - 1)) === 0) {
+		return rngNext(31) >>> (31 - (31 - Math.clz32(bound)));
+	}
+	var sample, modulo;
+	do {
+		sample = rngNext(31);
+		modulo = sample % bound;
+	} while (((sample - modulo + (bound - 1)) | 0) < 0);
+	return modulo;
+}
+
+// ---- job state -----------------------------------------------------------------------------------
+
+var H = 18, HH = 324, PAD = 1; // halo edge, edge squared, cells of padding around the 16^3 centre
+var states = null, light = null, exI = null, exF = null;
+var cellExtra = new Int32Array(4096);
+var ao = false;
+var cardinal = new Float32Array(6);
+var grayByDir = new Int32Array(6);
+var OUT_F = [null, null, null], OUT_I = [null, null, null], OUT_N = new Int32Array(3);
+var sprites = new Set();
+var declined = "";
+var parts = new Int32Array(64), partN = 0;
+var qColor = new Int32Array(4), qLight = new Int32Array(4);
+var faceShape = new Float32Array(12);
+
+function outEnsure(layer, ints) {
+	var need = OUT_N[layer] + ints;
+	if (OUT_I[layer] === null || need > OUT_I[layer].length) {
+		var cap = Math.max(need, OUT_I[layer] === null ? 28 * 2048 : OUT_I[layer].length * 2);
+		var buf = new ArrayBuffer(cap * 4), ni = new Int32Array(buf);
+		if (OUT_I[layer] !== null) { ni.set(OUT_I[layer].subarray(0, OUT_N[layer])); }
+		OUT_I[layer] = ni; OUT_F[layer] = new Float32Array(buf);
+	}
+}
+
+function gray(brightness) {
+	var c = Math.floor(fr(brightness * 255)) & 255;
+	return (255 << 24 | c << 16 | c << 8 | c) | 0;
+}
+
+function multiplyColor(lhs, rhs) {
+	if (lhs === -1) { return rhs; }
+	if (rhs === -1) { return lhs; }
+	return ((((lhs >>> 24) * (rhs >>> 24) / 255) & 255) << 24
+		| ((((lhs >> 16) & 255) * ((rhs >> 16) & 255) / 255) & 255) << 16
+		| ((((lhs >> 8) & 255) * ((rhs >> 8) & 255) / 255) & 255) << 8
+		| (((lhs & 255) * (rhs & 255) / 255) & 255)) | 0;
+}
+
+function clamp255(v) { return v < 0 ? 0 : (v > 255 ? 255 : v); }
+function scaleRGB3(color, sr, sg, sb) {
+	var r = clamp255(Math.trunc(fr(((color >> 16) & 255) * sr)));
+	var g = clamp255(Math.trunc(fr(((color >> 8) & 255) * sg)));
+	var b = clamp255(Math.trunc(fr((color & 255) * sb)));
+	return (color & -16777216 | r << 16 | g << 8 | b) | 0;
+}
+function scaleRGB(color, scale) { return scaleRGB3(color, scale, scale, scale); }
+
+function lightAt(cell) { // LightCoordsUtil.pack(block, sky)
+	var l = light[cell];
+	return (l & 15) << 4 | (l >> 4) << 20;
+}
+
+// LightCoordsUtil.getLightCoords(level, state, pos) with the snapshot as the level.
+function lightCoords(sid, cell) {
+	if (sFlags[sid] & F_EMISSIVE) { return FULL_BRIGHT; }
+	var packed = lightAt(cell), e = sEmission[sid];
+	return ((packed >> 4) & 15) < e ? (packed & 16711680 | e << 4) : packed;
+}
+
+function withEmission(lc, emission) {
+	if (emission === 0) { return lc; }
+	var sky = Math.max((lc >> 20) & 15, emission), block = Math.max((lc >> 4) & 15, emission);
+	return block << 4 | sky << 20;
+}
+
+// Block.shouldRenderFace(state, neighbourState, direction).
+function shouldRenderFace(sid, nsid, dir) {
+	var occ = sOcc[nsid * 6 + OPPOSITE[dir]];
+	if (occ === 1) { return false; }
+	var rule = sSkipRule[sid];
+	if (rule !== 0) {
+		if (rule === 1) { if (sBlock[nsid] === sSkipKey[sid]) { return false; } }
+		else if (rule === 2) { if (sFlags[nsid] & F_LEAVES) { return false; } }
+		else if (rule === 3) { if (sFluidGroup[nsid] !== 0 && sFluidGroup[nsid] === sFluidGroup[sid]) { return false; } }
+		else if (rule === 4) { if (dir < 2 && sBlock[nsid] === sSkipKey[sid]) { return false; } }
+		else { declined = "skip rule " + rule; return false; }
+	}
+	if (occ === 0) { return true; }
+	var sh = sOcc[sid * 6 + dir];
+	if (sh === 0) { return true; }
+	var a = sh === 1 ? FULL_ROWS : shapeRows[sh], b = shapeRows[occ];
+	if (!a || !b) { declined = "shape " + sh + "/" + occ; return true; }
+	for (var r = 0; r < 16; r++) {
+		if (a[r] & ~b[r]) { return true; }
+	}
+	return false;
+}
+
+function collectParts(model) {
+	var kind = modelKind[model];
+	if (kind === 0) {
+		if (partN === parts.length) { var np = new Int32Array(partN * 2); np.set(parts); parts = np; }
+		parts[partN++] = modelData[model];
+	} else if (kind === 1) {
+		var w = modelData[model], sel = rngNextInt(w.total), weights = w.weights, i = 0;
+		for (; i < weights.length; i++) {
+			sel -= weights[i];
+			if (sel < 0) { break; }
+		}
+		if (i === weights.length) { declined = "weighted selection"; return; }
+		collectParts(w.children[i]);
+	} else if (kind === 2) {
+		var kids = modelData[model];
+		var upper = rngNext(32), lower = rngNext(32); // RandomSource.nextLong
+		var lo = lower, hi = (upper + (lower < 0 ? -1 : 0)) | 0;
+		for (var k = 0; k < kids.length; k++) {
+			rngSetSeed(lo, hi);
+			collectParts(kids[k]);
+		}
+	} else {
+		declined = "model " + model;
+	}
+}
+
+// BlockQuadOutput: one baked quad into its layer, QuadInstance = qColor/qLight.
+function putQuad(q, fx, fy, fz, forceOpaque, tintBase) {
+	var m = q * 8, f = q * 20;
+	var tintIndex = QM[m + QM_TINT];
+	var c0 = qColor[0], c1 = qColor[1], c2 = qColor[2], c3 = qColor[3];
+	if (tintIndex !== -1) {
+		var tint = -1;
+		if (tintIndex < tintCount) {
+			if (tintBase < 0) { declined = "tint needed but not sent"; return; }
+			tint = exI[tintBase + 1 + tintOffsetWords + tintIndex];
+		}
+		c0 = multiplyColor(c0, tint); c1 = multiplyColor(c1, tint); c2 = multiplyColor(c2, tint); c3 = multiplyColor(c3, tint);
+	}
+	var layer = forceOpaque ? 0 : QM[m + QM_LAYER];
+	var sprite = QM[m + QM_SPRITE];
+	if (sprite !== 0) { sprites.add(sprite); }
+	var emission = QM[m + QM_EMISSION];
+	// shader packs: the block's id bits and the quad's face (direction ordinal + 1) in bits 8..10
+	var tag = tagOn ? (curTag | (QM[m + QM_DIR] + 1) << 8) : 0;
+	outEnsure(layer, 28);
+	var F = OUT_F[layer], I = OUT_I[layer], o = OUT_N[layer];
+	for (var v = 0; v < 4; v++) {
+		var color = v === 0 ? c0 : (v === 1 ? c1 : (v === 2 ? c2 : c3));
+		F[o] = QF[f + v * 3] + fx;
+		F[o + 1] = QF[f + v * 3 + 1] + fy;
+		F[o + 2] = QF[f + v * 3 + 2] + fz;
+		I[o + 3] = color & -16711936 | (color & 16711680) >> 16 | (color & 255) << 16; // ARGB.toABGR
+		F[o + 4] = QF[f + 12 + v * 2];
+		F[o + 5] = QF[f + 13 + v * 2];
+		I[o + 6] = withEmission(qLight[v], emission) | tag;
+		o += 7;
+	}
+	OUT_N[layer] = o;
+}
+
+// ---- shader pack tags ------------------------------------------------------------------------------
+// While a shader pack's world program draws terrain, each vertex carries the block's id (from the
+// pack's block.properties) and its face direction in the unused high bits of the packed light, the
+// way the main-thread mesher writes them (ShaderBlockIds.java):
+//   bits 8..10   face + 1 (1 down, 2 up, 3 north, 4 south, 5 west, 6 east)
+//   bits 11..15  table index, low 5 bits;  bits 24..31  table index, high 8 bits
+// A kind-4 blob brings the ready-made index bits per block state: one table for a state's own
+// quads, one for its fluid (fluid quads belong to the fluid's block, and all have an up normal).
+var tagOn = false, tagBlock = null, tagFluid = null, curTag = 0, curFluidTag = 0;
+var FLUID_FACE = 2 << 8;
+function readTags(buf) {
+	var h = new Int32Array(buf, 0, 4), n = h[2];
+	tagOn = h[1] !== 0 && n > 0 && buf.byteLength >= 16 + n * 8;
+	if (!tagOn) { tagBlock = null; tagFluid = null; curTag = 0; curFluidTag = 0; return; }
+	tagBlock = new Int32Array(buf.slice(16, 16 + n * 4));
+	tagFluid = new Int32Array(buf.slice(16 + n * 4, 16 + n * 8));
+}
+var tintOffsetWords = 0; // words between an extra record's header and its colours
+var tintCount = 0; // BlockColors.getTintSources(state).size() of the block being meshed
+
+// ---- smooth lighting (BlockModelLighter.prepareQuadAmbientOcclusion) ----------------------------
+
+// AdjacencyInfo.corners per face direction, as direction ordinals.
+var AO_CORNERS = [[4, 5, 2, 3], [5, 4, 2, 3], [1, 0, 5, 4], [4, 5, 0, 1], [1, 0, 2, 3], [0, 1, 2, 3]];
+// SizeInfo indices: DOWN UP NORTH SOUTH WEST EAST, then FLIP_ of the same six.
+var D = 0, U = 1, N = 2, S = 3, W = 4, E = 5, FD = 6, FU = 7, FN = 8, FS = 9, FW = 10, FE = 11;
+var AO_WEIGHTS = [
+	[[FW, S, FW, FS, W, FS, W, S], [FW, N, FW, FN, W, FN, W, N], [FE, N, FE, FN, E, FN, E, N], [FE, S, FE, FS, E, FS, E, S]],
+	[[E, S, E, FS, FE, FS, FE, S], [E, N, E, FN, FE, FN, FE, N], [W, N, W, FN, FW, FN, FW, N], [W, S, W, FS, FW, FS, FW, S]],
+	[[U, FW, U, W, FU, W, FU, FW], [U, FE, U, E, FU, E, FU, FE], [D, FE, D, E, FD, E, FD, FE], [D, FW, D, W, FD, W, FD, FW]],
+	[[U, FW, FU, FW, FU, W, U, W], [D, FW, FD, FW, FD, W, D, W], [D, FE, FD, FE, FD, E, D, E], [U, FE, FU, FE, FU, E, U, E]],
+	[[U, S, U, FS, FU, FS, FU, S], [U, N, U, FN, FU, FN, FU, N], [D, N, D, FN, FD, FN, FD, N], [D, S, D, FS, FD, FS, FD, S]],
+	[[FD, S, FD, FS, D, FS, D, S], [FD, N, FD, FN, D, FN, D, N], [FU, N, FU, FN, U, FN, U, N], [FU, S, FU, FS, U, FS, U, S]]
+];
+var AO_REMAP = [[0, 1, 2, 3], [2, 3, 0, 1], [3, 0, 1, 2], [0, 1, 2, 3], [3, 0, 1, 2], [1, 2, 3, 0]];
+
+function smoothBlend(n1, n2, n3, center) {
+	if (((center >> 20) & 15) > 2 || ((center >> 4) & 15) > 2) {
+		if (n1 === 0) { n1 = center; } else if (((n1 >> 20) & 15) === 0) { n1 |= center & 16711680; }
+		if (n2 === 0) { n2 = center; } else if (((n2 >> 20) & 15) === 0) { n2 |= center & 16711680; }
+		if (n3 === 0) { n3 = center; } else if (((n3 >> 20) & 15) === 0) { n3 |= center & 16711680; }
+	}
+	return (n1 + n2 + n3 + center) >> 2 & 16711935;
+}
+
+function smoothWeightedBlend(c1, c2, c3, c4, w1, w2, w3, w4) {
+	var sky = Math.trunc(fr(fr(fr(fr(((c1 >> 16) & 255) * w1) + fr(((c2 >> 16) & 255) * w2)) + fr(((c3 >> 16) & 255) * w3)) + fr(((c4 >> 16) & 255) * w4)));
+	var block = Math.trunc(fr(fr(fr(fr((c1 & 255) * w1) + fr((c2 & 255) * w2)) + fr((c3 & 255) * w3)) + fr((c4 & 255) * w4)));
+	return (block & 255) | (sky & 255) << 16;
+}
+
+function weighted(t1, t2, t3, t4, w1, w2, w3, w4) {
+	var v = fr(fr(fr(fr(t1 * w1) + fr(t2 * w2)) + fr(t3 * w3)) + fr(t4 * w4));
+	return v < 0 ? 0 : (v > 1 ? 1 : v);
+}
+
+function prepareQuadAO(sid, cell, q) {
+	var m = q * 8, bb = q * 6;
+	var dir = QM[m + QM_DIR], flags = QM[m + QM_FLAGS];
+	var faceCubic = (flags & QFLAG_PLANAR) !== 0 && ((flags & QFLAG_BOUNDARY) !== 0 || (sFlags[sid] & F_COLLISION_FULL) !== 0);
+	var dstep = STEP_X[dir] + STEP_Y[dir] * HH + STEP_Z[dir] * H;
+	var base = faceCubic ? cell + dstep : cell;
+	var corners = AO_CORNERS[dir];
+	var o0 = STEP_X[corners[0]] + STEP_Y[corners[0]] * HH + STEP_Z[corners[0]] * H;
+	var o1 = STEP_X[corners[1]] + STEP_Y[corners[1]] * HH + STEP_Z[corners[1]] * H;
+	var o2 = STEP_X[corners[2]] + STEP_Y[corners[2]] * HH + STEP_Z[corners[2]] * H;
+	var o3 = STEP_X[corners[3]] + STEP_Y[corners[3]] * HH + STEP_Z[corners[3]] * H;
+	var s0 = states[base + o0], s1 = states[base + o1], s2 = states[base + o2], s3 = states[base + o3];
+	var light0 = lightCoords(s0, base + o0), shade0 = sShade[s0];
+	var light1 = lightCoords(s1, base + o1), shade1 = sShade[s1];
+	var light2 = lightCoords(s2, base + o2), shade2 = sShade[s2];
+	var light3 = lightCoords(s3, base + o3), shade3 = sShade[s3];
+	var perm0 = (sFlags[states[base + o0 + dstep]] & F_LIGHT_PERMEABLE) !== 0;
+	var perm1 = (sFlags[states[base + o1 + dstep]] & F_LIGHT_PERMEABLE) !== 0;
+	var perm2 = (sFlags[states[base + o2 + dstep]] & F_LIGHT_PERMEABLE) !== 0;
+	var perm3 = (sFlags[states[base + o3 + dstep]] & F_LIGHT_PERMEABLE) !== 0;
+	var shade02, light02, shade03, light03, shade12, light12, shade13, light13, c, cs;
+	if (!perm2 && !perm0) { shade02 = shade0; light02 = light0; } else { c = base + o0 + o2; cs = states[c]; shade02 = sShade[cs]; light02 = lightCoords(cs, c); }
+	if (!perm3 && !perm0) { shade03 = shade0; light03 = light0; } else { c = base + o0 + o3; cs = states[c]; shade03 = sShade[cs]; light03 = lightCoords(cs, c); }
+	if (!perm2 && !perm1) { shade12 = shade0; light12 = light0; } else { c = base + o1 + o2; cs = states[c]; shade12 = sShade[cs]; light12 = lightCoords(cs, c); }
+	if (!perm3 && !perm1) { shade13 = shade0; light13 = light0; } else { c = base + o1 + o3; cs = states[c]; shade13 = sShade[cs]; light13 = lightCoords(cs, c); }
+	var lightCenter = lightCoords(sid, cell);
+	var next = states[cell + dstep];
+	if (faceCubic || (sFlags[next] & F_SOLID_RENDER) === 0) { lightCenter = lightCoords(next, cell + dstep); }
+	var shadeCenter = faceCubic ? sShade[states[base]] : sShade[states[cell]];
+	var remap = AO_REMAP[dir];
+	var t1 = fr(fr(fr(fr(shade3 + shade0) + shade03) + shadeCenter) * 0.25);
+	var t2 = fr(fr(fr(fr(shade2 + shade0) + shade02) + shadeCenter) * 0.25);
+	var t3 = fr(fr(fr(fr(shade2 + shade1) + shade12) + shadeCenter) * 0.25);
+	var t4 = fr(fr(fr(fr(shade3 + shade1) + shade13) + shadeCenter) * 0.25);
+	var tc1 = smoothBlend(light3, light0, light03, lightCenter);
+	var tc2 = smoothBlend(light2, light0, light02, lightCenter);
+	var tc3 = smoothBlend(light2, light1, light12, lightCenter);
+	var tc4 = smoothBlend(light3, light1, light13, lightCenter);
+	if (flags & QFLAG_PARTIAL) {
+		var fs = faceShape;
+		fs[W] = QB[bb]; fs[E] = QB[bb + 3]; fs[D] = QB[bb + 1]; fs[U] = QB[bb + 4]; fs[N] = QB[bb + 2]; fs[S] = QB[bb + 5];
+		fs[FW] = 1 - fs[W]; fs[FE] = 1 - fs[E]; fs[FD] = 1 - fs[D]; fs[FU] = 1 - fs[U]; fs[FN] = 1 - fs[N]; fs[FS] = 1 - fs[S];
+		var ws = AO_WEIGHTS[dir];
+		for (var v = 0; v < 4; v++) {
+			var w = ws[v];
+			var w01 = fr(fs[w[0]] * fs[w[1]]), w23 = fr(fs[w[2]] * fs[w[3]]), w45 = fr(fs[w[4]] * fs[w[5]]), w67 = fr(fs[w[6]] * fs[w[7]]);
+			qColor[remap[v]] = gray(weighted(t1, t2, t3, t4, w01, w23, w45, w67));
+			qLight[remap[v]] = smoothWeightedBlend(tc1, tc2, tc3, tc4, w01, w23, w45, w67);
+		}
+	} else {
+		qLight[remap[0]] = tc1; qLight[remap[1]] = tc2; qLight[remap[2]] = tc3; qLight[remap[3]] = tc4;
+		qColor[remap[0]] = gray(t1); qColor[remap[1]] = gray(t2); qColor[remap[2]] = gray(t3); qColor[remap[3]] = gray(t4);
+	}
+	var shadeDir = QM[m + QM_SHADE];
+	var scale = cardinal[shadeDir >= 0 ? shadeDir : dir];
+	qColor[0] = scaleRGB(qColor[0], scale); qColor[1] = scaleRGB(qColor[1], scale);
+	qColor[2] = scaleRGB(qColor[2], scale); qColor[3] = scaleRGB(qColor[3], scale);
+}
+
+// ---- ModelBlockRenderer.tesselateBlock -----------------------------------------------------------
+
+function tesselateBlock(sid, cell, x, y, z, ox, oy, oz) {
+	curTag = tagOn && sid < tagBlock.length ? tagBlock[sid] : 0;
+	var fl = sFlags[sid], model = sModel[sid];
+	if (model === 65535) { declined = "no model for " + sNames[sid]; return; }
+	var ex = -1;
+	if (sExtra[sid] !== 0 || sTints[sid] !== 0 || (fl & F_FLUID_TINT)) {
+		// The page leaves the record out for a tinted block that is boxed in on all six sides.
+		ex = cellExtra[x | z << 4 | y << 8];
+		if (ex < 0 && sExtra[sid] !== 0) { declined = "missing cell extras for " + sNames[sid]; return; }
+	}
+	partN = 0;
+	if (modelKind[model] === 0) {
+		parts[partN++] = modelData[model];
+	} else {
+		if (fl & F_CUSTOM_SEED) {
+			var so = ex + 1 + ((exI[ex] >> 16 & EX_OFFSET) ? 3 : 0);
+			rngSetSeed(exI[so], exI[so + 1]);
+		} else {
+			mthSeed(ox + x, oy + y, oz + z);
+			rngSetSeed(seedLo, seedHi);
+		}
+		collectParts(model);
+		if (declined) { return; }
+	}
+	if (partN === 0) { return; }
+	var fx = x, fy = y, fz = z, tintBase = -1;
+	if (ex >= 0) {
+		var exFlags = exI[ex] >> 16 & 255;
+		tintOffsetWords = ((exFlags & EX_OFFSET) ? 3 : 0) + ((exFlags & EX_SEED) ? 2 : 0);
+		tintBase = ex;
+		if (exFlags & EX_OFFSET) {
+			fx = fr(x + exF[ex + 1]); fy = fr(y + exF[ex + 2]); fz = fr(z + exF[ex + 3]);
+		}
+	}
+	tintCount = sTints[sid];
+	var forceOpaque = (fl & F_FORCE_OPAQUE) !== 0;
+	var smooth = ao && sEmission[sid] === 0 && partAO[parts[0]] !== 0;
+	var cacheValid = 0, renderCache = 0, pi, dir, q, n, start, i;
+	for (pi = 0; pi < partN; pi++) {
+		var part = parts[pi] * 7;
+		for (dir = 0; dir < 6; dir++) {
+			var mask = 1 << dir;
+			var valid = (cacheValid & mask) !== 0, render = (renderCache & mask) !== 0;
+			if (!valid || render) {
+				n = partCount[part + dir];
+				if (n !== 0) {
+					var ncell = cell + STEP_X[dir] + STEP_Y[dir] * HH + STEP_Z[dir] * H;
+					if (!valid) {
+						render = shouldRenderFace(sid, states[ncell], dir);
+						cacheValid |= mask;
+						if (render) { renderCache |= mask; }
+					}
+					if (render) {
+						start = partStart[part + dir];
+						if (smooth) {
+							for (i = 0; i < n; i++) {
+								q = start + i;
+								prepareQuadAO(sid, cell, q);
+								putQuad(q, fx, fy, fz, forceOpaque, tintBase);
+							}
+						} else {
+							var lc = lightCoords(sid, ncell);
+							for (i = 0; i < n; i++) {
+								q = start + i;
+								qLight[0] = qLight[1] = qLight[2] = qLight[3] = lc;
+								var sd = QM[q * 8 + QM_SHADE];
+								qColor[0] = qColor[1] = qColor[2] = qColor[3] = grayByDir[sd >= 0 ? sd : QM[q * 8 + QM_DIR]];
+								putQuad(q, fx, fy, fz, forceOpaque, tintBase);
+							}
+						}
+					}
+				}
+			}
+		}
+		n = partCount[part + 6];
+		if (n !== 0) {
+			start = partStart[part + 6];
+			for (i = 0; i < n; i++) {
+				q = start + i;
+				if (smooth) {
+					prepareQuadAO(sid, cell, q);
+				} else {
+					// prepareQuadFlat with CHECK_LIGHT: light at the neighbour when the face is on the block boundary
+					var qf = QM[q * 8 + QM_FLAGS], qd = QM[q * 8 + QM_DIR];
+					var cubic = (qf & QFLAG_PLANAR) !== 0 && ((qf & QFLAG_BOUNDARY) !== 0 || (fl & F_COLLISION_FULL) !== 0);
+					var lcell = cubic ? cell + STEP_X[qd] + STEP_Y[qd] * HH + STEP_Z[qd] * H : cell;
+					qLight[0] = qLight[1] = qLight[2] = qLight[3] = lightCoords(sid, lcell);
+					var sd2 = QM[q * 8 + QM_SHADE];
+					qColor[0] = qColor[1] = qColor[2] = qColor[3] = grayByDir[sd2 >= 0 ? sd2 : qd];
+				}
+				putQuad(q, fx, fy, fz, forceOpaque, tintBase);
+			}
+		}
+	}
+}
+
+// ---- fluids (FluidRenderer.tesselate) -----------------------------------------------------------
+
+var SIN = null;
+function mthSin(v) { // Mth.sin(double): table lookup, (long)(v * 10430.378350470453) & 65535
+	return SIN[Math.trunc(v * 10430.378350470453) & 65535];
+}
+function mthCos(v) {
+	return SIN[Math.trunc(v * 10430.378350470453 + 16384.0) & 65535];
+}
+var ASIN_TAB = null, COS_TAB = null, FRAC_BIAS = 0;
+var f64 = new Float64Array(1), u32 = new Uint32Array(f64.buffer);
+function initTrig() {
+	SIN = new Float32Array(65536);
+	for (var i = 0; i < 65536; i++) { SIN[i] = Math.sin(i / 10430.378350470453); }
+	u32[0] = 0; u32[1] = 0x42B00000; // Double.longBitsToDouble(4805340802404319232L)
+	FRAC_BIAS = f64[0];
+	ASIN_TAB = new Float64Array(257); COS_TAB = new Float64Array(257);
+	for (var ind = 0; ind < 257; ind++) {
+		var asinv = Math.asin(ind / 256.0);
+		COS_TAB[ind] = Math.cos(asinv);
+		ASIN_TAB[ind] = asinv;
+	}
+}
+function fastInvSqrt(x) {
+	var xhalf = 0.5 * x;
+	f64[0] = x;
+	// i = 6910469410427058090L - (i >> 1), on the two 32-bit halves
+	var lo = u32[0], hi = u32[1];
+	var slo = (lo >>> 1 | hi << 31) >>> 0, shi = hi >> 1;
+	// 6910469410427058090 = 0x5FE6EB50C7B537AA
+	var rlo = 0xC7B537AA - slo, borrow = rlo < 0 ? 1 : 0;
+	u32[0] = rlo >>> 0; u32[1] = (0x5FE6EB50 - shi - borrow) >>> 0;
+	x = f64[0];
+	return x * (1.5 - xhalf * x * x);
+}
+function mthAtan2(y, x) {
+	var d2 = x * x + y * y;
+	if (d2 !== d2) { return NaN; }
+	var negY = y < 0; if (negY) { y = -y; }
+	var negX = x < 0; if (negX) { x = -x; }
+	var steep = y > x;
+	if (steep) { var t = x; x = y; y = t; }
+	var rinv = fastInvSqrt(d2);
+	x *= rinv; y *= rinv;
+	var yp = FRAC_BIAS + y;
+	f64[0] = yp;
+	var index = u32[0] | 0; // (int)Double.doubleToRawLongBits(yp)
+	var phi = ASIN_TAB[index], cPhi = COS_TAB[index];
+	var sPhi = yp - FRAC_BIAS;
+	var sd = y * cPhi - x * sPhi;
+	var d = (6.0 + sd * sd) * sd * 0.16666666666666666;
+	var theta = phi + d;
+	if (steep) { theta = Math.PI / 2 - theta; }
+	if (negX) { theta = Math.PI - theta; }
+	if (negY) { theta = -theta; }
+	return theta;
+}
+
+var MAX_FLUID_HEIGHT = fr(0.8888889), OFFS = fr(0.001), TINY = fr(1.0E-5), F_DYNAMIC_SHAPE = 1 << 18;
+
+// FluidRenderer.isFaceOccludedByState: is the fluid face [0,1] x [0,height] covered by the neighbour's occlusion face?
+function fluidOccluded(dir, height, nsid) {
+	var occ = sOcc[nsid * 6 + OPPOSITE[dir]];
+	if (occ === 0) { return false; }
+	if (occ === 1) { return dir !== 1 || height === 1; }
+	var rows = shapeRows[occ];
+	if (!rows) { declined = "shape " + occ; return false; }
+	var r;
+	if (dir < 2) {
+		// Shapes.blockOccludes needs the fluid box to reach the face: always for DOWN, only at height 1 for UP.
+		if (dir === 1 && !(Math.abs(height - 1) <= 1.0E-7)) { return false; }
+		for (r = 0; r < 16; r++) { if (rows[r] !== 65535) { return false; } }
+		return true;
+	}
+	for (r = 0; r < 16; r++) {
+		if (r / 16 < height && rows[r] !== 65535) { return false; }
+	}
+	return true;
+}
+
+function fluidHeight(group, sid, cell) { // FluidRenderer.getHeight
+	if (sFluidGroup[sid] === group) {
+		return sFluidGroup[states[cell + HH]] === group ? 1 : sOwnHeight[sid];
+	}
+	return (sFlags[sid] & F_SOLID) === 0 ? 0 : -1;
+}
+
+var whSum = 0, whWeight = 0;
+function addWeightedHeight(h) {
+	if (h >= fr(0.8)) { whSum = fr(whSum + fr(h * 10)); whWeight = fr(whWeight + 10); }
+	else if (h >= 0) { whSum = fr(whSum + h); whWeight = fr(whWeight + 1); }
+}
+function averageHeight(group, heightSelf, height2, height1, cornerCell) {
+	if (!(height1 >= 1) && !(height2 >= 1)) {
+		whSum = 0; whWeight = 0;
+		if (height1 > 0 || height2 > 0) {
+			var hc = fluidHeight(group, states[cornerCell], cornerCell);
+			if (hc >= 1) { return 1; }
+			addWeightedHeight(hc);
+		}
+		addWeightedHeight(heightSelf); addWeightedHeight(height1); addWeightedHeight(height2);
+		return fr(whSum / whWeight);
+	}
+	return 1;
+}
+
+function fluidLight(cell) { // FluidRenderer.getLightCoords: max of this cell and the one above
+	var a = lightCoords(states[cell], cell), b = lightCoords(states[cell + HH], cell + HH);
+	return Math.max((a >> 4) & 15, (b >> 4) & 15) << 4 | Math.max((a >> 20) & 15, (b >> 20) & 15) << 20;
+}
+
+var HORIZ = [2, 5, 3, 4]; // Direction.Plane.HORIZONTAL: NORTH EAST SOUTH WEST
+var flowX = 0, flowZ = 0;
+function fluidFlow(sid, cell) { // FlowingFluid.getFlow, x and z of the normalized result
+	var group = sFluidGroup[sid], own = sOwnHeight[sid], fx = 0, fz = 0, i, dir, ncell, ns;
+	for (i = 0; i < 4; i++) {
+		dir = HORIZ[i];
+		ncell = cell + STEP_X[dir] + STEP_Z[dir] * H;
+		ns = states[ncell];
+		var ng = sFluidGroup[ns];
+		if (ng === 0 || ng === group) { // affectsFlow
+			var nh = ng === 0 ? 0 : sOwnHeight[ns], distance = 0;
+			if (nh === 0) {
+				if ((sFlags[ns] & F_BLOCKS_FLUID_FLOW) === 0) {
+					var bs = states[ncell - HH], bg = sFluidGroup[bs];
+					if (bg === 0 || bg === group) {
+						nh = bg === 0 ? 0 : sOwnHeight[bs];
+						if (nh > 0) { distance = fr(own - fr(nh - MAX_FLUID_HEIGHT)); }
+					}
+				}
+			} else if (nh > 0) {
+				distance = fr(own - nh);
+			}
+			if (distance !== 0) {
+				fx += STEP_X[dir] * distance;
+				fz += STEP_Z[dir] * distance;
+			}
+		}
+	}
+	var vx = fx, vy = 0, vz = fz, len;
+	if (sFlags[sid] & F_FLUID_FALLING) {
+		for (i = 0; i < 4; i++) {
+			dir = HORIZ[i];
+			ncell = cell + STEP_X[dir] + STEP_Z[dir] * H;
+			if (fluidSolidFace(group, ncell, dir) || fluidSolidFace(group, ncell + HH, dir)) {
+				len = Math.sqrt(vx * vx + vy * vy + vz * vz);
+				if (len < TINY) { vx = 0; vy = 0; vz = 0; } else { vx /= len; vy /= len; vz /= len; }
+				vy += -6.0;
+				break;
+			}
+		}
+	}
+	len = Math.sqrt(vx * vx + vy * vy + vz * vz);
+	if (len < TINY) { flowX = 0; flowZ = 0; } else { flowX = vx / len; flowZ = vz / len; }
+}
+function fluidSolidFace(group, cell, dir) { // FlowingFluid.isSolidFace, dir is horizontal
+	var s = states[cell];
+	if (sFluidGroup[s] === group) { return false; }
+	if (sFlags[s] & F_ICE) { return false; }
+	if (sFlags[s] & F_DYNAMIC_SHAPE) { declined = "falling fluid beside " + sNames[s]; return false; }
+	return (sSturdy[s] >> dir & 1) !== 0;
+}
+
+function fluidVertex(layer, x, y, z, color, u, v, lc) {
+	var F = OUT_F[layer], I = OUT_I[layer], o = OUT_N[layer];
+	F[o] = x; F[o + 1] = y; F[o + 2] = z;
+	I[o + 3] = color & -16711936 | (color & 16711680) >> 16 | (color & 255) << 16;
+	F[o + 4] = u; F[o + 5] = v;
+	I[o + 6] = lc | curFluidTag;
+	OUT_N[layer] = o + 7;
+}
+function fluidFace(layer, x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, color, lc, back) {
+	outEnsure(layer, 56);
+	fluidVertex(layer, x0, y0, z0, color, u0, v0, lc);
+	fluidVertex(layer, x1, y1, z1, color, u1, v1, lc);
+	fluidVertex(layer, x2, y2, z2, color, u2, v2, lc);
+	fluidVertex(layer, x3, y3, z3, color, u3, v3, lc);
+	if (back) {
+		fluidVertex(layer, x0, y0, z0, color, u0, v0, lc);
+		fluidVertex(layer, x3, y3, z3, color, u3, v3, lc);
+		fluidVertex(layer, x2, y2, z2, color, u2, v2, lc);
+		fluidVertex(layer, x1, y1, z1, color, u1, v1, lc);
+	}
+}
+function spriteU(sp, t) { return fr(sp.u0 + fr(fr(sp.u1 - sp.u0) * t)); }
+function spriteV(sp, t) { return fr(sp.v0 + fr(fr(sp.v1 - sp.v0) * t)); }
+
+function tesselateFluid(sid, cell, xi, yi, zi) {
+	curFluidTag = tagOn && sid < tagFluid.length ? tagFluid[sid] | FLUID_FACE : 0;
+	var group = sFluidGroup[sid];
+	var cD = cell - HH, cU = cell + HH, cN = cell - H, cS = cell + H, cW = cell - 1, cE = cell + 1;
+	var sD = states[cD], sU = states[cU], sN = states[cN], sS = states[cS], sW = states[cW], sE = states[cE];
+	// isFaceOccludedBySelf(state, direction) = isFaceOccludedByState(direction.getOpposite(), 1.0F, state)
+	var renderUp = sFluidGroup[sU] !== group;
+	var renderDown = sFluidGroup[sD] !== group && !fluidOccluded(1, 1, sid) && !fluidOccluded(0, MAX_FLUID_HEIGHT, sD);
+	var renderNorth = sFluidGroup[sN] !== group && !fluidOccluded(3, 1, sid) && !fluidOccluded(2, 1, sN);
+	var renderSouth = sFluidGroup[sS] !== group && !fluidOccluded(2, 1, sid) && !fluidOccluded(3, 1, sS);
+	var renderWest = sFluidGroup[sW] !== group && !fluidOccluded(5, 1, sid) && !fluidOccluded(4, 1, sW);
+	var renderEast = sFluidGroup[sE] !== group && !fluidOccluded(4, 1, sid) && !fluidOccluded(5, 1, sE);
+	if (!(renderUp || renderDown || renderEast || renderWest || renderNorth || renderSouth)) { return; }
+	var model = fluidModels[sFluidModel[sid]];
+	if (!model) { declined = "fluid model for " + sNames[sid]; return; }
+	var still = model.sprites[0], flowing = model.sprites[1], overlay = model.sprites[2];
+	if (still.id) { sprites.add(still.id); }
+	if (flowing.id) { sprites.add(flowing.id); }
+	if (model.overlay && overlay.id) { sprites.add(overlay.id); }
+	var layer = model.layer, tint = -1;
+	if (model.tint) {
+		var ex = cellExtra[xi | zi << 4 | yi << 8];
+		if (ex < 0) { declined = "missing fluid tint for " + sNames[sid]; return; }
+		var exFlags = exI[ex] >> 16 & 255, colours = exI[ex] >>> 24 & 255;
+		tint = exI[ex + 1 + ((exFlags & EX_OFFSET) ? 3 : 0) + ((exFlags & EX_SEED) ? 2 : 0) + colours - 1];
+	}
+	var heightSelf = fluidHeight(group, sid, cell), hNE, hNW, hSE, hSW;
+	if (heightSelf >= 1) {
+		hNE = 1; hNW = 1; hSE = 1; hSW = 1;
+	} else {
+		var hN = fluidHeight(group, sN, cN), hS = fluidHeight(group, sS, cS), hE = fluidHeight(group, sE, cE), hW = fluidHeight(group, sW, cW);
+		hNE = averageHeight(group, heightSelf, hN, hE, cN + 1);
+		hNW = averageHeight(group, heightSelf, hN, hW, cN - 1);
+		hSE = averageHeight(group, heightSelf, hS, hE, cS + 1);
+		hSW = averageHeight(group, heightSelf, hS, hW, cS - 1);
+	}
+	var x = xi, y = yi, z = zi;
+	var bottomOffs = renderDown ? OFFS : 0;
+	var x1 = fr(x + 1), z1 = fr(z + 1);
+	if (renderUp && !fluidOccluded(1, Math.min(Math.min(hNW, hSW), Math.min(hSE, hNE)), sU)) {
+		hNW = fr(hNW - OFFS); hSW = fr(hSW - OFFS); hSE = fr(hSE - OFFS); hNE = fr(hNE - OFFS);
+		fluidFlow(sid, cell);
+		var u00, u01, u10, u11, v00, v01, v10, v11;
+		if (flowX === 0 && flowZ === 0) {
+			u00 = still.u0; v00 = still.v0; u01 = u00; v01 = still.v1; u10 = still.u1; v10 = v01; u11 = u10; v11 = v00;
+		} else {
+			var angle = fr(fr(mthAtan2(flowZ, flowX)) - fr(Math.PI / 2));
+			var s = fr(mthSin(angle) * 0.25), c = fr(mthCos(angle) * 0.25);
+			u00 = spriteU(flowing, fr(0.5 + fr(fr(-c) - s))); v00 = spriteV(flowing, fr(0.5 + fr(fr(-c) + s)));
+			u01 = spriteU(flowing, fr(0.5 + fr(fr(-c) + s))); v01 = spriteV(flowing, fr(0.5 + fr(c + s)));
+			u10 = spriteU(flowing, fr(0.5 + fr(c + s))); v10 = spriteV(flowing, fr(0.5 + fr(c - s)));
+			u11 = spriteU(flowing, fr(0.5 + fr(c - s))); v11 = spriteV(flowing, fr(0.5 + fr(fr(-c) - s)));
+		}
+		var topLight = fluidLight(cell), topColor = scaleRGB(tint, cardinal[1]);
+		// FluidState.shouldRenderBackwardUpFace(level, pos.above())
+		var back = false;
+		for (var bz = -1; bz <= 1 && !back; bz++) {
+			for (var bx = -1; bx <= 1; bx++) {
+				var bs = states[cU + bx + bz * H];
+				if (sFluidGroup[bs] !== group && (sFlags[bs] & F_SOLID_RENDER) === 0) { back = true; break; }
+			}
+		}
+		fluidFace(layer, fr(x + 0), fr(y + hNW), fr(z + 0), u00, v00, fr(x + 0), fr(y + hSW), z1, u01, v01,
+			x1, fr(y + hSE), z1, u10, v10, x1, fr(y + hNE), fr(z + 0), u11, v11, topColor, topLight, back);
+	}
+	if (renderDown) {
+		var yb = fr(y + bottomOffs);
+		fluidFace(layer, x, yb, z, still.u0, still.v0, x1, yb, z, still.u1, still.v0, x1, yb, z1, still.u1, still.v1,
+			x, yb, z1, still.u0, still.v1, scaleRGB(tint, cardinal[0]), fluidLight(cD), false);
+	}
+	var sideLight = fluidLight(cell);
+	for (var hi = 0; hi < 4; hi++) {
+		var faceDir = HORIZ[hi], hh0, hh1, fx0, fz0, fx1, fz1, cond, faceState;
+		if (faceDir === 2) {
+			hh0 = hNW; hh1 = hNE; fx0 = x; fx1 = x1; fz0 = fr(z + OFFS); fz1 = fz0; cond = renderNorth; faceState = sN;
+		} else if (faceDir === 3) {
+			hh0 = hSE; hh1 = hSW; fx0 = x1; fx1 = x; fz0 = fr(z1 - OFFS); fz1 = fz0; cond = renderSouth; faceState = sS;
+		} else if (faceDir === 4) {
+			hh0 = hSW; hh1 = hNW; fx0 = fr(x + OFFS); fx1 = fx0; fz0 = z1; fz1 = z; cond = renderWest; faceState = sW;
+		} else {
+			hh0 = hNE; hh1 = hSE; fx0 = fr(x1 - OFFS); fx1 = fx0; fz0 = z; fz1 = z1; cond = renderEast; faceState = sE;
+		}
+		if (cond && !fluidOccluded(faceDir, Math.max(hh0, hh1), faceState)) {
+			var sprite = flowing, isOverlay = false;
+			if (model.overlay && (sFlags[faceState] & F_OVERLAY_NEIGHBOUR)) { sprite = overlay; isOverlay = true; }
+			var su0 = spriteU(sprite, 0), su1 = spriteU(sprite, 0.5);
+			var sv01 = spriteV(sprite, fr(fr(1 - hh0) * 0.5)), sv02 = spriteV(sprite, fr(fr(1 - hh1) * 0.5)), sv1 = spriteV(sprite, 0.5);
+			var shadeSide = faceDir < 4 ? cardinal[2] : cardinal[4];
+			var faceColor = scaleRGB(tint, fr(cardinal[1] * shadeSide));
+			var yb2 = fr(y + bottomOffs);
+			fluidFace(layer, fx0, fr(y + hh0), fz0, su0, sv01, fx1, fr(y + hh1), fz1, su1, sv02, fx1, yb2, fz1, su1, sv1,
+				fx0, yb2, fz0, su0, sv1, faceColor, sideLight, !isOverlay);
+		}
+	}
+}
+
+// ---- VisGraph ------------------------------------------------------------------------------------
+
+var visBits = new Uint8Array(4096), visQueue = new Int32Array(4096), visEdges = null;
+function visResolve(opaque, out) {
+	if (opaque < 256) { out[0] = -1; out[1] = 15; return; }
+	out[0] = 0; out[1] = 0;
+	if (opaque === 4096) { return; }
+	if (visEdges === null) {
+		visEdges = new Int32Array(1352);
+		var n = 0;
+		for (var ex = 0; ex < 16; ex++) { for (var ey = 0; ey < 16; ey++) { for (var ez = 0; ez < 16; ez++) {
+			if (ex === 0 || ex === 15 || ey === 0 || ey === 15 || ez === 0 || ez === 15) { visEdges[n++] = ex | ey << 8 | ez << 4; }
+		} } }
+	}
+	for (var e = 0; e < 1352; e++) {
+		var startIndex = visEdges[e];
+		if (visBits[startIndex]) { continue; }
+		var faces = 0, head = 0, tail = 0;
+		visQueue[tail++] = startIndex; visBits[startIndex] = 1;
+		while (head < tail) {
+			var index = visQueue[head++];
+			var x = index & 15, y = index >> 8 & 15, z = index >> 4 & 15;
+			if (x === 0) { faces |= 16; } else if (x === 15) { faces |= 32; }
+			if (y === 0) { faces |= 1; } else if (y === 15) { faces |= 2; }
+			if (z === 0) { faces |= 4; } else if (z === 15) { faces |= 8; }
+			if (y !== 0 && !visBits[index - 256]) { visBits[index - 256] = 1; visQueue[tail++] = index - 256; }
+			if (y !== 15 && !visBits[index + 256]) { visBits[index + 256] = 1; visQueue[tail++] = index + 256; }
+			if (z !== 0 && !visBits[index - 16]) { visBits[index - 16] = 1; visQueue[tail++] = index - 16; }
+			if (z !== 15 && !visBits[index + 16]) { visBits[index + 16] = 1; visQueue[tail++] = index + 16; }
+			if (x !== 0 && !visBits[index - 1]) { visBits[index - 1] = 1; visQueue[tail++] = index - 1; }
+			if (x !== 15 && !visBits[index + 1]) { visBits[index + 1] = 1; visQueue[tail++] = index + 1; }
+		}
+		for (var d1 = 0; d1 < 6; d1++) {
+			if (!(faces >> d1 & 1)) { continue; }
+			for (var d2 = 0; d2 < 6; d2++) {
+				if (faces >> d2 & 1) {
+					var bit = d1 + d2 * 6;
+					if (bit < 32) { out[0] |= 1 << bit; } else { out[1] |= 1 << (bit - 32); }
+				}
+			}
+		}
+	}
+}
+
+// ---- job -----------------------------------------------------------------------------------------
+
+var visOut = new Int32Array(2);
+function runJob(buf) {
+	var t0 = performance.now();
+	var head = new Int32Array(buf, 0, 16), headF = new Float32Array(buf, 0, 16);
+	var jobId = head[1], jobEpoch = head[2], flags = head[3];
+	var halo = head[14] || 18;
+	H = halo; HH = H * H; PAD = (H - 16) >> 1;
+	var cells = H * H * H;
+	states = new Uint16Array(buf, 64, cells);
+	light = new Uint8Array(buf, 64 + cells * 2, cells);
+	var extraAt = 64 + cells * 3, extraBytes = head[13];
+	exI = new Int32Array(buf, extraAt, extraBytes >> 2);
+	exF = new Float32Array(buf, extraAt, extraBytes >> 2);
+	ao = (flags & 1) !== 0;
+	declined = "";
+	if (jobEpoch !== epoch) { declined = "epoch " + jobEpoch + " != " + epoch; }
+	if (ao && PAD < 2) { declined = "smooth lighting needs a halo of 2"; }
+	var i, ox = head[10], oy = head[11], oz = head[12];
+	for (i = 0; i < 6; i++) { cardinal[i] = headF[4 + i]; grayByDir[i] = gray(cardinal[i]); }
+	cellExtra.fill(-1);
+	for (i = 0; i < exI.length;) {
+		var w = exI[i], exFlags = w >> 16 & 255, colours = w >>> 24 & 255;
+		cellExtra[w & 65535] = i;
+		i += 1 + ((exFlags & EX_OFFSET) ? 3 : 0) + ((exFlags & EX_SEED) ? 2 : 0) + colours;
+	}
+	OUT_N[0] = 0; OUT_N[1] = 0; OUT_N[2] = 0;
+	sprites.clear();
+	visBits.fill(0);
+	var opaque = 0;
+	if (!declined) {
+		for (var z = 0; z < 16 && !declined; z++) {
+			for (var y = 0; y < 16 && !declined; y++) {
+				var cell = ((y + PAD) * H + (z + PAD)) * H + PAD;
+				for (var x = 0; x < 16; x++, cell++) {
+					var sid = states[cell];
+					if (!sKnown[sid]) { declined = "undefined state " + sid; break; }
+					var fl = sFlags[sid];
+					if (fl & F_AIR) { continue; }
+					if (fl & F_SOLID_RENDER) { visBits[x | y << 8 | z << 4] = 1; opaque++; }
+					if (sFluidGroup[sid] !== 0) { tesselateFluid(sid, cell, x, y, z); }
+					if (fl & F_MODEL) { tesselateBlock(sid, cell, x, y, z, ox, oy, oz); }
+					if (declined) { break; }
+				}
+			}
+		}
+	}
+	var out, oh;
+	if (declined) {
+		out = new ArrayBuffer(64);
+		oh = new Int32Array(out);
+		oh[0] = 2; oh[1] = jobId; oh[2] = jobEpoch; oh[3] = 1;
+		postMessage({ declined: declined, job: jobId });
+		postMessage(out, [out]);
+		return;
+	}
+	visResolve(opaque, visOut);
+	var animated = sprites.size, n0 = OUT_N[0], n1 = OUT_N[1], n2 = OUT_N[2];
+	out = new ArrayBuffer(64 + animated * 4 + (n0 + n1 + n2) * 4);
+	oh = new Int32Array(out);
+	oh[0] = 2; oh[1] = jobId; oh[2] = jobEpoch; oh[3] = 0;
+	oh[4] = visOut[0]; oh[5] = visOut[1];
+	oh[6] = n0 * 4; oh[7] = n1 * 4; oh[8] = n2 * 4;
+	oh[9] = animated;
+	var p = 16;
+	sprites.forEach(function (id) { oh[p++] = id; });
+	if (n0) { oh.set(OUT_I[0].subarray(0, n0), p); p += n0; }
+	if (n1) { oh.set(OUT_I[1].subarray(0, n1), p); p += n1; }
+	if (n2) { oh.set(OUT_I[2].subarray(0, n2), p); }
+	oh[11] = Math.round((performance.now() - t0) * 1000);
+	postMessage(out, [out]);
+}
+
+if (typeof self !== "undefined" && typeof postMessage === "function" && typeof importScripts === "function") {
+	initTrig();
+	self.onmessage = function (e) {
+		var buf = e.data;
+		if (!(buf instanceof ArrayBuffer)) { return; }
+		var kind = new Int32Array(buf, 0, 2);
+		if (kind[0] === 2) {
+			try {
+				runJob(buf);
+			} catch (err) {
+				var out = new ArrayBuffer(64), oh = new Int32Array(out), job = new Int32Array(buf, 0, 3);
+				oh[0] = 2; oh[1] = job[1]; oh[2] = job[2]; oh[3] = 2;
+				postMessage({ declined: "kernel error: " + (err && err.stack || err), job: job[1] });
+				postMessage(out, [out]);
+			}
+		} else if (kind[0] === 1) {
+			if (kind[1] === epoch) { readDefs(buf); }
+		} else if (kind[0] === 3) {
+			epoch = kind[1];
+			resetDefs();
+		} else if (kind[0] === 4) {
+			readTags(buf);
+		}
+	};
+	postMessage({ ready: true, caps: KERNEL_CAPS, capsHalo2: KERNEL_CAPS_HALO2, tags: true });
+}
+
+if (typeof module !== "undefined") {
+	// node test hook (scripts/phone_bench/mesh_kernel_test.mjs)
+	module.exports = {
+		mthSeed: function (x, y, z) { mthSeed(x, y, z); return [seedLo, seedHi]; },
+		rngSetSeed: rngSetSeed, rngNext: rngNext, rngNextInt: rngNextInt,
+		initTrig: initTrig, mthAtan2: mthAtan2, mthSin: mthSin, mthCos: mthCos, fastInvSqrt: fastInvSqrt
+	};
+}
+</script>
+<script>
+window.__twitcraftMeshWorkerUrl = URL.createObjectURL(new Blob([document.getElementById("mesh-worker-src").textContent], {type: "text/javascript"}));
+</script>
+<script>
+/*
+ * minecraft_blobstore.js -- one IndexedDB Blob for the offline asset bundle, plus the
+ * warm-boot "already in the store, don't re-inflate" decision.
+ *
+ * SINGLE SOURCE OF TRUTH. Inlined verbatim into the offline shell by
+ * scripts/make_offline_html2.py (so it is installed before the engine is eval'd,
+ * and long before any Java runs), and require()'d by
+ * scripts/minecraft_blobstore_selfcheck.js. No dependency, no build step, no framework.
+ *
+ * WHY ONE BLOB, NOT ONE PER FILE. WebPackResources already slices the flat
+ * concatenated bundle in memory, zero-copy, by (offset,length) from the index.
+ * Per-file IDB records would add ~19k keys and ~19k async gets for no gain and
+ * would break the synchronous slice path. The store holds exactly the bytes
+ * WebPackResources.jsBundle needs -- the whole inflated bundle, one value.
+ * ponytail: single blob, single slot. Upgrade to per-file records only if we
+ * ever lazy-load individual assets asynchronously off the bundle -- that needs
+ * an async read path in WebPackResources (a relink), not just this store.
+ *
+ * SYNC-VS-ASYNC. IndexedDB is async; the per-slice read path in WebPackResources
+ * is synchronous and must stay so (its callers -- SoundManager, texture load,
+ * Language's static init -- are all synchronous engine code we do not own). We
+ * resolve this by touching IDB EXACTLY ONCE, inside the boot promise chain,
+ * BEFORE the engine reads the bundle: hydrateAssets() awaits the store and hands
+ * WebPackResources a fully-resident Uint8Array via window.__minecraftAssetsBinRaw. The
+ * async boundary lives entirely in boot; the hot read path is unchanged.
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module !== "undefined" && module.exports) { module.exports = api; }
+  if (typeof root !== "undefined") {
+    // Offline shell: install the globals the boot chain calls by name.
+    root.__minecraftHydrateAssets = api.hydrateAssets;
+    root.__minecraftInstallBlobStore = function () {
+      if (!root.__minecraftBlobStore && typeof root.indexedDB !== "undefined" && root.indexedDB) {
+        try { root.__minecraftBlobStore = api.idbBackend(root.indexedDB, "minecraft-assets", "blobs"); }
+        catch (e) { root.__minecraftBlobStore = null; }
+      }
+      return root.__minecraftBlobStore || null;
+    };
+    // Served-mode primitive (see WebBlobAssetStore.java): if this build's bundle
+    // is already cached, set __minecraftAssetsBinRaw before the continuation runs, so a
+    // warm served boot reuses the zero-copy fast path instead of a sync XHR. The
+    // continuation ALWAYS runs (cold boot falls straight through).
+    root.__minecraftHydrateThen = function (key, continuation) {
+      api.hydrateThen(root, key, continuation);
+    };
+    // IPFS single-file: the big payloads live on IPFS, are fetched ONCE into a
+    // MULTI-slot store (one Blob per CID) and read from cache on every later boot
+    // (offline). Separate DB from the embedded path's single-slot "minecraft-assets" so
+    // the two never evict each other.
+    root.__minecraftInstallIpfsStore = function () {
+      if (!root.__minecraftIpfsStore && typeof root.indexedDB !== "undefined" && root.indexedDB) {
+        try { root.__minecraftIpfsStore = api.idbBackendMulti(root.indexedDB, "minecraft-ipfs", "blobs"); }
+        catch (e) { root.__minecraftIpfsStore = null; }
+      }
+      return root.__minecraftIpfsStore || null;
+    };
+    // Served HTTP shards (1.8.8 EPK model): same multi-slot Blob store, different
+    // DB so a CID-keyed IPFS cache and a sha-keyed HTTP cache never evict each other.
+    root.__minecraftInstallWebStore = function () {
+      if (!root.__minecraftWebStore && typeof root.indexedDB !== "undefined" && root.indexedDB) {
+        try { root.__minecraftWebStore = api.idbBackendMulti(root.indexedDB, "minecraft-web", "blobs"); }
+        catch (e) { root.__minecraftWebStore = null; }
+      }
+      return root.__minecraftWebStore || null;
+    };
+    root.__minecraftFetchThenCache = api.fetchThenCache;
+    root.__minecraftPruneStore = api.prune;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  function req(r) {
+    return new Promise(function (resolve, reject) {
+      r.onsuccess = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+    });
+  }
+
+  function open(idb, dbName, storeName) {
+    return new Promise(function (resolve, reject) {
+      var o = idb.open(dbName, 1);
+      o.onupgradeneeded = function () {
+        var db = o.result;
+        if (!db.objectStoreNames.contains(storeName)) { db.createObjectStore(storeName); }
+      };
+      o.onsuccess = function () { resolve(o.result); };
+      o.onerror = function () { reject(o.error); };
+    });
+  }
+
+  /*
+   * The store contract: async key -> bytes persistence, {get,put,clear}.
+   *
+   * Values are stored as Blobs. A Blob is an off-heap handle the browser may
+   * keep on disk rather than resident in the JS heap -- so the ~17 MB bundle
+   * need not sit on the heap between boots (the "off the fake heap" ask). It is
+   * read back to a resident Uint8Array only at hydrate time, for the sync slice.
+   */
+  function idbBackend(idb, dbName, storeName) {
+    return {
+      get: function (key) {
+        return open(idb, dbName, storeName).then(function (db) {
+          var tx = db.transaction(storeName, "readonly");
+          return req(tx.objectStore(storeName).get(key)).then(function (v) {
+            db.close();
+            if (v === undefined || v === null) { return null; }
+            if (typeof Blob !== "undefined" && v instanceof Blob) {
+              return v.arrayBuffer().then(function (b) { return new Uint8Array(b); });
+            }
+            return v instanceof Uint8Array ? v : new Uint8Array(v);
+          });
+        });
+      },
+      put: function (key, bytes) {
+        return open(idb, dbName, storeName).then(function (db) {
+          return new Promise(function (resolve, reject) {
+            var tx = db.transaction(storeName, "readwrite");
+            var os = tx.objectStore(storeName);
+            // Single slot: a new build replaces the old bundle, so storage stays
+            // bounded no matter how many times the artifact is re-baked.
+            os.clear();
+            os.put((typeof Blob !== "undefined") ? new Blob([bytes]) : bytes, key);
+            tx.oncomplete = function () { db.close(); resolve(); };
+            tx.onerror = function () { db.close(); reject(tx.error); };
+            tx.onabort = function () { db.close(); reject(tx.error); };
+          });
+        });
+      },
+      clear: function () {
+        return open(idb, dbName, storeName).then(function (db) {
+          return new Promise(function (resolve, reject) {
+            var tx = db.transaction(storeName, "readwrite");
+            tx.objectStore(storeName).clear();
+            tx.oncomplete = function () { db.close(); resolve(); };
+            tx.onerror = function () { db.close(); reject(tx.error); };
+          });
+        });
+      }
+    };
+  }
+
+  /*
+   * Multi-slot sibling of idbBackend for the IPFS path: one Blob per CID, keyed by
+   * the CID. put() does NOT clear -- several payloads (engine, assets, objects,
+   * index, meta) coexist. A CID is content-addressed and immutable, so a hit is
+   * always the right bytes and needs no build-key invalidation; prune() (below)
+   * drops CIDs absent from the current manifest so a rebuild does not leak the old
+   * build's blobs. get() reads a Blob back to a resident Uint8Array, same as the
+   * single-slot backend.
+   */
+  function idbBackendMulti(idb, dbName, storeName) {
+    return {
+      get: function (key) {
+        return open(idb, dbName, storeName).then(function (db) {
+          var tx = db.transaction(storeName, "readonly");
+          return req(tx.objectStore(storeName).get(key)).then(function (v) {
+            db.close();
+            if (v === undefined || v === null) { return null; }
+            if (typeof Blob !== "undefined" && v instanceof Blob) {
+              return v.arrayBuffer().then(function (b) { return new Uint8Array(b); });
+            }
+            return v instanceof Uint8Array ? v : new Uint8Array(v);
+          });
+        });
+      },
+      put: function (key, bytes) {
+        return open(idb, dbName, storeName).then(function (db) {
+          return new Promise(function (resolve, reject) {
+            var tx = db.transaction(storeName, "readwrite");
+            tx.objectStore(storeName).put((typeof Blob !== "undefined") ? new Blob([bytes]) : bytes, key);
+            tx.oncomplete = function () { db.close(); resolve(); };
+            tx.onerror = function () { db.close(); reject(tx.error); };
+            tx.onabort = function () { db.close(); reject(tx.error); };
+          });
+        });
+      },
+      keys: function () {
+        return open(idb, dbName, storeName).then(function (db) {
+          var tx = db.transaction(storeName, "readonly");
+          return req(tx.objectStore(storeName).getAllKeys()).then(function (ks) {
+            db.close();
+            return ks || [];
+          });
+        });
+      },
+      del: function (key) {
+        return open(idb, dbName, storeName).then(function (db) {
+          return new Promise(function (resolve, reject) {
+            var tx = db.transaction(storeName, "readwrite");
+            tx.objectStore(storeName).delete(key);
+            tx.oncomplete = function () { db.close(); resolve(); };
+            tx.onerror = function () { db.close(); reject(tx.error); };
+            tx.onabort = function () { db.close(); reject(tx.error); };
+          });
+        });
+      }
+    };
+  }
+
+  /*
+   * THE warm-boot skip. Returns the bundle bytes and calls coldInflate() ONLY
+   * when the store has no entry for `key`. On a hit, coldInflate is never called
+   * -- the baked p-assets payload is never base64-decoded and never inflated.
+   *
+   * Defensive at every boundary: a missing/broken store, a rejected get, or a
+   * corrupt (empty) cached value all fall through to a cold inflate, so a bad
+   * cache degrades to today's behaviour instead of a dead boot. The put is
+   * fire-and-forget -- a failed write must never fail the boot.
+   */
+  function hydrateAssets(store, key, coldInflate) {
+    if (!store) { return Promise.resolve(coldInflate()); }
+    return Promise.resolve()
+      .then(function () { return store.get(key); })
+      .catch(function () { return null; })
+      .then(function (cached) {
+        if (cached && cached.length) { return cached; }   // WARM: already in the blob store
+        return Promise.resolve(coldInflate()).then(function (bytes) {
+          try { Promise.resolve(store.put(key, bytes)).catch(function () {}); } catch (e) {}
+          return bytes;
+        });
+      });
+  }
+
+  /*
+   * Served-mode warm hydrate. Sets root.__minecraftAssetsBinRaw from the store when
+   * this build's bundle is cached, then runs the continuation (which starts the
+   * engine / calls preload). The continuation runs on EVERY path -- no store, a
+   * rejected get, or a cold miss all fall straight through to a normal boot, so
+   * the store can never wedge startup.
+   */
+  function hydrateThen(root, key, continuation) {
+    var done = function () { try { continuation(); } catch (e) {} };
+    var store = (root && root.__minecraftInstallBlobStore) ? root.__minecraftInstallBlobStore() : null;
+    if (!store) { done(); return; }
+    Promise.resolve().then(function () { return store.get(key); })
+      .then(function (cached) { if (cached && cached.length) { root.__minecraftAssetsBinRaw = cached; } })
+      .catch(function () {})
+      .then(done);
+  }
+
+  /*
+   * IPFS fetch-then-cache. Cache-first: a stored blob returns immediately and
+   * offline. On a miss, each url is tried in order (gateway fallback) until one
+   * yields bytes, which are persisted under `key` (the CID) and returned. With
+   * opts.decompress the response is piped through DecompressionStream("gzip") WHILE
+   * downloading -- the compressed copy is never held whole -- and the DECOMPRESSED
+   * bytes are what gets cached, so a warm boot skips inflate too.
+   *
+   * Defensive like hydrateAssets: a missing store just means no cache (always
+   * fetch); a failed put never fails the boot. Only "every gateway failed" rejects,
+   * because without the bytes there is no boot.
+   */
+  function fetchThenCache(store, key, urls, opts) {
+    opts = opts || {};
+    return Promise.resolve(store ? store.get(key) : null)
+      .catch(function () { return null; })
+      .then(function (cached) {
+        if (cached && cached.length) { return cached; }
+        return fetchFirst(urls, 0, !!opts.decompress).then(function (bytes) {
+          if (store) { try { Promise.resolve(store.put(key, bytes)).catch(function () {}); } catch (e) {} }
+          return bytes;
+        });
+      });
+  }
+
+  // Time-to-first-headers budget per gateway. The public IPFS gateway list is a
+  // graveyard of half-dead hosts: a request to one that is down does not fail fast,
+  // it *hangs* (TCP connect stalls, or the gateway accepts then never responds) --
+  // for the browser's multi-minute default. Without this, "fallback to the next
+  // gateway" never fires: the boot just freezes on the first dead one. So the list
+  // is only genuinely multi-gateway *because* we abandon a silent gateway quickly
+  // and move on. 12s is generous for a live gateway to return headers; a slow cold
+  // DHT lookup that beats it then streams the body freely (timer is cleared below).
+  var GATEWAY_TIMEOUT_MS = 12000;
+
+  function fetchFirst(urls, i, decompress) {
+    if (!urls || i >= urls.length) { return Promise.reject(new Error("no gateway succeeded")); }
+    return fetchOne(urls[i], decompress).catch(function (e) {
+      if (i + 1 >= urls.length) { throw e; }
+      return fetchFirst(urls, i + 1, decompress);
+    });
+  }
+
+  function fetchOne(url, decompress) {
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, GATEWAY_TIMEOUT_MS) : null;
+    return fetch(url, ctrl ? { signal: ctrl.signal } : undefined).then(function (res) {
+      // Headers arrived -> this gateway is alive. Stop the abort timer so a big
+      // payload (objects.bin.gz is ~150 MB) can stream without the *header* budget
+      // killing it mid-download.
+      // ponytail: guards time-to-headers, not a mid-body stall. A gateway that
+      // returns 200 then wedges mid-stream still hangs. Rare vs. the connect-hang
+      // this fixes; upgrade path if it bites = a body-progress watchdog (abort when
+      // no chunk arrives for N s) in the arrayBuffer() reader.
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (!res.ok) { throw new Error("HTTP " + res.status + " for " + url); }
+      var stream = res.body;
+      if (decompress) {
+        if (typeof DecompressionStream === "undefined") { throw new Error("DecompressionStream unavailable"); }
+        stream = res.body.pipeThrough(new DecompressionStream("gzip"));
+      }
+      return new Response(stream).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+    }).catch(function (e) {
+      if (timer) { clearTimeout(timer); timer = null; }
+      throw e;
+    });
+  }
+
+  /*
+   * Drop cached blobs whose key is not in `keep` (the current manifest's CIDs), so
+   * a rebuild -- which mints new CIDs -- does not leave the old build's ~200 MB
+   * behind forever. Best-effort: a store without keys()/del(), or any failure, is a
+   * no-op, never a boot failure.
+   */
+  function prune(store, keep) {
+    if (!store || !store.keys || !store.del) { return Promise.resolve(); }
+    var set = {};
+    for (var i = 0; i < keep.length; i++) { set[keep[i]] = true; }
+    return Promise.resolve(store.keys()).then(function (ks) {
+      var dels = [];
+      for (var j = 0; j < ks.length; j++) {
+        if (!set[ks[j]]) { dels.push(store.del(ks[j])); }
+      }
+      return Promise.all(dels);
+    }).catch(function () {});
+  }
+
+  /*
+   * Test backend: a Map with the same async contract, so the node self-check
+   * exercises hydrateAssets and the single-slot rule without a browser IDB.
+   */
+  function mapBackend() {
+    var m = new Map();
+    return {
+      get: function (k) { return Promise.resolve(m.has(k) ? m.get(k) : null); },
+      put: function (k, v) { m.clear(); m.set(k, v); return Promise.resolve(); },
+      clear: function () { m.clear(); return Promise.resolve(); },
+      _map: m
+    };
+  }
+
+  return { idbBackend: idbBackend, idbBackendMulti: idbBackendMulti, hydrateAssets: hydrateAssets,
+           hydrateThen: hydrateThen, fetchThenCache: fetchThenCache, prune: prune, mapBackend: mapBackend };
+});
+
+</script>
+<script>
+/*
+ * twitcraft-net.js: the built-in relay table and the reachability check. Loaded before the engine.
+ *
+ * The engine names built-in relays only by placeholder (wss://relay-N.invalid/socket/, see
+ * RelayStore.java) and shows them as "Relay N". Their real hosts live here, encoded, and are
+ * decoded on demand inside this closure: only for the socket or request that is about to open
+ * (u), never into a global, localStorage, or a log line.
+ *
+ * Every relay (built-in and player-added) is probed once at load and again whenever the Relays
+ * screen asks: an HTTPS GET of /health (which also says whether the relay offers WebRTC, Method 1)
+ * plus a WebSocket handshake (Method 2). A relay that answers neither is "fail" and the Relays
+ * screen greys it out; Auto picks the first one that answered.
+ *
+ * Edit the table with scripts/encode_relays.py, not by hand.
+ */
+(function () {
+	"use strict";
+
+	// @@RELAYS-BEGIN generated by scripts/encode_relays.py
+	var K = "nWvT1oFL+1T90wD++DGr2Q==";
+	var T = ["4TDljtH4Ket8qEjQscJ+AQ==", "KKblWK5L6RFe/mjp3XCZ", "14KrM4NlXPJmJf7uExw=", "N6BipYOzNU+ylZG6bT4b", "hGqdgc3YDmURMKZ/6CPYbkyn0oK8Yg==", "qtp9owROGrNjj2nP3WClGA==", "fKXOaftqV9ZZpd547KRyDrg="];
+	// @@RELAYS-END
+
+	var CUSTOM_KEY = "minecraft_web:relays.custom";
+	var LEGACY_KEY = "minecraft_web:relays";
+	var TOKEN_KEY = "minecraft_web:relay.token";
+	var PROBE_MS = 7000;
+	var PLACEHOLDER = /^(wss?):\/\/relay-(\d{1,3})\.invalid(?=[\/?#:]|$)/i;
+
+	function bytes(b64) {
+		var s = atob(b64), out = new Uint8Array(s.length);
+		for (var i = 0; i < s.length; i++) { out[i] = s.charCodeAt(i); }
+		return out;
+	}
+	var key = K ? bytes(K) : new Uint8Array(1);
+
+	/** "wss://host[:port]" of built-in relay i (0-based). */
+	function base(i) {
+		var d = bytes(T[i]), out = "";
+		for (var j = 0; j < d.length; j++) {
+			out += String.fromCharCode(d[j] ^ key[(j + i * 7) % key.length] ^ ((j * 29 + 11) & 255));
+		}
+		return out;
+	}
+
+	function unmask(url) {
+		url = String(url);
+		var m = PLACEHOLDER.exec(url);
+		if (!m) { return url; }
+		var n = +m[2];
+		if (n < 1 || n > T.length) { return url; }
+		return base(n - 1) + url.slice(m[0].length);
+	}
+
+	function authority(url) {
+		var m = /^[a-z]+:\/\/([^\/?#]+)/i.exec(String(url).trim());
+		return m ? m[1].toLowerCase() : "";
+	}
+
+	/** A typed-in or stored URL that points at a built-in relay becomes its placeholder. */
+	function alias(url) {
+		url = String(url).trim();
+		var host = authority(url);
+		if (!host) { return url; }
+		for (var i = 0; i < T.length; i++) {
+			if (authority(base(i)) === host) {
+				return url.replace(/^[a-z]+:\/\/[^\/?#]+/i, "wss://relay-" + (i + 1) + ".invalid");
+			}
+		}
+		return url;
+	}
+
+	/** Same canonical form as RelayStore.normalize: scheme ws/wss, lower-case authority, /socket/. */
+	function normalize(url) {
+		var m = /^(https?|wss?):\/\/([^\/?#@]+)(\/|\/socket\/?)?$/i.exec(String(url || "").trim());
+		if (!m) { return ""; }
+		var scheme = m[1].toLowerCase();
+		scheme = scheme === "http" ? "ws" : scheme === "https" ? "wss" : scheme;
+		return scheme + "://" + m[2].toLowerCase() + "/socket/";
+	}
+
+	var status = Object.create(null);
+	var methods = Object.create(null);
+	var generation = Object.create(null);
+	var ping = Object.create(null);
+
+	function withTimeout(promise, ms) {
+		return new Promise(function (ok) {
+			var timer = setTimeout(function () { ok(null); }, ms);
+			promise.then(function (v) { clearTimeout(timer); ok(v); }, function () { clearTimeout(timer); ok(null); });
+		});
+	}
+
+	/**
+	 * GET /health twice: the first opens the connection (DNS, TCP, TLS), the second reuses it, so
+	 * its time is close to one round trip -- the ping shown next to the relay.
+	 */
+	function healthCheck(real) {
+		if (typeof fetch !== "function") { return Promise.resolve(null); }
+		var http = real.replace(/^ws/i, "http").replace(/\/socket\/.*$/, "");
+		var ctl = typeof AbortController === "function" ? new AbortController() : null;
+		var get = function () {
+			return fetch(http + "/health", { cache: "no-store", credentials: "omit", signal: ctl ? ctl.signal : undefined })
+				.then(function (r) { return r.ok ? r.json() : null; });
+		};
+		var p = get().then(function (first) {
+			if (!first) { return null; }
+			var t0 = performance.now();
+			return get().then(function (second) {
+				first.ms = Math.max(1, Math.round(performance.now() - t0));
+				return second || first;
+			}, function () { return first; }).then(function (v) { v.ms = first.ms; return v; });
+		});
+		return withTimeout(p, PROBE_MS).then(function (v) { if (!v && ctl) { try { ctl.abort(); } catch (e) {} } return v; });
+	}
+
+	function socketCheck(real, token) {
+		return new Promise(function (ok) {
+			var ws, settled = false;
+			var done = function (v) {
+				if (settled) { return; }
+				settled = true;
+				clearTimeout(timer);
+				try { ws.close(); } catch (e) {}
+				ok(v);
+			};
+			var timer = setTimeout(function () { done(false); }, PROBE_MS);
+			try {
+				var url = real.replace(/[?#].*$/, "") + "?transport=websocket" + (token ? "&token=" + encodeURIComponent(token) : "");
+				ws = new WebSocket(url, "socket-v1");
+				ws.onopen = function () { done(true); };
+				ws.onerror = function () { done(false); };
+				ws.onclose = function () { done(false); };
+			} catch (e) {
+				done(false);
+			}
+		});
+	}
+
+	function probe(url, token) {
+		url = normalize(url);
+		if (!url) { return; }
+		var g = generation[url] = (generation[url] || 0) + 1;
+		status[url] = "checking";
+		methods[url] = "";
+		ping[url] = -1;
+		var real = unmask(url);
+		Promise.all([healthCheck(real), socketCheck(real, token)]).then(function (r) {
+			if (generation[url] !== g) { return; }
+			var health = r[0], viaSocket = r[1] === true;
+			var viaRtc = !!(health && health.ok && health.webrtc && typeof RTCPeerConnection === "function");
+			var got = [];
+			if (viaRtc) { got.push("1"); }
+			if (viaSocket) { got.push("2"); }
+			methods[url] = got.join("+");
+			ping[url] = health && health.ms > 0 ? health.ms : -1;
+			status[url] = viaRtc || viaSocket ? "ok" : "fail";
+		});
+	}
+
+	function storage(k) {
+		try { return window.localStorage.getItem(k) || ""; } catch (e) { return ""; }
+	}
+
+	/** Every relay the engine can list: the built-ins, then the player's (current and legacy keys). */
+	function knownRelays() {
+		var out = [];
+		for (var i = 1; i <= T.length; i++) { out.push("wss://relay-" + i + ".invalid/socket/"); }
+		(storage(CUSTOM_KEY) + "\n" + storage(LEGACY_KEY)).split("\n").forEach(function (line) {
+			var url = normalize(alias(line));
+			if (url && out.indexOf(url) < 0) { out.push(url); }
+		});
+		return out;
+	}
+
+	var api = {
+		c: function () { return T.length; },
+		s: function (u) { return status[normalize(u)] || ""; },
+		m: function (u) { return methods[normalize(u)] || ""; },
+		t: function (u) { var v = ping[normalize(u)]; return typeof v === "number" ? v : -1; },
+		p: function (list, token) {
+			String(list || "").split("\n").forEach(function (u) { if (u) { probe(u, token || ""); } });
+		},
+		u: unmask,
+		a: alias
+	};
+	try {
+		Object.defineProperty(globalThis, Symbol.for("net.minecraft.client.n"), { value: Object.freeze(api) });
+	} catch (e) {}
+
+	// First check right away, so Auto has an answer before the player reaches Multiplayer.
+	api.p(knownRelays().join("\n"), storage(TOKEN_KEY));
+})();
+
+</script>
+<script>
+/*
+ * twitcraft-shell.js: the page around the engine. Loaded in <head>, before the engine.
+ *
+ *  - Boot splash: Mojang-style red loading screen with real download progress.
+ *  - Frame boost: browsers throttle requestAnimationFrame for unfocused embeds, docked previews
+ *    and battery saver (17 fps measured). The engine's loading work runs once per frame, so while
+ *    a loading screen is up a frame also fires from a 20 ms timer if rAF has not come yet.
+ *  - Server links: /play/<server> and ?server=<addr> (the head script rewrites the path form).
+ *    window.__twitcraftServer is read by WebMain.quickPlay() to join straight from boot.
+ *  - Toasts.
+ *
+ * The engine reports state only through its log, so a few log lines are watched
+ * (see watchLog). Nothing here is needed for the game to run: every hook fails open.
+ */
+/*
+ * Uniform-range fix (Chromebooks, and any ANGLE-on-OpenGL browser): std140 blocks occupy a multiple
+ * of 16 bytes, and OpenGL drivers report that rounded size (SpriteAnimationInfo: 140 bytes of fields,
+ * 144 reported) while D3D and Vulkan report 140. WebGL rejects a draw whose bound range is smaller than
+ * the reported size, and the engine binds the exact field size, so on Intel/Mesa every sprite blit
+ * into the block and GUI atlases failed (INVALID_OPERATION) and blocks and buttons came out clear,
+ * and the Fog block (40 bytes, 48 reported) read as zeros, so the world was drawn fully fogged in
+ * sky colour. Round uniform ranges up to 16 bytes, and allocate non-vertex buffers in whole 16-byte
+ * rows so there is always room to.
+ */
+(function () {
+	"use strict";
+	if (typeof WebGL2RenderingContext === "undefined") return;
+	var P = WebGL2RenderingContext.prototype, bind = P.bindBufferRange, data = P.bufferData;
+	if (!bind || bind.__std140) return;
+	// Buffer sizes, asked once per buffer (getBufferParameter can wait on the GPU) and forgotten when the
+	// buffer is reallocated. Binding queries are answered by WebGL itself, so they cost nothing.
+	var sizes = new WeakMap();
+	var BINDING = { 0x8892: 0x8894, 0x8893: 0x8895, 0x8A11: 0x8A28, 0x8F36: 0x8F36, 0x8F37: 0x8F37, 0x88EB: 0x88ED, 0x88EC: 0x88EF, 0x8C8E: 0x8C8F };
+	var fixed = function (target, index, buffer, offset, size) {
+		if (target === 0x8A11 && buffer && (size & 15)) {
+			var padded = (size + 15) & ~15;
+			var r = bind.call(this, target, index, buffer, offset, size);
+			var total = sizes.get(buffer);
+			if (total === undefined) {
+				// bindBufferRange also binds the generic UNIFORM_BUFFER point, so this is the size of `buffer`.
+				total = this.getBufferParameter(0x8A11, 0x8764) || 0;
+				sizes.set(buffer, total);
+			}
+			if (offset + padded <= total) {
+				bind.call(this, target, index, buffer, offset, padded);
+			}
+			return r;
+		}
+		return bind.apply(this, arguments);
+	};
+	fixed.__std140 = true;
+	P.bindBufferRange = fixed;
+	// Bytes a bufferData call allocates, or -1 when it is not a plain size or array.
+	function allocBytes(src, srcOffset, length) {
+		if (typeof src === "number") return src;
+		if (src instanceof ArrayBuffer) return src.byteLength;
+		if (ArrayBuffer.isView(src)) {
+			var unit = src.BYTES_PER_ELEMENT || 1;
+			return length ? length * unit : src.byteLength - (srcOffset || 0) * unit;
+		}
+		return -1;
+	}
+	if (data) {
+		P.bufferData = function (target, src, usage, srcOffset, length) {
+			var binding = BINDING[target];
+			if (binding) {
+				var buffer = this.getParameter(binding);
+				if (buffer) sizes.delete(buffer);
+			}
+			// A uniform buffer the size of its fields (Fog: 40 bytes, block 48) leaves no room to pad
+			// the bind, so allocate everything but vertex and index data in whole 16-byte rows.
+			if (target !== 0x8892 && target !== 0x8893) {
+				var bytes = allocBytes(src, srcOffset, length);
+				if (bytes > 0 && (bytes & 15)) {
+					var padded = (bytes + 15) & ~15;
+					if (typeof src === "number") return data.call(this, target, padded, usage);
+					data.call(this, target, padded, usage);
+					if (ArrayBuffer.isView(src) && arguments.length > 3) {
+						this.bufferSubData(target, 0, src, srcOffset || 0, length || 0);
+					} else {
+						this.bufferSubData(target, 0, src);
+					}
+					return;
+				}
+			}
+			return data.apply(this, arguments);
+		};
+	}
+})();
+
+(function () {
+	"use strict";
+
+	var T = window.Twitcraft = window.Twitcraft || {};
+	T.config = Object.assign({
+		name: "Minecraft"
+	}, T.config || {});
+
+	// ---- links ---------------------------------------------------------------
+
+	var params = new URLSearchParams(location.search);
+	// Directory the game lives in; share links are built from it so a subfolder deploy works.
+	T.base = (function(){try{return new URL(".", document.baseURI || location.href).href;}catch(e){return String(location.href||"").replace(/[#?].*$/,"");}})();
+
+	/** host, host:port, or a ws:// / wss:// URL. Anything else is ignored, never joined. */
+	T.cleanServer = function (value) {
+		if (typeof value !== "string") { return null; }
+		value = value.trim();
+		if (!value || value.length > 200) { return null; }
+		var host = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*";
+		var port = "(?::\\d{1,5})?";
+		var plain = new RegExp("^" + host + port + "$");
+		var ws = new RegExp("^wss?://" + host + port + "(?:/[A-Za-z0-9._~%/-]*)?$");
+		return plain.test(value) || ws.test(value) ? value : null;
+	};
+
+	T.serverLink = function (server) {
+		return T.base + "play/" + encodeURIComponent(server);
+	};
+
+	T.linkServer = T.cleanServer(params.get("server"));
+	T.linkWorld = (params.get("world") || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || null;
+	if (T.linkServer) {
+		window.__twitcraftServer = T.linkServer;
+	}
+	// The server this tab is playing on, when known: the link it came from, or a direct
+	// ws:// connection seen below. Relay (host:port) connections are tunnelled and stay unknown.
+	T.currentServer = T.linkServer;
+
+	// ---- small DOM helpers -----------------------------------------------------
+
+	function el(tag, attrs, children) {
+		var node = document.createElement(tag);
+		Object.keys(attrs || {}).forEach(function (k) {
+			if (k === "text") { node.textContent = attrs[k]; }
+			else if (k.slice(0, 2) === "on") { node.addEventListener(k.slice(2), attrs[k]); }
+			else { node.setAttribute(k, attrs[k]); }
+		});
+		(children || []).forEach(function (c) { if (c) { node.appendChild(c); } });
+		return node;
+	}
+	T.el = el;
+
+	function ready(fn) {
+		if (document.body) { fn(); } else { document.addEventListener("DOMContentLoaded", fn); }
+	}
+	T.ready = ready;
+
+	// ---- boot splash -------------------------------------------------------------
+
+	var booting = true;
+	var shownPct = 0;
+
+	T.bootStage = function (text, pct) {
+		var stageEl = document.getElementById("stage");
+		var fillEl = document.getElementById("fill");
+		var bootEl = document.getElementById("boot");
+		if (stageEl && text != null) { stageEl.textContent = text; }
+		if (pct != null) {
+			shownPct = Math.max(shownPct, Math.min(100, pct));
+			if (fillEl) { fillEl.style.width = shownPct + "%"; }
+			if (bootEl) { bootEl.setAttribute("aria-valuenow", String(Math.round(shownPct))); }
+		}
+	};
+
+	/** Vanilla's auto GUI scale (largest that keeps a 320x240 GUI), as CSS px per GUI pixel. */
+	T.guiUnit = function (cssWidth, cssHeight) {
+		// The canvas's real pixel ratio (index.html caps it on phones), not the display's.
+		var canvas = document.getElementById("game_frame");
+		var dpr = (window.__twitcraftPixelRatio && canvas && window.__twitcraftPixelRatio(canvas)) || window.devicePixelRatio || 1;
+		var fw = cssWidth * dpr, fh = cssHeight * dpr, s = 1;
+		while (fw / (s + 1) >= 320 && fh / (s + 1) >= 240) { s++; }
+		return s / dpr;
+	};
+
+	function layoutBoot() {
+		var bootEl = document.getElementById("boot");
+		if (!bootEl) { return; }
+		var w = bootEl.clientWidth || window.innerWidth, h = bootEl.clientHeight || window.innerHeight;
+		var gu = T.guiUnit(w, h);
+		// Same rounding as LoadingOverlay, in GUI pixels.
+		var lh = Math.floor(Math.min(w / gu * 0.75, h / gu) * 0.25) * gu;
+		bootEl.style.setProperty("--lh", lh + "px");
+		bootEl.style.setProperty("--gu", gu + "px");
+	}
+	window.addEventListener("resize", layoutBoot);
+
+	ready(function () {
+		layoutBoot();
+		if (T.linkServer) {
+			var j = document.getElementById("joining");
+			if (j) { j.textContent = "Joining " + T.linkServer; j.hidden = false; }
+		}
+	});
+
+	// Real download progress: count the bytes of everything fetched during boot.
+	var nativeFetch = window.fetch;
+	var progress = { read: 0, expect: 0 };
+	function encodedRatio(encoding) {
+		if (encoding === "br") { return 4; }
+		if (encoding === "gzip" || encoding === "deflate") { return 3.3; }
+		return 1;
+	}
+	function updateDownload() {
+		if (!booting || progress.expect <= 0) { return; }
+		var mb = progress.read / 1048576;
+		T.bootStage("Downloading " + mb.toFixed(mb < 10 ? 1 : 0) + " MB", 2 + 93 * Math.min(1, progress.read / progress.expect));
+	}
+	window.fetch = function () {
+		var pending = nativeFetch.apply(this, arguments);
+		if (!booting || typeof TransformStream === "undefined") { return pending; }
+		return pending.then(function (response) {
+			try {
+				if (!response.ok || !response.body) { return response; }
+				var length = +response.headers.get("content-length") || 0;
+				var expect = Math.round(length * encodedRatio(response.headers.get("content-encoding")));
+				var seen = 0;
+				progress.expect += expect;
+				var counter = new TransformStream({
+					transform: function (chunk, controller) {
+						seen += chunk.byteLength;
+						progress.read += chunk.byteLength;
+						if (seen > expect) { progress.expect += chunk.byteLength; expect = seen; }
+						updateDownload();
+						controller.enqueue(chunk);
+					}
+				});
+				return new Response(response.body.pipeThrough(counter), {
+					status: response.status, statusText: response.statusText, headers: response.headers
+				});
+			} catch (e) {
+				return response;
+			}
+		});
+	};
+
+	var splashTimer = 0;
+	T.engineStarting = function () {
+		T.mark("main");
+		T.bootStage("Starting", 100);
+		window.fetch = nativeFetch;
+		// Fallback in case the first-frame log line never comes.
+		splashTimer = setTimeout(hideSplash, 20000);
+	};
+
+	function hideSplash() {
+		clearTimeout(splashTimer);
+		booting = false;
+		var bootEl = document.getElementById("boot");
+		if (!bootEl || bootEl.classList.contains("gone")) { return; }
+		bootEl.classList.add("gone");
+		setTimeout(function () { bootEl.style.display = "none"; }, 400);
+		T.emit("ready");
+	}
+
+	T.bootFailed = function (error) {
+		booting = false;
+		window.fetch = nativeFetch;
+		T.bootStage("Couldn't start: " + (error && error.message ? error.message : error), null);
+		var bootEl = document.getElementById("boot");
+		if (bootEl) { bootEl.classList.add("failed"); }
+	};
+
+	// ---- tiny event bus ---------------------------------------------------------
+
+	var listeners = {};
+	T.on = function (name, fn) { (listeners[name] = listeners[name] || []).push(fn); };
+	T.emit = function (name, data) {
+		(listeners[name] || []).forEach(function (fn) { try { fn(data); } catch (e) { console.error(e); } });
+	};
+
+	// ---- engine log watch ----------------------------------------------------------
+
+	// Loading screens: the engine prints "frame N screen=X overlay=Y level=..." on every change.
+	var LOADING_SCREENS = /screen=(GenericMessageScreen|ConnectScreen|LevelLoadingScreen|ReceivingLevelScreen|ProgressScreen)|overlay=LoadingOverlay/;
+	var loading = true;
+	T.quickPlaySupported = false;
+
+	// Boot timeline, printed once the title screen is up: where a slow start spent its time.
+	var marks = [];
+	T.mark = function (name) {
+		marks.push(name + " " + (performance.now() / 1000).toFixed(1) + "s");
+		if (name === "title") {
+			console.info("[twitcraft] boot: " + marks.join(", "));
+			T.emit("title");
+		}
+	};
+	T.marks = marks;
+
+	function onLogLine(text) {
+		if (text.indexOf("[26.2-web] frame ") >= 0 && text.indexOf(" screen=") >= 0) {
+			if (!T.titleSeen && / screen=TitleScreen overlay=- /.test(text)) { T.titleSeen = true; T.mark("title"); }
+			loading = LOADING_SCREENS.test(text);
+			T.inWorld = / level=true player=true/.test(text);
+			var screen = / screen=(\S+)/.exec(text);
+			T.screen = screen ? screen[1] : "-";
+			T.menuOpen = T.screen !== "-";
+			T.emit("status", text);
+		}
+		if (text.indexOf("MILESTONE 4: first client frame") >= 0) {
+			T.mark("firstFrame");
+			hideSplash();
+		} else if (text.indexOf("[26.2-web] quick play: joining") >= 0) {
+			T.quickPlaySupported = true;
+		} else if (text.indexOf("Resource reload finished") >= 0) {
+			T.mark("resourcesLoaded");
+			T.emit("reloaded");
+		}
+	}
+	["log", "info"].forEach(function (level) {
+		var original = console[level];
+		console[level] = function () {
+			try {
+				var first = arguments[0];
+				if (typeof first === "string" && first.length < 400) { onLogLine(first); }
+			} catch (e) {}
+			return original.apply(this, arguments);
+		};
+	});
+
+	// ---- frame boost while loading ---------------------------------------------------
+
+	var nativeRaf = window.requestAnimationFrame.bind(window);
+	var nativeCancel = window.cancelAnimationFrame.bind(window);
+	var boostDeadline = performance.now() + 240000;
+	window.requestAnimationFrame = function (callback) {
+		if (!loading || document.hidden || performance.now() > boostDeadline) {
+			return nativeRaf(callback);
+		}
+		var fired = false, timer = 0;
+		var id = nativeRaf(function (t) {
+			if (fired) { return; }
+			fired = true;
+			clearTimeout(timer);
+			callback(t);
+		});
+		timer = setTimeout(function () {
+			if (fired) { return; }
+			fired = true;
+			nativeCancel(id);
+			callback(performance.now());
+		}, 20);
+		return id;
+	};
+
+	// ---- which server are we on? ------------------------------------------------------
+
+	var NativeWebSocket = window.WebSocket;
+	if (NativeWebSocket) {
+		var Wrapped = function (url, protocols) {
+			var __h = String(url).replace(/^wss?:\/\//i, "").split(/[\/:?#]/)[0].toLowerCase(); var __pl = [].concat(protocols == null ? [] : protocols).filter(function (p) { return !(p === "socket-v1" && (__h === "arch.mc" || /\.arch\.mc$/.test(__h))); }); var socket = __pl.length === 0 ? new NativeWebSocket(url) : new NativeWebSocket(url, __pl);
+			try {
+				// "socket-v1" is the direct game connection; the relay speaks wisp.
+				var direct = [].concat(protocols || []).indexOf("socket-v1") >= 0;
+				var clean = direct && T.cleanServer(String(url));
+				if (clean) {
+					T.currentServer = clean;
+					T.emit("server", clean);
+				}
+			} catch (e) {}
+			return socket;
+		};
+		Wrapped.prototype = NativeWebSocket.prototype;
+		["CONNECTING", "OPEN", "CLOSING", "CLOSED"].forEach(function (k) { Wrapped[k] = NativeWebSocket[k]; });
+		window.WebSocket = Wrapped;
+	}
+
+	// ---- toasts --------------------------------------------------------------------------
+
+	T.toast = function (title, body, actions, ms) {
+		ready(function () {
+			var stack = document.getElementById("tc-toasts") || document.body.appendChild(el("div", { id: "tc-toasts", "aria-live": "polite" }));
+			var row = el("div", { class: "tc-toast-actions" });
+			var toast = el("div", { class: "tc-toast", role: "status" }, [
+				el("div", { class: "tc-toast-title", text: title }),
+				body ? el("div", { class: "tc-toast-body", text: body }) : null,
+				row
+			]);
+			(actions || []).forEach(function (a) {
+				row.appendChild(el("button", { class: "tc-btn tc-small", text: a.label, onclick: function () { a.run(); close(); } }));
+			});
+			function close() { toast.classList.add("out"); setTimeout(function () { toast.remove(); }, 300); }
+			stack.appendChild(toast);
+			setTimeout(close, ms || 6000);
+		});
+	};
+
+	// ---- arrival ------------------------------------------------------------------------------
+
+	// On the title screen, not earlier: during the loading screen nobody reads toasts. An engine
+	// with quick play never reaches the title screen from a server link, so this cannot double up.
+	T.on("title", function () {
+		if (T.linkServer && !T.quickPlaySupported) {
+			// This engine build predates auto-join: show the address instead.
+			T.toast("Server link", T.linkServer + " — Multiplayer → Direct Connection", null, 15000);
+		}
+	});
+})();
+
+</script>
+<script>
+/*
+ * twitcraft-touch.js: Pocket Edition style phone controls.
+ *
+ * The engine ships a basic touch layer (BrowserTouch.java): drag on the game to look, tap menus,
+ * plus a row of grey text buttons. We keep its look and menu handling and replace the buttons:
+ *
+ *   bottom-left   D-pad; the centre toggles sneak; forward diagonals appear while walking
+ *   bottom-right  jump
+ *   game view     drag = look, tap = use/place, press and hold = break/attack
+ *   hotbar        tap a slot to select it
+ *   top           pause, chat, inventory; a keyboard button whenever a menu is open
+ *
+ * Input reaches the engine as ordinary DOM key and mouse events, which its GLFW layer already reads
+ * (KeyboardEvent.code, MouseEvent.button), so this needs no engine rebuild.
+ * Shows on the first real touch, or always with ?touch=1 (handy for testing on a desktop).
+ */
+(function () {
+	"use strict";
+
+	var T = window.Twitcraft = window.Twitcraft || {};
+	var forced = /[?&]touch=1(?:&|$)/.test(location.search);
+	if (!forced && !(navigator.maxTouchPoints > 0)) { return; }
+
+	var HOLD_MS = 280;      // press longer than this without moving = break
+	var MOVE_SLOP = 10;     // px a tap may wander and still count as a tap
+
+	var root, pad, playing = false, shown = false;
+	var canvas = function () { return document.getElementById("game_frame"); };
+
+	// ---- sending input -----------------------------------------------------------------
+
+	var KEYS = {
+		forward: ["KeyW", "w"], left: ["KeyA", "a"], back: ["KeyS", "s"], right: ["KeyD", "d"],
+		jump: ["Space", " "], sneak: ["ShiftLeft", "Shift"], inventory: ["KeyE", "e"],
+		chat: ["KeyT", "t"], pause: ["Escape", "Escape"], enter: ["Enter", "Enter"], erase: ["Backspace", "Backspace"]
+	};
+	var down = {};
+
+	function key(name, isDown) {
+		var k = KEYS[name];
+		if (!k || !!down[name] === isDown) { return; }
+		down[name] = isDown;
+		document.dispatchEvent(new KeyboardEvent(isDown ? "keydown" : "keyup", { code: k[0], key: k[1], bubbles: true, cancelable: true }));
+	}
+	function tapKey(name) { key(name, true); setTimeout(function () { key(name, false); }, 60); }
+
+	function typeChar(ch) {
+		document.dispatchEvent(new KeyboardEvent("keydown", { code: "", key: ch, bubbles: true, cancelable: true }));
+		document.dispatchEvent(new KeyboardEvent("keyup", { code: "", key: ch, bubbles: true, cancelable: true }));
+	}
+
+	// DOM buttons: 0 left (attack/break), 2 right (use/place).
+	function mouse(button, isDown) {
+		var c = canvas();
+		if (c) { c.dispatchEvent(new MouseEvent(isDown ? "mousedown" : "mouseup", { button: button, bubbles: true, cancelable: true })); }
+	}
+
+	var resetPad = function () {};
+	function releaseAll() {
+		resetPad();
+		Object.keys(down).forEach(function (name) { if (down[name] && name !== "sneak") { key(name, false); } });
+		if (breaking) { mouse(0, false); breaking = false; }
+		setDiagonals(false);
+	}
+
+	// ---- building the overlay ---------------------------------------------------------------
+
+	function btn(cls, label, glyph) {
+		var b = T.el("button", { class: "tc-t " + cls, "aria-label": label, type: "button" });
+		b.innerHTML = glyph || "";
+		return b;
+	}
+
+	/** Hold-to-press: pointer capture so sliding off the button still releases it. */
+	function holdable(b, onDown, onUp) {
+		b.addEventListener("pointerdown", function (e) {
+			e.preventDefault();
+			try { b.setPointerCapture(e.pointerId); } catch (x) {}
+			b.classList.add("on");
+			onDown(e);
+		});
+		var up = function (e) {
+			if (!b.classList.contains("on")) { return; }
+			b.classList.remove("on");
+			onUp(e);
+		};
+		b.addEventListener("pointerup", up);
+		b.addEventListener("pointercancel", up);
+		b.addEventListener("lostpointercapture", up);
+	}
+
+	function tappable(b, fn) {
+		b.addEventListener("pointerdown", function (e) { e.preventDefault(); b.classList.add("on"); });
+		b.addEventListener("pointerup", function (e) { e.preventDefault(); b.classList.remove("on"); fn(); });
+		b.addEventListener("pointercancel", function () { b.classList.remove("on"); });
+	}
+
+	var ARROW = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3 14 11H2z"/></svg>';
+	var diagonals = [];
+	function setDiagonals(on) { diagonals.forEach(function (d) { d.hidden = !on; }); }
+
+	function build() {
+		root = T.el("div", { id: "tc-touch", "aria-label": "Phone controls" });
+
+		// D-pad, 3x3 grid. One finger drives it: slide between arrows like Pocket Edition. The
+		// forward diagonals only exist while walking forward; the centre toggles sneak.
+		pad = T.el("div", { class: "tc-pad" });
+		var cells = [
+			["ul", "Forward left", ["forward", "left"], -45], ["up", "Forward", ["forward"], 0], ["ur", "Forward right", ["forward", "right"], 45],
+			["lt", "Left", ["left"], -90], ["mid", "Sneak", [], 0], ["rt", "Right", ["right"], 90],
+			null, ["dn", "Back", ["back"], 180], null
+		];
+		var nodes = cells.map(function (c) {
+			if (!c) { return pad.appendChild(T.el("span")); }
+			var b = c[0] === "mid"
+				? btn("tc-sneak", "Sneak", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1"/></svg>')
+				: btn("tc-dir tc-" + c[0], c[1], ARROW);
+			if (c[0] !== "mid") { b.firstChild.style.transform = "rotate(" + c[3] + "deg)"; }
+			if (c[0] === "ul" || c[0] === "ur") { b.hidden = true; diagonals.push(b); }
+			b.tabIndex = -1;
+			return pad.appendChild(b);
+		});
+		var padFinger = null, active = -1;
+		function cellAt(e) {
+			var r = pad.getBoundingClientRect();
+			var col = Math.floor((e.clientX - r.left) / (r.width / 3));
+			var row = Math.floor((e.clientY - r.top) / (r.height / 3));
+			if (col < 0 || col > 2 || row < 0 || row > 2) { return -1; }
+			var i = row * 3 + col;
+			if (!cells[i]) { return -1; }
+			if ((i === 0 || i === 2) && active !== 1 && active !== 0 && active !== 2) { return 1; } // corners only from forward
+			return i;
+		}
+		function select(i) {
+			if (i === active) { return; }
+			var want = i >= 0 ? cells[i][2] : [];
+			["forward", "back", "left", "right"].forEach(function (k) { key(k, want.indexOf(k) >= 0); });
+			if (active >= 0) { nodes[active].classList.remove("on"); }
+			if (i >= 0 && i !== 4) { nodes[i].classList.add("on"); }
+			active = i;
+			setDiagonals(i === 0 || i === 1 || i === 2);
+		}
+		pad.addEventListener("pointerdown", function (e) {
+			e.preventDefault();
+			if (padFinger !== null) { return; }
+			var i = cellAt(e);
+			if (i === 4) {
+				key("sneak", !down.sneak);
+				nodes[4].classList.toggle("latched", !!down.sneak);
+				return;
+			}
+			padFinger = e.pointerId;
+			try { pad.setPointerCapture(e.pointerId); } catch (x) {}
+			select(i);
+		});
+		pad.addEventListener("pointermove", function (e) {
+			if (e.pointerId !== padFinger) { return; }
+			e.preventDefault();
+			var i = cellAt(e);
+			select(i === 4 ? -1 : i);
+		});
+		var padUp = function (e) {
+			if (e.pointerId !== padFinger) { return; }
+			padFinger = null;
+			select(-1);
+		};
+		pad.addEventListener("pointerup", padUp);
+		pad.addEventListener("pointercancel", padUp);
+		pad.addEventListener("lostpointercapture", padUp);
+		resetPad = function () { padFinger = null; select(-1); };
+		root.appendChild(pad);
+
+		var jump = btn("tc-jump", "Jump", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 14 9H10v5H6V9H2z"/></svg>');
+		holdable(jump, function () { key("jump", true); }, function () { key("jump", false); });
+		root.appendChild(jump);
+
+		var top = T.el("div", { class: "tc-top" });
+		// Escape: "pause" while playing, "back" in menus (phones have no Esc key).
+		var pause = btn("tc-small-btn tc-esc", "Pause or back",
+			'<svg class="tc-when-playing" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="3" height="10"/><rect x="9" y="3" width="3" height="10"/></svg>'
+			+ '<svg class="tc-when-menu" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 3 2 8l5 5V10h7V6H7z"/></svg>');
+		tappable(pause, function () { tapKey("pause"); });
+		var chat = btn("tc-small-btn", "Chat", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v8H7l-3 3v-3H2z"/></svg>');
+		tappable(chat, function () { tapKey("chat"); setTimeout(openKeyboard, 150); });
+		top.appendChild(pause);
+		top.appendChild(chat);
+		root.appendChild(top);
+
+		var inv = btn("tc-inv", "Inventory", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="13" cy="8" r="1.6"/></svg>');
+		tappable(inv, function () { tapKey("inventory"); });
+		root.appendChild(inv);
+
+		// Hotbar hit area, sized to the engine's GUI scale on every layout change.
+		var hotbar = T.el("div", { class: "tc-hotbar", "aria-label": "Hotbar" });
+		hotbar.addEventListener("pointerdown", function (e) {
+			e.preventDefault();
+			var r = hotbar.getBoundingClientRect();
+			var slot = Math.max(0, Math.min(8, Math.floor((e.clientX - r.left) / (r.width / 9))));
+			var code = "Digit" + (slot + 1);
+			document.dispatchEvent(new KeyboardEvent("keydown", { code: code, key: String(slot + 1), bubbles: true }));
+			document.dispatchEvent(new KeyboardEvent("keyup", { code: code, key: String(slot + 1), bubbles: true }));
+		});
+		root.appendChild(hotbar);
+		T.layoutHotbar = function () {
+			var c = canvas();
+			if (!c) { return; }
+			var unit = T.guiUnit(c.clientWidth, c.clientHeight);
+			hotbar.style.width = (182 * unit) + "px";
+			hotbar.style.height = (22 * unit) + "px";
+			inv.style.left = "calc(50% + " + (91 * unit + 6) + "px)";
+			inv.style.height = inv.style.width = Math.max(30, 22 * unit) + "px";
+		};
+		window.addEventListener("resize", T.layoutHotbar);
+		T.layoutHotbar();
+
+		// Keyboard for menus and chat: a real text field so the phone's own keyboard opens.
+		var field = T.el("input", { class: "tc-field", type: "text", autocomplete: "off", autocapitalize: "off", "aria-label": "Type into the game" });
+		var last = "";
+		field.addEventListener("input", function () {
+			var v = field.value;
+			if (v.length < last.length) { for (var i = v.length; i < last.length; i++) { tapKey("erase"); } }
+			else { Array.from(v.slice(last.length)).forEach(typeChar); }
+			last = v;
+		});
+		field.addEventListener("keydown", function (e) {
+			if (e.key === "Enter") { e.preventDefault(); tapKey("enter"); field.value = last = ""; field.blur(); }
+		});
+		field.addEventListener("blur", function () { field.value = last = ""; });
+		root.appendChild(field);
+		var kb = btn("tc-small-btn tc-kb", "Keyboard", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 4h14v8H1zM3 6v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zM4 9v1h8V9z"/></svg>');
+		tappable(kb, openKeyboard);
+		root.appendChild(kb);
+		function openKeyboard() { field.value = last = ""; field.focus(); }
+		T.openKeyboard = openKeyboard;
+
+		var rotate = T.el("div", { class: "tc-rotate", text: "Turn your phone sideways to play" });
+		root.appendChild(rotate);
+
+		document.body.appendChild(root);
+		watchGameView();
+		setPlaying(playing);
+	}
+
+	// ---- tap to place, hold to break -----------------------------------------------------------
+
+	var breaking = false;
+	function watchGameView() {
+		var press = null;
+		document.addEventListener("pointerdown", function (e) {
+			if (!playing || e.target !== canvas()) { return; }
+			if (press) { return; } // a second finger only looks
+			press = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+			press.timer = setTimeout(function () {
+				if (press && !press.moved) { breaking = true; mouse(0, true); }
+			}, HOLD_MS);
+		}, true);
+		document.addEventListener("pointermove", function (e) {
+			if (!press || e.pointerId !== press.id) { return; }
+			if (Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) > MOVE_SLOP) { press.moved = true; }
+		}, true);
+		var end = function (e) {
+			if (!press || e.pointerId !== press.id) { return; }
+			clearTimeout(press.timer);
+			if (breaking) { mouse(0, false); breaking = false; }
+			else if (!press.moved && e.type === "pointerup") { mouse(2, true); setTimeout(function () { mouse(2, false); }, 50); }
+			press = null;
+		};
+		document.addEventListener("pointerup", end, true);
+		document.addEventListener("pointercancel", end, true);
+	}
+
+	// ---- playing vs menus ------------------------------------------------------------------------
+
+	function setPlaying(value) {
+		if (playing !== value) { releaseAll(); }
+		playing = value;
+		T.touchPlaying = shown && value;
+		if (root) { root.classList.toggle("playing", value); }
+		T.emit && T.emit("touchmode", value);
+	}
+
+	// The engine's own touch layer knows whether the game has the cursor (playing) and shows its
+	// movement buttons only then; follow that rather than guessing from screens.
+	function followEngineMode() {
+		var forward = document.querySelector('[aria-label="Touch controls"] > button[aria-label="Forward"]');
+		if (!forward) { return false; }
+		var read = function () { setPlaying(forward.style.display !== "none"); };
+		new MutationObserver(read).observe(forward, { attributes: true, attributeFilter: ["style"] });
+		read();
+		return true;
+	}
+
+	function show() {
+		if (shown) { return; }
+		shown = true;
+		document.documentElement.classList.add("tc-touch-on");
+		if (!root) { build(); }
+		if (!followEngineMode()) {
+			// Until (or unless) the engine's layer exists, judge from its status line instead:
+			// in a world with no screen open means the game has the cursor.
+			var following = false;
+			T.on("status", function () { if (!following) { setPlaying(!!T.inWorld && T.screen === "-"); } });
+			var tries = 0, timer = setInterval(function () {
+				if (followEngineMode()) { following = true; clearInterval(timer); }
+				else if (++tries > 120) { clearInterval(timer); }
+			}, 500);
+		}
+	}
+
+	T.ready(function () {
+		if (forced) { show(); }
+		document.addEventListener("pointerdown", function (e) { if (e.pointerType === "touch") { show(); } }, true);
+		window.addEventListener("blur", releaseAll);
+		document.addEventListener("visibilitychange", function () { if (document.hidden) { releaseAll(); } });
+		T.on && T.on("status", function (text) {
+			if (!shown) { return; }
+			// Chat opens the phone keyboard by itself.
+			if (/ screen=ChatScreen /.test(text)) { T.openKeyboard && T.openKeyboard(); }
+			if (T.layoutHotbar) { T.layoutHotbar(); }
+		});
+	});
+})();
+
+</script>
+<script>
+// TWITCRAFT mesh worker bridge: the page side of chunk section meshing in a worker.
+//
+// The engine (WebMeshWorker.java -> Web262MeshOffload.Bridge) calls globalThis.__twitMesh. This file
+// owns the worker(s) running twitcraft-mesh-worker.js, how many jobs may be in flight, which block
+// classes are offered to the worker (capability bits), verify mode and the counters. It can change
+// without relinking the engine.
+//
+// URL flags:
+//   ?nomeshworker       everything meshes on the main thread (this file does nothing)
+//   ?meshverify         every eligible section is meshed twice (worker + main thread) and compared
+//                       byte for byte; the main-thread result is what gets drawn
+//   ?meshcaps=cube      offer only opaque full cubes with flat lighting; or a hex mask of NEED_ bits
+//   ?meshworkers=N      number of workers (default 1)
+//   ?meshinflight=N     jobs in flight per worker before the dispatcher waits (default 4)
+//   ?meshkillafter=N    test hook: terminate the workers after N jobs, as if they had crashed
+// Console: __twitMesh.report() prints coverage and the block states that forced main-thread meshing.
+(function () {
+	"use strict";
+	var search = "";
+	try { search = location.search || ""; } catch (e) { /* no location */ }
+	var flag = function (name) { return new RegExp("(?:^|[?&])" + name + "(?:[=&]|$)").test(search); };
+	var param = function (name) { var m = new RegExp("[?&]" + name + "=([^&]*)").exec(search); return m ? decodeURIComponent(m[1]) : null; };
+	if (flag("nomeshworker") || typeof Worker !== "function") { return; }
+
+	var CAP_ACTIVE = 1, CAP_VERIFY = 2, CAP_AO = 4, NEED_MASK = 0x3FFFFF00;
+	var NEED_NAMES = { 8: "non-cube model", 9: "tint", 10: "partial occlusion shape", 11: "fluid", 12: "translucent", 13: "random offset",
+		14: "custom model seed", 15: "cutout", 17: "dynamic-shape neighbour (smooth light)", 29: "off-grid occlusion shape", 30: "unsupported block" };
+	var verify = flag("meshverify");
+	var capMask = -1;
+	var capsParam = param("meshcaps");
+	if (capsParam === "cube") { capMask = 0; } else if (capsParam) { capMask = parseInt(capsParam, 16) | 0; }
+	var defaultMeshWorkers = (typeof navigator !== "undefined" && (navigator.hardwareConcurrency || 4) >= 4) ? 2 : 1;
+	var workerCount = Math.max(1, Math.min(4, parseInt(param("meshworkers") || String(defaultMeshWorkers), 10) || defaultMeshWorkers));
+	var maxInflight = Math.max(1, parseInt(param("meshinflight") || "10", 10) || 10);
+	var killAfter = parseInt(param("meshkillafter") || "0", 10) || 0;
+
+	var workers = [], results = [], jobs = new Map(), references = new Map(), names = new Map();
+	// engineHalo: how far around a section the engine can snapshot (16 + 2 * blocks). The engine linked
+	// with this file snapshots two blocks out when smooth lighting is on. It also says so itself
+	// (note 10), but only once its first section has been accepted, so that cannot gate the first one.
+	var kernelCaps = 0, kernelCapsHalo2 = 0, engineHalo = 20, ready = 0, dead = 0, kernelTags = false;
+	var stats = {
+		submitted: 0, jobsPosted: 0, completed: 0, fallback: 0, stale: 0, declined: 0, errors: 0, parkedPeak: 0, resets: 0,
+		snapshotMicros: 0, publishMicros: 0, kernelMicros: 0, roundTripMs: 0, resultBytes: 0, jobBytes: 0, defBytes: 0,
+		verifyOk: 0, verifyBad: 0, fallbackByNeed: {}, offenders: {}, declineReasons: {}
+	};
+
+	function declineResult(jobId, epoch) {
+		var out = new ArrayBuffer(64), h = new Int32Array(out);
+		h[0] = 2; h[1] = jobId; h[2] = epoch; h[3] = 1;
+		return out;
+	}
+
+	function onResult(slot, buf) {
+		var h = new Int32Array(buf, 0, 16), jobId = h[1], job = jobs.get(jobId);
+		slot.inflight = Math.max(0, slot.inflight - 1);
+		if (!job) { return; }
+		jobs.delete(jobId);
+		stats.completed++;
+		stats.kernelMicros += h[11];
+		stats.roundTripMs += performance.now() - job.t0;
+		stats.resultBytes += buf.byteLength;
+		if (h[3] !== 0) { stats.declined++; }
+		if (job.verify) {
+			var ref = references.get(jobId);
+			if (ref) { references.delete(jobId); compare(jobId, job, ref, buf); } else { job.result = buf; references.set(-jobId, job); }
+			return;
+		}
+		results.push(buf);
+	}
+
+	function start(index) {
+		var slot = { w: null, inflight: 0, ready: false, dead: false };
+		try {
+			slot.w = new Worker(window.__twitcraftMeshWorkerUrl || new URL("twitcraft-mesh-worker.js", location.href));
+		} catch (e) {
+			console.warn("[twitcraft] mesh worker failed to start:", e);
+			slot.dead = true; dead++;
+			return slot;
+		}
+		slot.w.onmessage = function (e) {
+			var d = e.data;
+			if (d instanceof ArrayBuffer) { onResult(slot, d); return; }
+			if (d && d.ready) {
+				slot.ready = true; ready++;
+				kernelCaps = d.caps | 0; kernelCapsHalo2 = d.capsHalo2 | 0; kernelTags = !!d.tags;
+				console.log("[twitcraft] mesh worker " + index + " ready, caps 0x" + (kernelCaps >>> 0).toString(16) + (verify ? " (verify mode)" : ""));
+			} else if (d && d.names) {
+				for (var i = 0; i < d.names.length; i++) { names.set(d.names[i][0], d.names[i]); }
+			} else if (d && d.declined) {
+				var key = String(d.declined).slice(0, 120);
+				stats.declineReasons[key] = (stats.declineReasons[key] || 0) + 1;
+				if (stats.declined < 5) { console.warn("[twitcraft] mesh worker declined job " + d.job + ": " + d.declined); }
+			}
+		};
+		slot.fail = function (why) {
+			console.warn("[twitcraft] mesh worker " + index + " died: " + why + "; its sections go back to the main thread");
+			if (!slot.dead) { slot.dead = true; dead++; if (slot.ready) { ready--; } slot.ready = false; }
+			// Hand every job this worker held back to the engine as declined, or those sections stay empty.
+			jobs.forEach(function (job, jobId) {
+				if (job.slot === slot) { jobs.delete(jobId); if (!job.verify) { results.push(declineResult(jobId, job.epoch)); } }
+			});
+			slot.inflight = 0;
+		};
+		slot.w.onerror = function (e) {
+			if (e && e.preventDefault) { e.preventDefault(); }
+			slot.fail(e && e.message || String(e));
+		};
+		return slot;
+	}
+	for (var i = 0; i < workerCount; i++) { workers.push(start(i)); }
+
+	// ---- verify mode -----------------------------------------------------------------------------
+
+	var LAYER_NAMES = ["solid", "cutout", "translucent"];
+	function quadText(i32, f32, at) {
+		var parts = [];
+		for (var v = 0; v < 4; v++) {
+			var o = at + v * 7;
+			parts.push("(" + f32[o].toFixed(4) + "," + f32[o + 1].toFixed(4) + "," + f32[o + 2].toFixed(4) + " c=" + (i32[o + 3] >>> 0).toString(16)
+				+ " uv=" + f32[o + 4].toFixed(5) + "," + f32[o + 5].toFixed(5) + " l=" + (i32[o + 6] >>> 0).toString(16) + ")");
+		}
+		return parts.join(" ");
+	}
+	function stateAt(job, x, y, z) {
+		var h = new Int32Array(job.bytes, 0, 16), halo = h[14] || 18, pad = (halo - 16) >> 1;
+		if (x < -pad || y < -pad || z < -pad || x >= 16 + pad || y >= 16 + pad || z >= 16 + pad) { return "?"; }
+		var id = new Uint16Array(job.bytes, 64, halo * halo * halo)[((y + pad) * halo + (z + pad)) * halo + x + pad];
+		var n = names.get(id);
+		return n ? n[1] : "#" + id;
+	}
+	function quadKey(i32, at) {
+		var k = "";
+		for (var i = 0; i < 28; i++) { k += i32[at + i] + ","; }
+		return k;
+	}
+	function compare(jobId, job, refBuf, gotBuf) {
+		var r = new Int32Array(refBuf, 0, 16), g = new Int32Array(gotBuf, 0, 16), problems = [];
+		var origin = new Int32Array(job.bytes, 40, 3);
+		if (g[3] !== 0) { stats.verifyBad++; if (stats.verifyBad <= 20) { console.warn("[meshverify] job " + jobId + " declined by the kernel"); } return; }
+		if (r[4] !== g[4] || (r[5] & 15) !== (g[5] & 15)) { problems.push("visibility " + (g[4] >>> 0).toString(16) + "/" + (g[5] & 15) + " != " + (r[4] >>> 0).toString(16) + "/" + (r[5] & 15)); }
+		var ra = new Int32Array(refBuf, 64, r[9]), ga = new Int32Array(gotBuf, 64, g[9]);
+		var rs = Array.from(ra).sort().join(","), gs = Array.from(ga).sort().join(",");
+		if (rs !== gs) { problems.push("animated sprites [" + gs + "] != [" + rs + "]"); }
+		var rAt = 64 + r[9] * 4, gAt = 64 + g[9] * 4;
+		for (var layer = 0; layer < 3; layer++) {
+			var rn = r[6 + layer], gn = g[6 + layer];
+			var ri = new Int32Array(refBuf, rAt, rn >> 2), gi = new Int32Array(gotBuf, gAt, gn >> 2);
+			var rf = new Float32Array(refBuf, rAt, rn >> 2), gf = new Float32Array(gotBuf, gAt, gn >> 2);
+			rAt += rn; gAt += gn;
+			var same = rn === gn;
+			if (same) { for (var i = 0; i < ri.length; i++) { if (ri[i] !== gi[i]) { same = false; break; } } }
+			if (same) { continue; }
+			// Which quads differ: as a multiset first (order problem or content problem?), then the first position.
+			var count = new Map(), q;
+			for (q = 0; q + 28 <= ri.length; q += 28) { var k1 = quadKey(ri, q); count.set(k1, (count.get(k1) || 0) + 1); }
+			var extra = 0, firstExtra = -1;
+			for (q = 0; q + 28 <= gi.length; q += 28) {
+				var k2 = quadKey(gi, q), c = count.get(k2) || 0;
+				if (c > 0) { count.set(k2, c - 1); } else { extra++; if (firstExtra < 0) { firstExtra = q; } }
+			}
+			var missing = 0;
+			count.forEach(function (c2) { missing += c2; });
+			var first = 0;
+			while (first < ri.length && first < gi.length && ri[first] === gi[first]) { first++; }
+			var fq = Math.floor(first / 28) * 28;
+			var msg = LAYER_NAMES[layer] + ": " + (gn / 112) + " quads vs " + (rn / 112) + " expected, " + extra + " not in the reference, " + missing + " missing"
+				+ (extra === 0 && missing === 0 ? " (same quads, different order)" : "");
+			var at = firstExtra >= 0 ? firstExtra : fq, src = firstExtra >= 0 || fq < gi.length ? gf : rf, srcI = firstExtra >= 0 || fq < gi.length ? gi : ri;
+			if (at + 28 <= srcI.length) {
+				var cx = Math.floor((src[at] + src[at + 14]) / 2 - 1e-4 * 0), cy = Math.floor((src[at + 1] + src[at + 15]) / 2), cz = Math.floor((src[at + 2] + src[at + 16]) / 2);
+				cx = Math.max(0, Math.min(15, cx)); cy = Math.max(0, Math.min(15, cy)); cz = Math.max(0, Math.min(15, cz));
+				msg += "\n  near block " + (origin[0] + cx) + "," + (origin[1] + cy) + "," + (origin[2] + cz) + " (" + stateAt(job, cx, cy, cz) + ")";
+				if (at + 28 <= gi.length) { msg += "\n  worker: " + quadText(gi, gf, at); }
+				if (fq + 28 <= ri.length) { msg += "\n  main  : " + quadText(ri, rf, firstExtra >= 0 ? Math.min(fq, ri.length - 28) : fq); }
+			}
+			problems.push(msg);
+		}
+		if (problems.length === 0) { stats.verifyOk++; return; }
+		stats.verifyBad++;
+		if (stats.verifyBad <= 12) {
+			console.warn("[meshverify] section " + (origin[0] >> 4) + "," + (origin[1] >> 4) + "," + (origin[2] >> 4) + " job " + jobId + " differs:\n " + problems.join("\n "));
+		}
+	}
+
+	// ---- engine interface --------------------------------------------------------------------------
+
+	var api = {
+		stats: stats,
+		caps: function () {
+			if (ready === 0) { return 0; }
+			var caps = kernelCaps & NEED_MASK & capMask;
+			if (engineHalo >= 20 && capMask !== 0) { caps |= kernelCapsHalo2 & CAP_AO; }
+			return caps | CAP_ACTIVE | (verify ? CAP_VERIFY : 0);
+		},
+		// Shader packs: the kernel writes block ids and face directions into the vertices itself (a kind-4
+		// blob through post() carries the tables), so sections keep meshing in the worker with a pack on.
+		canTag: function () { return ready > 0 && kernelTags; },
+		capacity: function () {
+			if (verify) { return 1 << 20; }
+			var free = 0;
+			for (var i = 0; i < workers.length; i++) {
+				if (workers[i].ready) { free += Math.max(0, maxInflight - workers[i].inflight); }
+			}
+			return free;
+		},
+		post: function (memory, address, length) {
+			var bytes = new Uint8Array(memory, address, length).slice().buffer;
+			var h = new Int32Array(bytes, 0, 2), kind = h[0], i;
+			if (kind !== 2) {
+				stats.defBytes += length;
+				for (i = 0; i < workers.length; i++) {
+					if (!workers[i].dead) { var copy = i === workers.length - 1 ? bytes : bytes.slice(0); workers[i].w.postMessage(copy, [copy]); }
+				}
+				return;
+			}
+			var best = null;
+			for (i = 0; i < workers.length; i++) {
+				if (workers[i].ready && (best === null || workers[i].inflight < best.inflight)) { best = workers[i]; }
+			}
+			var jobId = h[1], epoch = new Int32Array(bytes, 8, 1)[0];
+			stats.jobBytes += length;
+			if (best === null) { if (!verify) { results.push(declineResult(jobId, epoch)); } return; }
+			var job = { slot: best, t0: performance.now(), verify: verify, epoch: epoch, bytes: verify ? bytes.slice(0) : null, result: null };
+			jobs.set(jobId, job);
+			best.inflight++;
+			best.w.postMessage(bytes, [bytes]);
+			if (killAfter > 0 && stats.jobsPosted + 1 >= killAfter) {
+				killAfter = 0;
+				for (i = 0; i < workers.length; i++) { if (!workers[i].dead) { workers[i].w.terminate(); workers[i].fail("?meshkillafter"); } }
+			}
+			stats.jobsPosted++;
+		},
+		reference: function (memory, address, length) {
+			var bytes = new Uint8Array(memory, address, length).slice().buffer;
+			var jobId = new Int32Array(bytes, 4, 1)[0], waiting = references.get(-jobId);
+			if (waiting) { references.delete(-jobId); compare(jobId, waiting, bytes, waiting.result); } else { references.set(jobId, bytes); }
+		},
+		peek: function () { return results.length ? results[0].byteLength : -1; },
+		take: function (memory, address) {
+			var buf = results.shift();
+			if (buf) { new Uint8Array(memory, address, buf.byteLength).set(new Uint8Array(buf)); }
+		},
+		note: function (kind, a, b) {
+			if (kind === 1) { stats.submitted++; }
+			else if (kind === 2) {
+				stats.fallback++;
+				var missing = a & ~api.caps() & (NEED_MASK | 1 << 30);
+				stats.fallbackByNeed[missing] = (stats.fallbackByNeed[missing] || 0) + 1;
+				if (b >= 0) { stats.offenders[b] = (stats.offenders[b] || 0) + 1; }
+			}
+			else if (kind === 3) { stats.stale++; }
+			else if (kind === 5) { stats.errors++; }
+			else if (kind === 6) { if (a > stats.parkedPeak) { stats.parkedPeak = a; } }
+			else if (kind === 7) { stats.resets++; }
+			else if (kind === 8) { stats.snapshotMicros += a; }
+			else if (kind === 9) { stats.publishMicros += a; }
+			else if (kind === 10) { engineHalo = b; }
+		},
+		// Coverage summary; also what the bench records.
+		report: function (quiet) {
+			var needText = function (bits) {
+				var out = [];
+				for (var bit = 8; bit < 31; bit++) { if (bits >> bit & 1) { out.push(NEED_NAMES[bit] || "bit " + bit); } }
+				return out.join(" + ") || "none";
+			};
+			var total = stats.submitted + stats.fallback;
+			var byNeed = Object.keys(stats.fallbackByNeed).map(function (k) { return { why: needText(k | 0), sections: stats.fallbackByNeed[k] }; })
+				.sort(function (x, y) { return y.sections - x.sections; });
+			var offenders = Object.keys(stats.offenders).map(function (k) {
+				var n = names.get(k | 0);
+				return { state: n ? n[1] : "#" + k, need: n ? needText(n[2]) : "?", sections: stats.offenders[k] };
+			}).sort(function (x, y) { return y.sections - x.sections; }).slice(0, 25);
+			var done = Math.max(1, stats.completed);
+			// Which kinds of block state the engine has described to the worker so far (what was exercised).
+			var seenByNeed = {}, blocks = {};
+			names.forEach(function (n) {
+				for (var bit = 8; bit < 31; bit++) { if (n[2] >> bit & 1) { var key = NEED_NAMES[bit] || "bit " + bit; seenByNeed[key] = (seenByNeed[key] || 0) + 1; } }
+				var m = /\{([^}]*)\}/.exec(n[1]);
+				blocks[m ? m[1].replace("minecraft:", "") : n[1]] = 1;
+			});
+			var summary = {
+				workers: ready, verify: verify, caps: "0x" + (api.caps() >>> 0).toString(16), engineHalo: engineHalo,
+				sectionsToWorker: stats.submitted, sectionsOnMainThread: stats.fallback,
+				workerShare: total ? Math.round(1000 * stats.submitted / total) / 10 : 0,
+				completed: stats.completed, stale: stats.stale, declined: stats.declined, errors: stats.errors, parkedPeak: stats.parkedPeak,
+				snapshotMsPerSection: Math.round(stats.snapshotMicros / Math.max(1, stats.submitted)) / 1000,
+				publishMsPerSection: Math.round(stats.publishMicros / done) / 1000,
+				kernelMsPerSection: Math.round(stats.kernelMicros / done) / 1000,
+				roundTripMsPerSection: Math.round(10 * stats.roundTripMs / done) / 10,
+				resultKbPerSection: Math.round(stats.resultBytes / done / 102.4) / 10,
+				definitionKb: Math.round(stats.defBytes / 102.4) / 10,
+				verifyOk: stats.verifyOk, verifyBad: stats.verifyBad,
+				statesSeen: names.size, statesSeenByNeed: seenByNeed, blocksSeen: Object.keys(blocks).sort(),
+				fallbackReasons: byNeed, fallbackStates: offenders, declineReasons: stats.declineReasons
+			};
+			if (!quiet) {
+				console.log("[twitcraft] mesh worker report", summary);
+				if (byNeed.length) { console.table(byNeed); }
+				if (offenders.length) { console.table(offenders); }
+			}
+			return summary;
+		}
+	};
+	globalThis.__twitMesh = api;
+})();
+
+</script>
+</head>
+
+<body>
+<noscript><div style="position:fixed;inset:0;z-index:3000;background:#ef323d;color:#fff;font:16px/1.5 ui-monospace,Menlo,Consolas,monospace;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;">JavaScript is turned off, so this client cannot start.<br>Open the file in current Chrome or Edge with JavaScript enabled.</div></noscript>
+<canvas id="game_frame" width="854" height="480"></canvas>
+<div id="log"></div>
+<div id="boot" role="progressbar" aria-label="Loading Minecraft" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+<img id="logo" src="data:image/png;base64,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" alt="Mojang Studios" />
+<div id="bar"><div id="fill"></div></div>
+<div id="stage">Loading the 108 MB client — first load can take up to a minute. If this stays here, open the file in current Chrome or Edge (a file preview cannot run it).</div>
+<div id="joining" hidden="hidden"></div>
+<div id="credit"><span>minecraft-web</span> by <a href="https://github.com/chiikabu">chiikabu</a></div>
+</div>
+<script type="application/octet-stream" id="p-loader">AGFzbQEAAAABIgZgAABgA39/fwF/YAF/AX9gAX8AYAR/f39/AX9gA39/fwADDQwAAAECAgMEBAIFAQUEBQFwAQEBBQcBAYECgIACBgkBfwFBgICACAsHKgQGbWVtb3J5AgALX2luaXRpYWxpemUAAQZtYWxsb2MAAwZkZWNvZGUABgqgUAwCAAsjAAJAQQAoApCAgIgARQ0AAAtBAEEBNgKQgICIABCAgICAAAtAAQJ/A0ACQCACDQBBAA8LIAJBf2ohAiABLQAAIQMgAC0AACEEIAFBAWohASAAQQFqIQAgBCADayIDRQ0ACyADC6ECAQV/I4CAgIAAQRBrIgEkgICAgAAgAUEEOgAPAkACQAJAAkBBfyAAQRRqIgIgAiAAQRBqSRsiAkEQIAJBEEsbIgNBf2pnIgJFDQACQEEgIAJrIgJB//8DcUF9aiIEQQxLDQBCASACrUL//wODhqchBQJAIARBAnQiAygCyICAiAAiAkUNACADQciAgIgAaiAFIAJqQXxqKAIANgIADAQLIANBlICAiABqIQQgAygClICAiAAiAkH//wNxDQJBARCEgICAACICRQ0BIAQgAiAFajYCAAwDCyADQYOABGpBEHYQhICAgAAiAg0CC0EAIQAMAgsgBCACIAVqNgIACyACIACtQgWGQgSENwMIIAJBEGohAAsgAUEQaiSAgICAACAAC2QBAn9CAUEgIABBf2pnayIArUL//wODhqchAQJAIABB//8DcUECdCICKAL8gICIACIARQ0AIAJB/ICAiABqIAFBEHQgAGpBfGooAgA2AgAgAA8LQQAgAUAAIgBBEHQgAEF/RhsL+wEDAX8BfgN/I4CAgIAAQRBrIgEkgICAgAACQCAARQ0AIAEgAEF4aikDACICpyIDQR9xIgQ6AA4gASAEOgAPIABBASADdCIDayEAAkBBICADIAJCBYinakEEaiIEIAMgBCADSxsiA0F/amdrIgRB//8DcUF9aiIFQQxLDQAgAEIBIASshqdqQXxqIAVBAnQiAygCyICAiAA2AgAgAyAANgLIgICIAAwBCyAAQgFBICADQYOABGpBEHZBf2pnayIDrUL//wODhqdBEHRqQXxqIANB//8DcUECdCIDKAL8gICIADYCACADIAA2AvyAgIgACyABQRBqJICAgIAAC/0pBAt/AX4NfwN+I4CAgIAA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</script>
+
+<script>
+"use strict";
+(function () {
+	// 26.3's compiler emits two forms WebGL2 rejects (same fix as the served index.html).
+	var proto = WebGL2RenderingContext.prototype;
+	var shaderSource = proto.shaderSource;
+	var unrolled = [
+		"_frag_output_00[0][0] = coefficients[0];", "_frag_output_00[0][1] = coefficients[1];",
+		"_frag_output_00[0][2] = coefficients[2];", "_frag_output_00[0][3] = coefficients[3];",
+		"_frag_output_00[1][0] = coefficients[4];", "_frag_output_00[1][1] = coefficients[5];",
+		"_frag_output_00[1][2] = coefficients[6];", "_frag_output_00[1][3] = coefficients[7];"
+	].join("\n");
+	proto.shaderSource = function (shader, source) {
+		var t = String(source);
+		t = t.split("floatfloat(").join("float(");
+		t = t.replace(/_frag_output_00\s*\[\s*attachmentIndex\s*\]\s*\[\s*i_1\s*\]\s*=\s*coefficients\s*\[\s*\(\s*attachmentIndex\s*\*\s*4\s*\)\s*\+\s*i_1\s*\]\s*;/g, unrolled);
+		return shaderSource.call(this, shader, t);
+	};
+})();
+(function () {
+	var shell = window.Twitcraft;
+	var stage = shell.bootStage;
+	window.addEventListener("error", function (e) { console.error(e.error || e.message); });
+	window.addEventListener("unhandledrejection", function (e) { console.error(e.reason); });
+
+	var PHONE_PIXEL_BUDGET = 1150000;
+	var forcedScale = parseFloat((/[?&]scale=([0-9.]+)/.exec(location.search) || [])[1]);
+	// Same as index.html: laptops with weak integrated GPUs render at CSS resolution on HiDPI screens.
+	var weakGpu = null;
+	function isWeakGpu() {
+		if (weakGpu !== null) { return weakGpu; }
+		weakGpu = false;
+		try {
+			var gl = document.createElement("canvas").getContext("webgl2");
+			var ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
+			var name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+			weakGpu = /Intel.*\b(U?HD|Iris\(R\) Graphics [56]|GMA)\b|Mesa Intel|Mali|PowerVR|Adreno \(TM\) [1-5]\d\d|SwiftShader|llvmpipe/i.test(name);
+			var lose = gl && gl.getExtension("WEBGL_lose_context");
+			if (lose) { lose.loseContext(); }
+		} catch (e) { /* keep devicePixelRatio */ }
+		return weakGpu;
+	}
+	// The game mirrors its shader pack choice here (ShaderPacks.LS_SELECTED).
+	function shaderPackSelected() {
+		try { return !!window.localStorage.getItem("minecraft.shaderpack.selected"); } catch (e) { return false; }
+	}
+	window.__twitcraftPixelRatio = function (c) {
+		var r = window.devicePixelRatio || 1;
+		if (forcedScale >= 0.25 && forcedScale <= 3) { return forcedScale; }
+		var coarse = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
+		if (r > 1 && !coarse && isWeakGpu()) { r = 1; }
+		if (coarse) {
+			r = Math.min(r, 2);
+			var css = (c.clientWidth || 1) * (c.clientHeight || 1);
+			if (css * r * r > PHONE_PIXEL_BUDGET) { r = Math.max(1, Math.sqrt(PHONE_PIXEL_BUDGET / css)); }
+		}
+				// Shader packs draw several full-screen passes per frame, so a weak GPU is fill-rate
+		// bound: render at half resolution (a quarter of the pixels) while a pack is selected.
+		if (shaderPackSelected() && isWeakGpu()) { r = Math.min(r, 0.5); }
+return r;
+	};
+	function fitCanvas() {
+		var c = document.getElementById("game_frame");
+		if (!c) { return; }
+		var r = window.__twitcraftPixelRatio(c);
+		var w = Math.max(1, Math.round(c.clientWidth * r) | 0);
+		var h = Math.max(1, Math.round(c.clientHeight * r) | 0);
+		if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+		var crisp = w < c.clientWidth ? "pixelated" : "";
+		if (c.style.imageRendering !== crisp) { c.style.imageRendering = crisp; }
+	}
+	window.addEventListener("resize", fitCanvas);
+	// Picking or clearing a pack changes the ratio; the engine re-reads it on resize.
+	var lastPackSelected = shaderPackSelected();
+	setInterval(function () {
+		var now = shaderPackSelected();
+		if (now !== lastPackSelected) { lastPackSelected = now; window.dispatchEvent(new Event("resize")); }
+	}, 1000);
+	document.addEventListener("fullscreenchange", fitCanvas);
+	if (window.visualViewport) { window.visualViewport.addEventListener("resize", fitCanvas); }
+	fitCanvas();
+
+	// ---- fast loader (26.3 fast build) -------------------------------------
+	// The single-file build decodes one 103 MB base85 + XZ payload on every
+	// launch. This page loads the same bytes from six gzip parts instead: the
+	// browser inflates them natively, the engine compiles while still
+	// streaming, and the raw parts are remembered in CacheStorage so the next
+	// launch skips inflating too.
+	var FOLDER = '26.3-stable-parts/';
+	var SINGLE = '26.3-stable.html';
+	var FILES = { engine: 'engine.wasm', runtime: 'runtime.js', meta: 'meta.json', index: 'index.json', assets: 'assets.bin', objects: 'objects.bin' };
+	var GZ = { engine: 'engine.wasm.gz', runtime: 'runtime.js.gz', meta: 'meta.json.gz', index: 'index.json.gz', assets: 'assets.bin.gz', objects: 'objects.bin.gz' };
+	var TEXT = { runtime: 1, meta: 1, index: 1 };
+	var STORE = 'minecraft-26.3-parts-v1';
+	var COMPILE = { builtins: ['js-string'] };
+	// Prefer the graphics API this client ships as "Prefer Vulkan
+	// (Experimental)" (the engine's WebGPU backend: Vulkan, D3D12 or Metal
+	// underneath). ?webgl=1 opts out, and the engine reloads into WebGL2 by
+	// itself if the device fails.
+	(function () {
+		try {
+			if (!(navigator.gpu && typeof navigator.gpu.requestAdapter === 'function')) { return; }
+			if (/[?&](?:webgl|webgl2)=1(?:&|$)/.test(location.search)) { return; }
+			var P = URLSearchParams.prototype, has = P.has;
+			P.has = function (key) {
+				if (String(key) === 'webgpu' && !has.call(this, 'webgpu')) {
+					return !(has.call(this, 'webgl') || has.call(this, 'webgl2'));
+				}
+				return has.call(this, key);
+			};
+		} catch (e) { /* WebGL2 */ }
+	})();
+	var ROOT;
+	try { ROOT = new URL('.', document.baseURI || location.href); } catch (e) { ROOT = new URL('.', location.href); }
+	var storePromise = null;
+	var LOG = /[?&]bootlog/.test(location.search), T0 = performance.now();
+	function log(label) { if (LOG) { console.info('[fast] ' + label + ' +' + Math.round(performance.now() - T0) + 'ms'); } }
+	log('start');
+	function partUrl(name, gz) {
+		return new URL(FOLDER + (gz ? GZ[name] : FILES[name]), ROOT).href;
+	}
+	function store() {
+		if (!storePromise) {
+			storePromise = (typeof caches === 'undefined' ? Promise.reject(new Error('no CacheStorage')) : caches.open(STORE));
+			storePromise.catch(function () { storePromise = null; });
+		}
+		return storePromise;
+	}
+	async function cachedPart(name) {
+		try { return await (await store()).match(partUrl(name, false)); } catch (e) { return null; }
+	}
+	async function rememberPart(name, bytes) {
+		if (!bytes) { return; }
+		try { await (await store()).put(partUrl(name, false), new Response(bytes)); } catch (e) { /* quota: refetch next time */ }
+	}
+	function inflate(res) {
+		if (!res || !res.ok) { throw new Error('A client part is missing (HTTP ' + (res ? res.status : '?') + ').'); }
+		if (!res.body || typeof DecompressionStream === 'undefined') { throw new Error('This browser cannot unpack the client parts.'); }
+		return res.body.pipeThrough(new DecompressionStream('gzip'));
+	}
+	async function loadPart(name) {
+		var hit = await cachedPart(name);
+		if (hit) {
+			try { return TEXT[name] ? await hit.text() : new Uint8Array(await hit.arrayBuffer()); } catch (e) { /* refetch below */ }
+		}
+		var res = await fetch(partUrl(name, true), { cache: 'force-cache' });
+		var bytes = new Uint8Array(await new Response(inflate(res)).arrayBuffer());
+		rememberPart(name, bytes);
+		return TEXT[name] ? new TextDecoder().decode(bytes) : bytes;
+	}
+	// The engine compiles while its bytes are still arriving (background
+	// compile), and the same bytes are kept for the multiplayer worker.
+	async function loadEngine() {
+		var hit = await cachedPart('engine');
+		if (hit) {
+			try {
+				var cachedBytes = new Uint8Array(await hit.arrayBuffer());
+				var cachedModule = await WebAssembly.compileStreaming(new Response(cachedBytes, { headers: { 'Content-Type': 'application/wasm' } }), COMPILE);
+				return [cachedModule, cachedBytes];
+			} catch (e) { /* refetch below */ }
+		}
+		var res = await fetch(partUrl('engine', true), { cache: 'force-cache' });
+		var stream = inflate(res);
+		if (typeof stream.tee === 'function') {
+			var tee = stream.tee();
+			var bytesPromise = new Response(tee[1]).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+			var module = await WebAssembly.compileStreaming(new Response(tee[0], { headers: { 'Content-Type': 'application/wasm' } }), COMPILE);
+			var bytes = await bytesPromise;
+			rememberPart('engine', bytes);
+			return [module, bytes];
+		}
+		var all = new Uint8Array(await new Response(stream).arrayBuffer());
+		rememberPart('engine', all);
+		return [await WebAssembly.compile(all, COMPILE), all];
+	}
+
+	function idle() { return new Promise(function (r) { setTimeout(r, 0); }); }
+
+	async function boot() {
+		try {
+			// A one-struct-type module validates only with Wasm GC.
+			if (typeof WebAssembly !== 'object'
+				|| !WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 127, 0]))) {
+				throw new Error('this browser has no WebAssembly GC: use current Chrome, Edge or Firefox, or Safari 18.2+');
+			}
+			if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist().catch(function () {}); } catch (e) {} }
+			stage('Loading engine', 4);
+			log('engine fetch start');
+			await idle();
+			var enginePromise = loadEngine();
+			enginePromise.catch(function () {});
+			stage('Loading parts', 12);
+			var loaded = await Promise.all(['runtime', 'meta', 'index', 'assets', 'objects'].map(loadPart));
+			log('parts ready');
+			var runtime = loaded[0];
+			var meta = JSON.parse(loaded[1]);
+			var index = loaded[2];
+			var assets = loaded[3];
+			var objects = loaded[4];
+			window.__minecraftFiles = JSON.stringify(meta.files || {});
+			window.__minecraftAssetsIndex = index;
+			window.__minecraftAssetsBinRaw = assets;
+			window.__minecraftWorkerAssetsRaw = assets;
+			window.__minecraftWorkerAssetsIndex = index;
+		function installObjectShim(bin, map) {
+			var files = null;
+			var objectUrls = {};
+			var textFor = function (url) {
+				if (files === null) {
+					try { files = JSON.parse(window.__minecraftFiles || "{}"); } catch (e) { files = {}; }
+				}
+				var name = String(url || "").replace(/^.*\//, "").replace(/[?#].*$/, "");
+				return Object.prototype.hasOwnProperty.call(files, name) ? files[name] : null;
+			};
+			var sliceFor = function (url) {
+				var m = /objects\/[0-9a-f]{2}\/([0-9a-f]{40})/.exec(url || "");
+				if (!m) { return null; }
+				var span = map[m[1]];
+				return span ? bin.subarray(span[0], span[0] + span[1]) : null;
+			};
+			window.__minecraftObjectUrl = function (url) {
+				var m = /objects\/[0-9a-f]{2}\/([0-9a-f]{40})/.exec(url || "");
+				if (!m) { return url; }
+				var sha = m[1];
+				if (objectUrls[sha]) { return objectUrls[sha]; }
+				var slice = sliceFor(url);
+				if (!slice) { return url; }
+				var blobUrl = URL.createObjectURL(new Blob([slice], { type: "audio/ogg" }));
+				objectUrls[sha] = blobUrl;
+				return blobUrl;
+			};
+			var P = XMLHttpRequest.prototype, open = P.open, send = P.send;
+			P.open = function (method, url, async) {
+				this.__eagText = textFor(url);
+				this.__eagHit = this.__eagText === null ? sliceFor(url) : null;
+				this.__eagAsync = async !== false;
+				if (this.__eagText !== null || this.__eagHit) { return; }
+				return open.apply(this, arguments);
+			};
+			P.send = function () {
+				var self = this, hit = this.__eagHit, text = this.__eagText;
+				if (text === null && !hit) { return send.apply(this, arguments); }
+				var define = function (key, value) { Object.defineProperty(self, key, { value: value, configurable: true }); };
+				var body;
+				if (text !== null) { body = text; }
+				else {
+					var chars = new Array(hit.length);
+					for (var i = 0; i < hit.length; i++) { chars[i] = String.fromCharCode(hit[i] & 255); }
+					body = chars.join("");
+				}
+				define("status", 200); define("readyState", 4); define("statusText", "OK");
+				define("responseText", body);
+				define("response", this.responseType === "arraybuffer" && hit
+					? hit.buffer.slice(hit.byteOffset, hit.byteOffset + hit.byteLength) : body);
+				var fire = function () {
+					if (self.onreadystatechange) { self.onreadystatechange(); }
+					if (self.onload) { self.onload(); }
+				};
+				if (this.__eagAsync) { setTimeout(fire, 0); } else { fire(); }
+			};
+		}
+			shell.mark('assets');
+			stage('Compiling', 55);
+			var engine = await enginePromise;
+			log('engine ready');
+			var module = engine[0];
+			var wasm = engine[1];
+			shell.mark('engine');
+			window.__minecraftClientModule = module;
+			// The server worker runs this same module: it needs the bytes and
+			// the runtime, not a second copy of the network files.
+			window.__minecraftWorkerServerRuntime = runtime;
+			window.__minecraftWorkerServerWasm = wasm;
+			window.__minecraftServerModuleUrl = 'embedded:';
+			var compile = WebAssembly.compile;
+			WebAssembly.compile = function (src, opts) {
+				return src instanceof WebAssembly.Module ? Promise.resolve(src) : compile.call(WebAssembly, src, opts);
+			};
+			log('eval runtime');
+			(0, eval)(runtime);
+			if (!window.TeaVM || !TeaVM.wasmGC) { throw new Error('TeaVM WASM-GC runtime did not load'); }
+			var before = Promise.resolve(shell.beforeMain ? shell.beforeMain() : null).catch(function () {});
+			var teavm = (await Promise.all([TeaVM.wasmGC.load(module), before]))[0];
+			log('teavm ready');
+			if (typeof teavm.exports.main !== 'function') { throw new Error('TeaVM WASM-GC module did not export main'); }
+			stage('Starting', 100);
+			fitCanvas();
+			shell.engineStarting();
+			teavm.exports.main([]);
+		} catch (error) {
+			shell.bootFailed(error);
+			console.error('[26.3-fast] startup failed', error);
+			try {
+				var single = new URL(SINGLE, document.baseURI || ROOT).href;
+				console.warn('[26.3-fast] trying the single-file build instead: ' + single);
+				setTimeout(function () { location.replace(single); }, 1500);
+			} catch (e) {}
+		}
+	}
+	boot();
+})();
+</script>
+</body>
+</html>

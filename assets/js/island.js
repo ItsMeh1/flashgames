@@ -154,12 +154,149 @@
     state.durationTimer = timer;
   }
 
+  /* ---------- markdown ---------- */
+  // A small, safe subset: headings, lists, quotes, code fences, inline code,
+  // bold, italics, links and rules. Everything is escaped first, so text in a
+  // message can never inject markup.
+  const mdEscape = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const mdHref = (href) => (/^(?:https?:\/\/|mailto:|#)/i.test(href) ? href : '');
+  function mdInline(text) {
+    const codes = [];
+    let out = String(text ?? '').replace(/`([^`]+)`/g, (_, code) => {
+      codes.push(`<code>${mdEscape(code)}</code>`);
+      return `\u0000${codes.length - 1}\u0000`;
+    });
+    out = mdEscape(out);
+    out = out.replace(/\[([^\]]+)\]\(([^()\s]+)\)/g, (whole, label, href) => {
+      const safe = mdHref(href);
+      return safe ? `<a href="${safe.replace(/"/g, '&quot;')}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
+    });
+    // Emphasis inside bold (`**bold *and em***`) is rendered before the bold
+    // wrapper, and the wrapper is parked in a placeholder so the italic pass
+    // cannot reach inside it and cross the tags.
+    const italics = (text) => text
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+      .replace(/(^|[^_])_([^_\n]+)_/g, '$1<em>$2</em>');
+    const strongs = [];
+    const park = (inner) => {
+      strongs.push(italics(inner));
+      return `\u0001${strongs.length - 1}\u0001`;
+    };
+    out = out.replace(/\*\*([\s\S]+?)\*\*/g, (whole, inner) => park(inner));
+    out = out.replace(/__([\s\S]+?)__/g, (whole, inner) => park(inner));
+    out = italics(out);
+    out = out.replace(/\u0001(\d+)\u0001/g, (whole, index) => `<strong>${strongs[Number(index)]}</strong>`);
+    return out.replace(/\u0000(\d+)\u0000/g, (_, index) => codes[Number(index)]);
+  }
+  function mdHTML(source) {
+    const text = String(source ?? '').replace(/\r\n?/g, '\n').trim();
+    if (!text) return '';
+    const out = [];
+    let list = '';
+    let quote = '';
+    let fence = '';
+    let open = false;
+    const flushList = () => { if (list) { out.push(`<ul>${list}</ul>`); list = ''; } };
+    const flushQuote = () => { if (quote) { out.push(`<blockquote>${mdInline(quote.replace(/\n+$/, ''))}</blockquote>`); quote = ''; } };
+    const closeFence = () => {
+      if (!open) return;
+      out.push(`<pre><code>${mdEscape(fence.replace(/\n+$/, ''))}</code></pre>`);
+      fence = '';
+      open = false;
+    };
+    for (const line of text.split('\n')) {
+      if (open) {
+        if (/^```/.test(line.trim())) closeFence();
+        else fence += `${line}\n`;
+        continue;
+      }
+      if (/^```/.test(line.trim())) { flushList(); flushQuote(); open = true; fence = ''; continue; }
+      if (!line.trim()) { flushList(); flushQuote(); continue; }
+      const heading = line.match(/^(#{1,6})\s+(.*)$/);
+      if (heading) {
+        flushList(); flushQuote();
+        const level = Math.min(6, heading[1].length + 2);
+        out.push(`<h${level}>${mdInline(heading[2])}</h${level}>`);
+        continue;
+      }
+      if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) {
+        flushQuote();
+        list += `<li>${mdInline(line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, ''))}</li>`;
+        continue;
+      }
+      if (/^\s*>\s?/.test(line)) {
+        flushList();
+        quote += `${line.replace(/^\s*>\s?/, '')}\n`;
+        continue;
+      }
+      if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) { flushList(); flushQuote(); out.push('<hr>'); continue; }
+      flushList(); flushQuote();
+      out.push(`<p>${mdInline(line)}</p>`);
+    }
+    closeFence(); flushList(); flushQuote();
+    return out.join('');
+  }
+
+  // A markdown message grows out of the island: the close button sits in the
+  // top-right corner without overlapping the text, and any buttons a moderator
+  // attached sit in one row at the bottom.
+  function renderNote(item) {
+    const node = root();
+    if (!node) return;
+    const entering = state.paintedId !== item.id;
+    state.paintedId = item.id;
+    node.dataset.kind = 'note';
+    node.dataset.size = 'large';
+    node.dataset.min = 'false';
+    node.style.width = '';
+    node.dataset.idle = 'false';
+    node.dataset.open = 'true';
+    node.title = '';
+    const tone = item.tone ? `tone-${esc(item.tone)}` : '';
+    const buttons = (item.buttons || []).map((button, index) => {
+      const glyph = button.icon ? icon(button.icon) : '';
+      const label = `<span>${esc(button.label || '')}</span>`;
+      if (button.url && /^https?:/i.test(button.url)) {
+        return `<a class="island-btn island-note-btn" href="${esc(button.url)}" target="_blank" rel="noopener noreferrer">${glyph}${label}</a>`;
+      }
+      return `<button class="island-btn island-note-btn" type="button" data-island-note-action="${index}">${glyph}${label}</button>`;
+    }).join('');
+    clearTimeout(state.swapTimer); state.swapTimer = 0;
+    node.innerHTML = `<div class="island-body${entering ? ' is-entering' : ''}">
+      <div class="island-note">
+        <button class="island-note-close" type="button" data-island-close aria-label="Dismiss this message" title="Dismiss">${icon('x')}</button>
+        <div class="island-note-head">
+          <span class="island-mark ${tone}">${icon(item.icon || 'megaphone')}</span>
+          <span class="island-copy"><strong>${esc(item.title || '')}</strong><small>${esc(item.caption || 'Global message')}</small></span>
+        </div>
+        <div class="island-note-md">${mdHTML(item.markdown)}</div>
+        ${buttons ? `<div class="island-note-actions">${buttons}</div>` : ''}
+      </div></div>`;
+    node.querySelector('[data-island-close]')?.addEventListener('click', () => closeItem(item.id));
+    node.querySelectorAll('[data-island-note-action]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const action = (state.item?.buttons || [])[Number(button.dataset.islandNoteAction)];
+        if (!action) return;
+        try { action.onClick?.(); } catch (error) { console.warn('Island note action failed', error); }
+      });
+    });
+    paintIcons(node);
+    animateOpen(node);
+  }
+
+  function closeItem(id) {
+    const item = state.item?.id === id ? state.item : state.queue.find((entry) => entry.id === id);
+    dismiss(id);
+    try { item?.onDismiss?.(); } catch (error) { console.warn('Island dismiss failed', error); }
+  }
+
   function renderItem() {
     const node = root();
     if (!node) return;
     if (state.call) { renderCall(); return; }
     if (!state.item) { closeIsland(node); return; }
     const item = state.item;
+    if (item.markdown) { renderNote(item); return; }
     const entering = state.paintedId !== item.id;
     state.paintedId = item.id;
     node.dataset.kind = item.kind || 'notice';
@@ -214,6 +351,10 @@
       tone: options.tone || '',
       avatar: options.avatar || '',
       actions: Array.isArray(options.actions) ? options.actions.slice(0, 2) : [],
+      markdown: options.markdown || '',
+      caption: options.caption || '',
+      buttons: Array.isArray(options.buttons) ? options.buttons.slice(0, 4) : [],
+      onDismiss: typeof options.onDismiss === 'function' ? options.onDismiss : null,
       size: options.size || '',
       timeout: options.timeout ?? 5200,
       progress: Number.isFinite(options.progress) ? options.progress : undefined

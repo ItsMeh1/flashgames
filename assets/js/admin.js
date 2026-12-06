@@ -242,6 +242,16 @@
     return `<article class="ops-log-item"><div><strong>${esc(title)}</strong>${body ? `<p>${esc(body)}</p>` : ''}<small>${esc(meta)}</small></div></article>`;
   }
 
+  function foldPanelHTML(title, note, body, open, aside = '') {
+    return `<details class="ops-panel ops-fold"${open ? ' open' : ''}>
+      <summary class="ops-panel-head ops-fold-head">
+        <div><strong>${title}</strong><small class="ops-note">${note}</small></div>
+        <span class="ops-fold-tail">${aside}<span class="ops-fold-chevron" aria-hidden="true">${icon('chevron-down')}</span></span>
+      </summary>
+      <div class="ops-fold-body">${body}</div>
+    </details>`;
+  }
+
   function memberOverviewHTML(x) {
     const [code, cls] = statusOf(x);
     const [standing, standingCls] = standingOf(x);
@@ -251,46 +261,30 @@
       ['Suspension reason', x.suspendReason],
       ['Session ended', x.kickReason]
     ].filter(([, value]) => value);
+    const standingBody = `<div class="ops-facts">
+      <div><b>${esc(code)}</b><span>Account status</span></div>
+      <div><b>${warningCountOf(x)}</b><span>Warnings</span></div>
+      <div><b>${messages.length}</b><span>Staff messages</span></div>
+      <div><b>${esc(String(x.role || 'user'))}</b><span>Role</span></div>
+    </div>
+    <p class="ops-note">${cls === 'ban' ? 'This account is currently blocked.' : cls === 'sus' ? 'A suspension is active on this account.' : warningCountOf(x) ? 'Warnings are on file. Review the history below.' : 'No active restrictions or warnings on file.'}</p>`;
+    const warningsBody = `<div class="ops-log-list">${warnings.length
+      ? warnings.slice(0, 12).map((warning) => memberLogItem(warning.text, '', `${fmtDate(warning.createdAt)}${warning.by ? ` · ${warning.by}` : ''}`)).join('')
+      : `<div class="ops-empty">${icon('shield-check')}<strong>Clean record</strong><span>No warning entries have been recorded.</span></div>`}</div>`;
+    const messagesBody = `<div class="ops-log-list">${messages.length
+      ? messages.slice(0, 8).map((message) => memberLogItem(message.subject, message.body, `${fmtDate(message.createdAt)}${message.by ? ` · ${message.by}` : ''}`)).join('')
+      : `<div class="ops-empty">${icon('mail')}<strong>No messages</strong><span>Messages sent from Actions appear here.</span></div>`}</div>`;
+    const contextBody = context.length
+      ? `<div class="ops-log-list">${context.map(([label, value]) => memberLogItem(label, value, '')).join('')}</div>`
+      : `<p class="ops-note">No ban, suspension, or session-end reasons recorded.</p>`;
     return `<div class="ops-member-pane${state.memberTab === 'overview' ? ' active' : ''}" data-ops-member-pane="overview">
-      <div class="ops-grid2">
-        <div class="ops-panel">
-          <div class="ops-panel-head"><div><strong>Standing</strong><small class="ops-note">Current access and moderation history.</small></div><span class="ops-status ${standingCls}">${esc(standing)}</span></div>
-          <div class="ops-facts">
-            <div><b>${esc(code)}</b><span>Account status</span></div>
-            <div><b>${warningCountOf(x)}</b><span>Warnings</span></div>
-            <div><b>${messages.length}</b><span>Staff messages</span></div>
-            <div><b>${esc(String(x.role || 'user'))}</b><span>Role</span></div>
-          </div>
-          <p class="ops-note">${cls === 'ban' ? 'This account is currently blocked.' : cls === 'sus' ? 'A suspension is active on this account.' : warningCountOf(x) ? 'Warnings are on file. Review the history below.' : 'No active restrictions or warnings on file.'}</p>
-        </div>
-        <div class="ops-panel">
-          <div class="ops-panel-head"><div><strong>Member facts</strong><small class="ops-note">Read directly from the member record.</small></div></div>
-          ${factsHTML(x)}
-        </div>
-      </div>
-      <div class="ops-grid2">
-        <div class="ops-panel">
-          <div class="ops-panel-head"><div><strong>Warnings</strong><small class="ops-note">${warningCountOf(x) ? `${warningCountOf(x)} on file` : 'No warnings recorded'}</small></div></div>
-          <div class="ops-log-list">${warnings.length
-            ? warnings.slice(0, 12).map((warning) => memberLogItem(warning.text, '', `${fmtDate(warning.createdAt)}${warning.by ? ` · ${warning.by}` : ''}`)).join('')
-            : `<div class="ops-empty">${icon('shield-check')}<strong>Clean record</strong><span>No warning entries have been recorded.</span></div>`}</div>
-        </div>
-        <div class="ops-panel">
-          <div class="ops-panel-head"><div><strong>Staff messages</strong><small class="ops-note">Delivered to their mod mail and island.</small></div></div>
-          <div class="ops-log-list">${messages.length
-            ? messages.slice(0, 8).map((message) => memberLogItem(message.subject, message.body, `${fmtDate(message.createdAt)}${message.by ? ` · ${message.by}` : ''}`)).join('')
-            : `<div class="ops-empty">${icon('mail')}<strong>No messages</strong><span>Messages sent from Actions appear here.</span></div>`}</div>
-        </div>
-      </div>
-      <div class="ops-grid2">
-        <div class="ops-panel">
-          <div class="ops-panel-head"><div><strong>Moderation context</strong><small class="ops-note">Reasons attached to the latest actions.</small></div></div>
-          ${context.length ? `<div class="ops-log-list">${context.map(([label, value]) => memberLogItem(label, value, '')).join('')}</div>` : `<p class="ops-note">No ban, suspension, or session-end reasons recorded.</p>`}
-        </div>
-        <div class="ops-panel">
-          <div class="ops-panel-head"><div><strong>Internal notes</strong><small class="ops-note">Only visible to staff.</small></div></div>
-          <p class="ops-member-notes">${esc(x.moderatorNotes || x.modNotes || 'No internal notes have been added.')}</p>
-        </div>
+      <div class="ops-fold-stack">
+        ${foldPanelHTML('Standing', 'Current access and moderation history.', standingBody, true, `<span class="ops-status ${standingCls}">${esc(standing)}</span>`)}
+        ${foldPanelHTML('Member facts', 'Read directly from the member record.', factsHTML(x), true)}
+        ${foldPanelHTML('Warnings', warningCountOf(x) ? `${warningCountOf(x)} on file` : 'No warnings recorded', warningsBody, false, `<span class="ops-status ${warnings.length ? 'sus' : 'ok'}">${warnings.length ? `${warnings.length} shown` : 'None'}</span>`)}
+        ${foldPanelHTML('Staff messages', 'Delivered to their mod mail and island.', messagesBody, false, `<span class="ops-status ${messages.length ? 'sus' : 'ok'}">${messages.length ? `${messages.length} sent` : 'None'}</span>`)}
+        ${foldPanelHTML('Moderation context', 'Reasons attached to the latest actions.', contextBody, false, `<span class="ops-status ${context.length ? 'sus' : 'ok'}">${context.length ? `${context.length} noted` : 'None'}</span>`)}
+        ${foldPanelHTML('Internal notes', 'Only visible to staff.', `<p class="ops-member-notes">${esc(x.moderatorNotes || x.modNotes || 'No internal notes have been added.')}</p>`, false)}
       </div>
     </div>`;
   }
@@ -492,12 +486,13 @@
         </div>
       </div>
       <div class="ops-panel ops-announce" data-ann>
-        <div class="ops-panel-head"><div><strong>Global message</strong><small class="ops-note">A banner at the top of the app for every member, until each one dismisses it.</small></div></div>
+        <div class="ops-panel-head"><div><strong>Global messages</strong><small class="ops-note">Markdown that opens in every member's Dynamic Island, with the buttons you add.</small></div></div>
         <label class="ops-inputlabel">Title</label>
         <input class="ops-input" data-ann-title maxlength="60" placeholder="Optional heading">
-        <label class="ops-inputlabel">Message</label>
-        <textarea class="ops-input" data-ann-msg rows="2" placeholder="What should everyone know?"></textarea>
-        <div class="ops-steps"><button type="button" class="ops-btn" data-ann-send>${icon('megaphone')} Publish to everyone</button></div>
+        <label class="ops-inputlabel">Message · Markdown</label>
+        <textarea class="ops-input ops-ann-md" data-ann-msg rows="7" spellcheck="false" placeholder="# Hello everyone&#10;&#10;Write **markdown** — headings, lists, code, quotes and links all render in the island."></textarea>
+        <div class="ops-ann-actions" data-ann-actions></div>
+        <div class="ops-steps ops-ann-tools"><button type="button" class="ops-btn ghost" data-ann-add>${icon('plus')} Add button</button><button type="button" class="ops-btn" data-ann-send>${icon('megaphone')} Publish to everyone</button></div>
         <div class="ops-ann-list" data-ann-list></div>
       </div>
     </section>`;
@@ -745,6 +740,10 @@
             const warnings = [warning, ...warningsOf(x)].slice(0, 50);
             await saveRecord(x.id, { warnings, warningCount: warnings.length });
             await notifyUser(x.id, 'Warning from moderation', text, 'warning');
+            // Warnings also belong in the private mod mail thread, with both
+            // the subject and the full warning text preserved.
+            try { await deliverModmail(x.id, 'Warning from moderation', text); }
+            catch (error) { console.warn('Warning mod mail delivery failed', error?.code || error); }
             Object.assign(x, { warnings, warningCount: warnings.length });
             after('Warning issued', `${name} has been warned and the island is waiting for their acknowledgement.`);
           } else if (act === 'deletefire') {
@@ -825,19 +824,36 @@
     wireAnnouncements(target);
   }
 
-  /* ----- global messages ----- */
+  /* ----- global messages: Markdown from staff ----- */
   async function wireAnnouncements(target) {
     const panel = $('[data-ann]', target);
     if (!panel) return;
     const store = db();
     const listEl = $('[data-ann-list]', panel);
+    const actionsEl = $('[data-ann-actions]', panel);
+
+    const actionRow = () => {
+      if (!actionsEl || actionsEl.children.length >= 4) return;
+      const row = document.createElement('div');
+      row.className = 'ops-ann-act';
+      row.dataset.annAct = '';
+      row.innerHTML = `<input class="ops-input" data-ann-act-label maxlength="28" placeholder="Button label" aria-label="Button label"><input class="ops-input" data-ann-act-url placeholder="#updates or https://…" aria-label="Button link"><button type="button" class="ops-btn ghost ops-ann-drop" data-ann-act-remove aria-label="Remove button" title="Remove button">${icon('x')}</button>`;
+      row.querySelector('[data-ann-act-remove]').onclick = () => row.remove();
+      actionsEl.appendChild(row);
+      icons(row);
+      row.querySelector('[data-ann-act-label]')?.focus();
+    };
 
     const paintList = (items, problem = '') => {
       if (!listEl) return;
       listEl.innerHTML = problem
         ? `<p class="ops-note ops-ann-alert">${icon('triangle-alert')} ${esc(problem)}</p>`
         : items.length
-          ? items.map((a) => `<div class="ops-ann-row"><div><strong>${esc(a.title || 'Message')}</strong><p>${esc(a.message || '')}</p><small>${new Date(Number(a.createdAt) || Date.now()).toLocaleString()}</small></div><button type="button" class="ops-btn" data-ann-off="${esc(a.id)}">${icon('x')} Take down</button></div>`).join('')
+          ? items.map((a) => {
+            const body = String(a.markdown || a.message || '');
+            const buttons = Array.isArray(a.buttons) ? a.buttons.length : 0;
+            return `<div class="ops-ann-row"><div><strong>${esc(a.title || 'Message')}</strong><pre class="ops-ann-preview">${esc(body.length > 320 ? `${body.slice(0, 320)}…` : body)}</pre><small>${new Date(Number(a.createdAt) || Date.now()).toLocaleString()}${buttons ? ` · ${buttons} button${buttons === 1 ? '' : 's'}` : ''}</small></div><button type="button" class="ops-btn" data-ann-off="${esc(a.id)}">${icon('x')} Take down</button></div>`;
+          }).join('')
           : '<p class="ops-note">No global message is live.</p>';
       icons(listEl);
       listEl.querySelectorAll('[data-ann-off]').forEach((button) => {
@@ -846,7 +862,7 @@
           try {
             await store.collection('announcements').doc(button.dataset.annOff).update({ active: false, removedAt: Date.now(), removedBy: currentUid() });
             button.closest('.ops-ann-row')?.remove();
-            toast('Message taken down', 'It disappears for everyone on their next load.', 'success');
+            toast('Message taken down', 'It stops showing for everyone on their next load.', 'success');
           } catch (error) { toast('Could not take it down', error.message || 'Firebase rejected the change.', 'error'); }
         };
       });
@@ -859,29 +875,42 @@
         paintList(snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
           .filter((a) => a && a.active !== false)
+          .filter((a) => String(a.markdown || a.message || '').trim())
           .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0)));
       } catch (error) { paintList([], `Could not load live messages: ${error?.message || 'Firebase rejected the read.'}`); }
     };
 
+    $('[data-ann-add]', panel).onclick = actionRow;
+
     const send = $('[data-ann-send]', panel);
     send.onclick = async () => {
       const title = $('[data-ann-title]', panel).value.trim();
-      const message = $('[data-ann-msg]', panel).value.trim();
-      if (!message) { toast('Write a message', 'The banner needs some text first.', 'info'); return; }
+      const markdown = $('[data-ann-msg]', panel).value.trim();
+      if (!markdown) { toast('Write a message', 'The island card needs some Markdown first.', 'info'); return; }
+      const rows = actionsEl ? [...actionsEl.querySelectorAll('[data-ann-act]')] : [];
+      const buttons = rows.map((row) => ({
+        label: row.querySelector('[data-ann-act-label]')?.value.trim() || '',
+        url: row.querySelector('[data-ann-act-url]')?.value.trim() || ''
+      }));
+      if (buttons.some((button) => !button.label || !button.url)) {
+        toast('Finish every button', 'Each button needs a label and a link, or remove it.', 'info');
+        return;
+      }
       if (!store) { toast('Firebase offline', 'Global messages need a database connection.', 'error'); return; }
       const label = send.innerHTML;
       send.disabled = true;
       send.textContent = 'Publishing…';
       try {
         /* A write that never settles must still surface: 8 seconds of silence
-         * is a failed publish from the admin's point of view. */
+         * is a failed publish from the editor's point of view. */
         await Promise.race([
-          store.collection('announcements').add({ title: title || 'Flash Games', message, level: 'info', active: true, createdAt: Date.now(), createdBy: currentUid() }),
+          store.collection('announcements').add({ title: title || 'Flash Games', markdown, buttons, format: 'markdown', level: 'info', active: true, createdAt: Date.now(), createdBy: currentUid() }),
           new Promise((_, reject) => setTimeout(() => reject(new Error('Firebase did not answer within 8 seconds. Check your connection and try again.')), 8000))
         ]);
         $('[data-ann-title]', panel).value = '';
         $('[data-ann-msg]', panel).value = '';
-        toast('Message published', 'Every member sees it at the top of the app.', 'success');
+        if (actionsEl) actionsEl.innerHTML = '';
+        toast('Message published', 'Every member sees it in the Dynamic Island.', 'success');
         load();
       } catch (error) { toast('Publish failed', error?.message || 'Firebase rejected the write. Your message was not published.', 'error'); }
       finally { send.disabled = false; send.innerHTML = label; icons(send); }

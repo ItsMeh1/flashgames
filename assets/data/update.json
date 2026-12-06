@@ -1,10 +1,26 @@
 {
-  "version": "5.4.4",
-  "build": "5",
+  "version": "5.4.9",
+  "build": "11",
   "releases": [
     {
-      "version": "5.4.4",
-      "build": "5",
+      "version": "5.4.9",
+      "build": "11",
+      "date": "December 5, 2026",
+      "description": "Build 11 gives every Eaglercraft build the same launch: the player in this page, or a real about:blank window. Bedrock no longer needs a link of its own, and that window carries no title or favicon.",
+      "changes": [
+        {
+          "type": "edit",
+          "text": "Bedrock launches exactly like every other build: no separate link and no page reload. Pick it like any client and press Launch game."
+        },
+        {
+          "type": "edit",
+          "text": "The Runtime picker now offers In this page or about:blank for every build, Bedrock included. about:blank opens a real window instead of a tab, and stays untitled with no favicon."
+        }
+      ]
+    },
+    {
+      "version": "5.4.9",
+      "build": "10",
       "date": "November 28, 2026",
       "description": "Build 5 smooths the move from Flash+ to Latest and makes Social switch instantly. The Dynamic Island is now the one place for every message, call and system notice.",
       "changes": [
@@ -27,7 +43,7 @@
       ]
     },
     {
-      "version": "5.4.4",
+      "version": "5.4.9",
       "build": "4",
       "date": "November 27, 2026",
       "description": "Build 4 tightens the shell around the mark: the logo is the pill, cards show only art and a name, and AI, Social and Profile each get a full section of their own.",
@@ -51,7 +67,7 @@
       ]
     },
     {
-      "version": "5.4.4",
+      "version": "5.4.9",
       "build": "3",
       "date": "November 26, 2026",
       "description": "Build 3 is the full shell redesign: one mark in the corner, a pill that opens as you scroll, a quieter monochrome palette, a new AI section, and an island that carries every notification, download and call.",
@@ -83,7 +99,7 @@
       ]
     },
     {
-      "version": "5.4.4",
+      "version": "5.4.9",
       "build": "2",
       "date": "November 19, 2026",
       "description": "Build 2 adds a left sidebar layout, installs every new build for you instead of asking, and stamps each release with its own build number.",
@@ -107,7 +123,7 @@
       ]
     },
     {
-      "version": "5.4.4",
+      "version": "5.4.9",
       "date": "November 7, 2026",
       "description": "Flash+ now includes the complete fifteen-table QuickQ arcade, live table chat and spectating, a rebuilt Social Chat with usernames, public channels, Reels, and Live, a softer visual polish, the rebuilt Eaglercraft launcher, and first-run terms.",
       "changes": [

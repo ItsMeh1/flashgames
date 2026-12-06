@@ -10,7 +10,10 @@
   // init() paints anything into it. The about:blank cloak injects this
   // in-memory markup instead of loading the page a second time.
   let shellHtml = '';
-  try { shellHtml = '<!doctype html>\n' + document.documentElement.outerHTML; } catch {}
+  // Captured in init() before the popup shield replaces window.open; the
+  // the about:blank window launch is the one place allowed to use it.
+  let nativeWindowOpen = null;
+  try { shellHtml = document.documentElement.outerHTML; } catch {}
 
   // One place for the shipped build. The metas are the source of truth so the
   // version can be bumped in markup, and sw.js carries the same pair.
@@ -22,6 +25,9 @@
   })();
   window.FlashRelease = RELEASE;
 
+  // Caches the Bedrock loader fills: the base pack (the loader owns it), the
+  // entry page + extra pack served by the worker, and its unpacked warm files.
+  const BEDROCK_STORES = ['cronus-package', 'bedrock-paks', 'cronus-warm', 'flashgames-bedrock-v1'];
   const state = {
     route: location.hash.replace('#', '') || 'home', games: [], installed: [], favourites: new Set(), onlineGames: [], flashExclusiveGames: Array.isArray(window.FlashExclusiveGames) ? window.FlashExclusiveGames : [], eaglerClients: [], downloads: new Map(), gamesSection: localStorage.getItem('flashgames.section') === 'mine' ? 'mine' : 'store', storeSection: 'all', storeView: 'games',
     user: null, profile: {}, socialProfile: {}, updates: { version: '0.0.0', releases: [] }, articles: [], notifications: [], announcements: [],
@@ -106,8 +112,8 @@
   const dlBytes = (n) => !Number.isFinite(n) || n <= 0 ? '' : n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${Math.round(n / 1e3)} KB` : `${n} B`;
   function gameSizeText(game) {
     const size = Number(game?.size) || 0;
-    if (!size) return '';
-    const cached = installedSet().has(game.id);
+    const cached = installedSet().has(game?.id);
+    if (!size) return cached ? 'Saved locally' : '';
     return `${dlBytes(size)}${cached ? ' saved' : ' to download'}`;
   }
   function packSizeText(resolved) {
@@ -313,7 +319,43 @@
     }
     if (pending.length) await Promise.allSettled(pending);
   }
-  function installedSet() { return new Set(state.installed.map((game) => game.id)); }
+  const absAsset = (value) => {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    try { return new URL(raw, document.baseURI).href; } catch { return raw; }
+  };
+  // Cached records are keyed by file URL and named from the filename, so an
+  // Eaglercraft client (eagler-*) would never look installed. One memoized
+  // index carries ids, absolute URLs, and the eagler id for each cached URL,
+  // so every surface (store, packs, search, details, size) agrees.
+  let installedMemo = { games: null, clients: null, set: new Set() };
+  function installedSet() {
+    if (installedMemo.games === state.installed && installedMemo.clients === state.eaglerClients) return installedMemo.set;
+    const byUrl = new Map();
+    for (const client of state.eaglerClients) {
+      const url = absAsset(client?.rawUrl || client?.url);
+      if (!url) continue;
+      if (!byUrl.has(url)) byUrl.set(url, new Set());
+      byUrl.get(url).add(String(client.id));
+    }
+    const keys = new Set();
+    for (const game of state.installed) {
+      if (game?.id) keys.add(String(game.id));
+      const url = absAsset(game?.rawUrl || game?.url);
+      if (!url) continue;
+      keys.add(url);
+      const aliases = byUrl.get(url);
+      if (aliases) for (const alias of aliases) keys.add(alias);
+    }
+    installedMemo = { games: state.installed, clients: state.eaglerClients, set: keys };
+    return keys;
+  }
+  function clientInstalled(client) {
+    const keys = installedSet();
+    if (client?.id && keys.has(String(client.id))) return true;
+    const url = absAsset(client?.rawUrl || client?.url);
+    return !!url && keys.has(url);
+  }
 
   function sortGames(list) {
     const copy = [...list];
@@ -343,7 +385,7 @@
     return `<div class="card-overlay"><div class="card-actions">
       <button class="expand-action play" data-game-action="play" aria-label="Play ${esc(game.name)}">${icon('play')}<span>Play</span></button>
       <button class="expand-action" data-game-action="details" aria-label="More details for ${esc(game.name)}">${icon('info')}<span>Details</span></button>
-      ${installed ? '' : `<button class="expand-action" data-game-action="install" aria-label="Install ${esc(game.name)}">${icon('download')}<span>Install</span></button>`}
+      ${installed || game.standalone ? '' : `<button class="expand-action" data-game-action="install" aria-label="Install ${esc(game.name)}">${icon('download')}<span>Install</span></button>`}
       <button class="expand-action" data-game-action="favorite" aria-label="${favourite ? 'Remove favorite' : 'Favorite'} ${esc(game.name)}">${icon(favourite ? 'heart-off' : 'heart')}<span>${favourite ? 'Unfavorite' : 'Favorite'}</span></button>
       ${installed ? `<button class="expand-action close" data-game-action="remove" aria-label="Remove ${esc(game.name)}">${icon('trash-2')}<span>Remove</span></button>` : ''}
     </div></div>`;
@@ -369,7 +411,7 @@
       ['Platform', game.zone],
       ['Source', game.source],
       ['Download', size],
-      ['Status', installed ? 'Installed locally' : 'Available to install']
+      ['Status', installed ? 'Installed locally' : game.standalone ? 'Streams its pack on demand' : 'Available to install']
     ].filter(([, value]) => value);
     const tags = (Array.isArray(game.tags) ? game.tags : String(game.tags || '').split(',')).map((tag) => String(tag || '').trim()).filter(Boolean).slice(0, 8);
     const description = String(game.description || game.desc || '').trim() || 'No description has been added for this title yet.';
@@ -659,7 +701,7 @@
       const isIn = installed.has(g.id);
       const online = g.zone === 'LUMIN';
       const exclusive = g.source === 'Flash Exclusive' || g.zone === 'FLASH EXCLUSIVE';
-      const canInstall = !online && !exclusive && !isIn;
+      const canInstall = !online && !exclusive && !isIn && !g.standalone;
       return `<div class="pack-detail-row" data-game-id="${esc(g.id)}"><img loading="lazy" src="${esc(gameCover(g))}" alt="" onerror="this.onerror=null;this.src='./offline/logo.png'"><span><strong>${esc(g.name)}</strong><small>${esc(g.category || 'Game')} • ${isIn ? 'Installed' : online ? 'Online' : exclusive ? 'Exclusive' : 'Not downloaded'}• ${esc(gameSizeText(g) || (Number(g.size) ? dlBytes(Number(g.size)) : ''))}</small></span><span class="pack-detail-actions"><button class="expand-action play" data-game-action="play">${icon('play')}<span>Play</span></button>${canInstall ? `<button class="expand-action" data-game-action="install">${icon('download')}<span>Get</span></button>` : ''}</span></div>`;
     }).join('');
     const backdrop = document.createElement('div');
@@ -793,30 +835,41 @@
     observeSentinel('store', () => updateStoreGrid(false));
   }
 
+  let mermaidLoad = null;
+  // Mermaid is a ~1 MB library used only by article diagrams, so it loads the
+  // first time a diagram is actually shown instead of on every page load.
+  function ensureMermaid() {
+    if (window.mermaid) return Promise.resolve(window.mermaid);
+    if (!mermaidLoad) {
+      mermaidLoad = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js';
+        script.async = true;
+        script.onload = () => resolve(window.mermaid || null);
+        script.onerror = () => reject(new Error('Mermaid could not load'));
+        document.head.appendChild(script);
+      }).catch(() => null);
+    }
+    return mermaidLoad;
+  }
   function renderMermaid(root = document) {
-    if (!window.mermaid) return;
     const nodes = root.querySelectorAll('.mermaid');
     if (!nodes.length) return;
-    mermaid.run({ nodes, suppressErrors: true }).then(() => {
-      nodes.forEach(n => n.removeAttribute('data-mermaid-src'));
-    }).catch(() => {
-      nodes.forEach(n => {
-        if (n.dataset.mermaidSrc) {
-          n.textContent = n.dataset.mermaidSrc;
-          n.classList.add('mermaid-fallback');
-        }
+    ensureMermaid().then((mermaid) => {
+      if (!mermaid) return;
+      mermaid.run({ nodes, suppressErrors: true }).then(() => {
+        nodes.forEach((node) => node.removeAttribute('data-mermaid-src'));
+      }).catch(() => {
+        nodes.forEach((node) => {
+          if (node.dataset.mermaidSrc) {
+            node.textContent = node.dataset.mermaidSrc;
+            node.classList.add('mermaid-fallback');
+          }
+        });
       });
     });
   }
 
-  // In a cloaked window the social pages are served from the cloak's in-memory
-  // page map. innerHTML-created iframes bypass its src guard, so hand them the
-  // fetched document directly instead of a URL that would resolve to the site.
-  function cloakPageDoc(path) {
-    const pages = window.__flashCloakPages;
-    if (!pages) return '';
-    try { return pages[new URL(path, document.baseURI).href] || ''; } catch { return ''; }
-  }
   const attrEscape = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   function renderSocial() {
     const target = $('#socialView'); if (!target) return;
@@ -824,12 +877,19 @@
     target.innerHTML = emptyState('Social is offline', 'Reconnect to load friends, messages and calls.', 'users');
   }
 
-  function renderAI() {
-    const target = $('#aiView'); if (!target) return;
+  // The sections that are a whole app in a frame rather than a painted page.
+  const FRAME_ROUTES = new Set(['ai', 'browse', 'social']);
+  function renderFrame(target, src, title) {
+    if (!target) return;
     if (target.dataset.shell === '1') return;
     target.dataset.shell = '1';
-    target.innerHTML = `<div class="ai-frame"><iframe src="https://example.com" title="AI" loading="eager" referrerpolicy="no-referrer"></iframe></div>`;
+    target.innerHTML = `<div class="app-frame"><iframe src="${src}" title="${title}" loading="eager" referrerpolicy="no-referrer"></iframe></div>`;
   }
+
+  function renderAI() { renderFrame($('#aiView'), './ai/index.html', 'AI'); }
+
+  // Browse is the browser shell kept beside this app, framed like AI.
+  function renderBrowse() { renderFrame($('#browseView'), './browse/flashnext.html', 'Browse'); }
 
   function changeIcon(type) { if (type === 'add') return `<span class="change-icon log-add">${icon('plus')}</span>`; if (type === 'remove') return `<span class="change-icon log-remove">${icon('x')}</span>`; return `<span class="change-icon log-edit">${icon('hammer')}</span>`; }
 
@@ -904,38 +964,8 @@
         setRoute(action.slice(6));
       }
     });
-    if (window.mermaid) {
-      const nodes = target.querySelectorAll('.mermaid');
-      if (nodes.length) {
-        mermaid.run({ nodes, suppressErrors: true }).then(() => {
-          nodes.forEach(n => n.removeAttribute('data-mermaid-src'));
-        }).catch(() => {
-          nodes.forEach(n => {
-            if (n.dataset.mermaidSrc) {
-              n.textContent = n.dataset.mermaidSrc;
-              n.classList.add('mermaid-fallback');
-            }
-          });
-        });
-      }
-    } else {
-      // Mermaid not loaded yet, retry after a short delay
-      setTimeout(() => {
-        if (window.mermaid) {
-          const nodes = target.querySelectorAll('.mermaid');
-          if (nodes.length) {
-            mermaid.run({ nodes, suppressErrors: true }).catch(() => {
-              nodes.forEach(n => {
-                if (n.dataset.mermaidSrc) {
-                  n.textContent = n.dataset.mermaidSrc;
-                  n.classList.add('mermaid-fallback');
-                }
-              });
-            });
-          }
-        }
-      }, 500);
-    }
+    renderMermaid(target);
+
   }
 
   function settingsGroup(title, eyebrow, rows, hint) {
@@ -1033,20 +1063,53 @@
 
 
   function eaglerCard(client) {
-    const installed = installedSet().has(client.id);
-    return `<article class="game-card eagler-card${client.featured ? ' featured' : ''}" data-game-id="${esc(client.id)}"><div class="cover"><img loading="lazy" src="${esc(gameCover(client))}" alt="${esc(client.name)}" onerror="this.onerror=null;this.src='./offline/logo.png'"><span class="card-name" title="${esc(client.name)}">${esc(client.name)}</span>${gameCardActions(client, installed)}</div></article>`;
+    const installed = clientInstalled(client);
+    return `<article class="game-card eagler-card${client.featured ? ' featured' : ''}" data-game-id="${esc(client.id)}"><div class="cover"><img loading="lazy" src="${esc(eaglerCover(client))}" alt="${esc(client.name)}" onerror="this.onerror=null;this.src='./offline/official/versions/mc-1.21.jpg'"><span class="card-name" title="${esc(client.name)}">${esc(client.name)}</span>${gameCardActions(client, installed)}</div></article>`;
   }
 
-  /* ---------- Flash+ Eaglercraft launcher ---------- */
-  const EG_FILTERS = [
-    ['all', 'All clients', 'blocks'],
-    ['vanilla', 'Vanilla', 'package'],
-    ['clients', 'Custom clients', 'gamepad-2'],
-    ['wasm', 'WASM builds', 'zap'],
-    ['pvp', 'PvP ready', 'target'],
-    ['installed', 'Installed', 'hard-drive']
+  /* ---------- Eaglercraft version library ---------- */
+  // Official key art: the title screen Mojang ships with each release. A build
+  // without a picture of its own falls back to the exact version's screen, so
+  // every card is real game art and no illustrated stand-ins are used.
+  const EG_ART = './offline/official/versions/';
+  const EG_VERSIONS = ['26.3', '26.2', '1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5'];
+  function egArtVersion(client) {
+    const text = `${client.version || ''} ${client.name || ''}`;
+    const found = text.match(/(\d+)\.(\d+)/);
+    if (!found) return '1.21';
+    const key = Number(found[1]) * 100 + Number(found[2]);
+    let best = '1.21', diff = Infinity;
+    for (const version of EG_VERSIONS) {
+      const [major, minor] = version.split('.').map(Number);
+      const distance = Math.abs(major * 100 + minor - key);
+      if (distance < diff) { diff = distance; best = version; }
+    }
+    return best;
+  }
+  // The best builds sit at the top of the library: newest first, then the
+  // custom clients, then the rest of the archive.
+  const EG_PICKS = [
+    'bedrock', '26.3', '26.3-stable', '26.2', '1.21', 'up-1-21-11-17-wasm',
+    'pixelclient-112', 'pixelclient-18', 'astra-112', 'astra-18', 'resent-5',
+    'tuffclient', 'shadownet', 'wurstx',
+    'up-archmc-eaglercraft-26-3', 'up-archmc-eaglercraft-26-2'
   ];
-  const egNova = { filter: 'all', query: '', sort: 'featured', selected: '', clients: [] };
+  // The loader turns ids into slugs ("eagler-26-3" for "26.3"), so both the
+  // curated list and the loaded ids go through the same normal form and
+  // unknown builds rank last.
+  function egPickKey(value) {
+    return String(value || '').toLowerCase().replace(/^eagler-/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+  const egPick = new Map(EG_PICKS.map((id, index) => [egPickKey(id), index]));
+  const egNova = { query: '', sort: (() => {
+    const saved = egPref('flashgames.eagler.sort', 'popular');
+    return saved === 'vanilla' || saved === 'modded' ? saved : 'popular';
+  })(), selected: '', picks: {}, clients: [] };
+  let eg2SearchTimer = 0;
+  function egPickRank(client) {
+    const key = egPickKey(client.id);
+    return egPick.has(key) ? egPick.get(key) : Number.MAX_SAFE_INTEGER;
+  }
 
   function egKind(client) {
     return /wasm/i.test(`${client.version || ''} ${(client.tags || []).join(' ')} ${client.name || ''}`) ? 'WASM' : 'JS';
@@ -1055,209 +1118,582 @@
     const text = `${client.name || ''} ${client.category || ''} ${(client.tags || []).join(' ')}`;
     if (/modpack|explore|lite|magic|skyfactory|tech|ultimate|aether|modded|forge|create|jei|immersive/i.test(text)) return 'modpack';
     if (/alpha|beta|\bb1\b|\bc0\.|\ba1\.|legacy|\bIR\b/i.test(text)) return 'legacy';
-    if (/client|astra|pixel|tuff|resent|shadow|wurst|liquid|raven|entropy|aura|auto|camo|coder|dragon|gx |justin|kerosene|lambda|mega|nit |nova|pi |prism|reborn|solar|uwu|zeta|death|eclipse|evil|3tern|actx|eb |eagly|eclient|eaglerforge|eaglite/i.test(text)) return 'client';
+    if (/client|astra|pixel|tuff|resent|shadow|wurst|liquid|raven|entropy|aura|auto|camo|coder|dragon|\bgx\b|justin|kerosene|lambda|mega|\bnit\b|nova|\bpi\b|prism|reborn|solar|uwu|zeta|death|eclipse|evil|3tern|actx|\beb\b|eagly|eclient|eaglerforge|eaglite/i.test(text)) return 'client';
     return 'vanilla';
   }
-  function egFilterOk(client, filter = egNova.filter) {
-    if (filter === 'installed') return installedSet().has(client.id);
-    if (filter === 'wasm') return egKind(client) === 'WASM';
-    if (filter === 'pvp') return /pvp|1\.8|1\.7/i.test(`${client.version || ''} ${(client.tags || []).join(' ')} ${client.name || ''}`);
-    if (filter === 'clients') return egType(client) === 'client';
-    if (filter === 'vanilla') return egType(client) === 'vanilla';
-    return true;
+  // Modded means a custom client (PixelClient, AstraClient, …) or a modpack;
+  // every other build, Bedrock and the legacy alphas included, is vanilla.
+  // The sheet's category is not trusted on its own: a few plain builds are
+  // filed under "Clients", so a name that is only a version stays vanilla.
+  const EG_MODDED_TEXT = /modpack|modded|\bmods?\b|modules|forge|create|jei|immersive|skyfactory|aether|eaglerlite|\blite\b|\bmagic\b|\btech\b|\bultimate\b|\bexplore\b/i;
+  const EG_MODDED_NAME = /client|astra|pixel|tuff|resent|shadow|wurst|liquid|raven|entropy|aura|autoclient|camo|coder|dragon|\bgx\b|justin|kerosene|lambda|mega|\bnit\b|nova|\bpi\b|prism|reborn|solar|uwu|zeta|death|eclipse|evil|3tern|actx|\beb\b|eagly|eclient|eaglerforge|eaglite|hacked|notmine|tung/i;
+  // The pack series ships under both "Modpacks" and "Clients" upstream; these
+  // names keep every pack in the one Modpacks card.
+  const EG_PACK_NAME = /^(explore|lite|magic|tech|ultimate|vanilla|skyfactory|aether|create|eaglercreate)$/;
+  function egModded(client) {
+    const name = String(client.name || '').trim();
+    const family = String(client.groupName || '');
+    if (family === 'Clients' || family === 'Modpacks') return true;
+    if (/^(?:eaglercraftx?|eaglercraft)?\s*v?\d+(?:\.\d+)*[\s\w.+-]*$/i.test(name)
+      && !/client|mod|forge|pack|lite|explore|magic|tech|aether|jei|immersive|create|evil|tung/i.test(name)) return false;
+    return EG_MODDED_TEXT.test(`${name} ${(client.tags || []).join(' ')} ${family}`) || EG_MODDED_NAME.test(name);
   }
-  function egTone(client) {
-    let hash = 0;
-    for (const ch of String(client.id || client.name || '')) hash = ((hash << 5) - hash + ch.charCodeAt(0)) | 0;
-    return Math.abs(hash) % 6;
+  // Official update key art, one 450x600 poster per Java version family —
+  // eaglercraft.com's own art set for 1.5-1.21, plus the newer update art.
+  const EG_UPDATE_ART = {
+    '26.3': 'art-26-3.png',
+    '26.2': 'art-26.2.jpg',
+    '1.21.11': 'art-1.21.11.jpg',
+    '1.21': 'art-1_21.png',
+    '1.20': 'art-1_20.png',
+    '1.19': 'art-1_19.png',
+    '1.18': 'art-1_18.png',
+    '1.17': 'art-1_17.png',
+    '1.16': 'art-1_16.png',
+    '1.15': 'art-1_15.png',
+    '1.14': 'art-1_14.png',
+    '1.13': 'art-1_13.png',
+    '1.12': 'art-1_12.png',
+    '1.11': 'art-1_11.png',
+    '1.10': 'art-1_10.png',
+    '1.9': 'art-1_9.png',
+    '1.8': 'art-1_8.png',
+    '1.7': 'art-1_7.png',
+    '1.6': 'art-1.6.jpg',
+    '1.5': 'art-1_5.png',
+  };
+  function egRecordVersion(client) {
+    const value = String(client.version || '').trim();
+    if (/^(?:26\.\d|1\.\d+(?:\.\d+)?|[abc]\d[\w.]*)$/.test(value)) return value;
+    const found = `${value} ${client.name || ''}`.match(/(26\.\d+|1\.\d+(?:\.\d+)?)/);
+    return found ? found[1] : egVersionLabel(client);
   }
-  function egInitials(client) {
-    const words = String(client.name || 'Eagler').replace(/[^a-z0-9 ]/gi, ' ').split(/\s+/).filter(Boolean);
-    return (words.slice(0, 2).map((word) => word[0]).join('') || 'EG').toUpperCase();
+  function egUpdateArt(client) {
+    const version = egRecordVersion(client);
+    if (/^26\.3\b/.test(version)) return `${EG_ART}${EG_UPDATE_ART['26.3']}`;
+    if (/^26\.2\b/.test(version)) return `${EG_ART}${EG_UPDATE_ART['26.2']}`;
+    if (/^1\.21\.11\b/.test(version)) return `${EG_ART}${EG_UPDATE_ART['1.21.11']}`;
+    const base = version.match(/^(?:26\.\d+|1\.\d+)/);
+    const file = base && EG_UPDATE_ART[base[0]];
+    return file ? `${EG_ART}${file}` : '';
   }
-  function egArt(client, extra = '') {
-    const cover = String(client.cover || client.image || '');
-    const hasCover = cover && !/offline\/logo\.png/i.test(cover);
-    return `<div class="eg-art eg-tone-${egTone(client)} ${extra}">` +
-      `<span class="eg-initials">${esc(egInitials(client))}</span>` +
-      (hasCover ? `<img loading="lazy" src="${esc(cover)}" alt="" onerror="this.remove()">` : '') +
-      `<span class="eg-art-version">${esc(client.version || 'JAVA')}</span></div>`;
-  }
-  function egActions(client) {
-    const installed = installedSet().has(client.id);
-    const favourite = state.favourites.has(client.id);
-    return `<div class="eg-actions">` +
-      `<button class="btn primary eg-play" type="button" data-game-action="play" data-game-id="${esc(client.id)}">${icon('play')} Play</button>` +
-      (installed ? '' : `<button class="btn eg-install" type="button" data-game-action="install" data-game-id="${esc(client.id)}">${icon('download')} Install</button>`) +
-      `<button class="btn eg-fav" type="button" data-game-action="favorite" data-game-id="${esc(client.id)}">${icon(favourite ? 'heart-off' : 'heart')} ${favourite ? 'Saved' : 'Favorite'}</button>` +
-      (installed ? `<button class="btn eg-remove" type="button" data-game-action="remove" data-game-id="${esc(client.id)}">${icon('trash-2')} Remove</button>` : '') +
-      `</div>`;
-  }
-  function egxActions(client) {
-    const installed = installedSet().has(client.id);
-    const favourite = state.favourites.has(client.id);
-    return `<div class="egx-actions">` +
-      `<button class="btn primary egx-play" type="button" data-game-action="play" data-game-id="${esc(client.id)}">${icon('play')}<span>Play now</span></button>` +
-      (installed
-        ? `<button class="btn egx-remove" type="button" data-game-action="remove" data-game-id="${esc(client.id)}">${icon('trash-2')}<span>Remove</span></button>`
-        : `<button class="btn egx-install" type="button" data-game-action="install" data-game-id="${esc(client.id)}">${icon('download')}<span>Install</span></button>`) +
-      `<button class="btn egx-fav" type="button" data-game-action="favorite" data-game-id="${esc(client.id)}">${icon(favourite ? 'heart-off' : 'heart')}<span>${favourite ? 'Saved' : 'Favorite'}</span></button>` +
-      `</div>`;
-  }
-
-  function egxDetail(client) {
-    if (!client) {
-      return `<section class="egx-detail egx-detail-empty"><div class="egx-empty-art">${icon('blocks')}</div><div class="egx-detail-body"><span class="egx-kicker">NO BUILD SELECTED</span><h2>Choose a version</h2><p>Select a client from the library to see its details and launch it.</p></div></section>`;
+  function eaglerCover(client) {
+    const raw = String(client.image || '').trim();
+    const name = String(client.name || '');
+    if (client.standalone || /^bedrock\b/i.test(name) || /^bedrock\b/i.test(String(client.version || ''))) {
+      return `${EG_ART}art-bedrock.png`;
     }
-    const installed = installedSet().has(client.id);
-    const kind = egKind(client);
-    const tags = (client.tags || []).filter((tag) => !/^(eaglercraft|wasm|js|java)$/i.test(tag)).slice(0, 4);
-    return `<section class="egx-detail">` +
-      `<div class="egx-detail-art">${egArt(client, 'eg-art-large')}<div class="egx-detail-shade"></div><span class="egx-runtime">${esc(kind)} build</span><span class="egx-cached${installed ? ' on' : ''}">${installed ? icon('check') + ' Cached' : 'First launch downloads'}</span></div>` +
-      `<div class="egx-detail-body"><span class="egx-kicker">SELECTED BUILD <span>·</span> ${esc(kind)}</span>` +
-      `<h2>${esc(client.name || 'Eaglercraft')}</h2><p>${esc(client.description || 'A community Eaglercraft client.')}</p>` +
-      `<div class="eg-tags"><span>MC ${esc(client.version || 'JAVA')}</span><span>${esc(kind)}</span>${installed ? '<span class="eg-on">In your library</span>' : '<span>Remote</span>'}${tags.map((tag) => `<span>${esc(tag)}</span>`).join('')}</div>` +
-      `<div class="egx-meta-grid"><span><b>${esc(client.version || '—')}</b><small>Minecraft</small></span><span><b>${installed ? 'Ready' : 'One click'}</b><small>${installed ? 'Offline cache' : 'Auto download'}</small></span><span><b>${esc(kind)}</b><small>Runtime</small></span></div>` +
-      egxActions(client) +
-      `<p class="egx-note">${icon('shield-check')} ${installed ? 'This client is cached on this device and launches offline.' : 'The first launch downloads this client from the public Eaglercraft archive, then it works offline.'}</p></div></section>`;
+    // Custom clients keep their own official logo.
+    if (raw && /logos\//.test(raw)) return raw;
+    // Version builds get the official update key art; a pure Modpacks entry
+    // (no Java version of its own) falls back to the pack key art.
+    const update = egUpdateArt(client);
+    if (update) return update;
+    if (/modpack|forge/i.test(name)) return `${EG_ART}art-forge.png`;
+    if (raw) return raw;
+    // Last resort: the official menu shot of that version.
+    return `${EG_ART}mc-${egArtVersion(client)}.jpg`;
   }
 
-  function egxRow(client) {
-    const installed = installedSet().has(client.id);
-    const kind = egKind(client);
-    return `<button class="egx-row${egNova.selected === client.id ? ' selected' : ''}" type="button" data-eg-id="${esc(client.id)}" aria-pressed="${egNova.selected === client.id ? 'true' : 'false'}">` +
-      `<span class="egx-row-art">${egArt(client, 'eg-art-thumb')}</span>` +
-      `<span class="egx-row-copy"><strong>${esc(client.name)}</strong><small>MC ${esc(client.version || '—')} <i>·</i> ${esc(kind)}</small><span class="egx-row-tags">${(client.tags || []).filter((tag) => !/^(eaglercraft|js|wasm)$/i.test(tag)).slice(0, 2).map((tag) => `<em>${esc(tag)}</em>`).join('') || `<em>${esc(kind)}</em>`}</span></span>` +
-      `<span class="egx-row-state">${installed ? icon('check') : icon('chevron-right')}</span></button>`;
+  function egVersionLabel(client) {
+    const version = String(client.version || '').trim();
+    if (version) return version;
+    const found = String(client.name || '').match(/(?:[abc])?\d+\.\d+(?:\.\d+)?/i);
+    return found ? found[0] : egLabel(client);
+  }
+  function egVersionKey(client) {
+    return (String(client.version || '').match(/\d+/g) || []).map(Number);
+  }
+  function egCompareVersions(a, b) {
+    const left = egVersionKey(a), right = egVersionKey(b);
+    for (let i = 0; i < Math.max(left.length, right.length); i++) {
+      const diff = (right[i] || 0) - (left[i] || 0);
+      if (diff) return diff;
+    }
+    return 0;
+  }
+  function egLabel(client) {
+    const name = String(client.name || 'Eaglercraft').replace(/\s+/g, ' ').trim();
+    const version = String(client.version || '').trim();
+    if (egType(client) === 'client') {
+      // A name that opens with a version ("v1.0.7 JS 1") is labelled by it.
+      const leading = name.match(/^v?(\d+(?:\.\d+)+)/i);
+      if (leading) return leading[1];
+      const clean = name.replace(/\b(WASM|JS|JSPI)\b/gi, ' ').replace(/\s+Client\b/gi, ' ').replace(/\s+/g, ' ').trim();
+      const words = clean.split(' ');
+      const first = words[0] || clean;
+      const generic = /^(best|the|new|old|my|no|any)$/i.test(first) && !!words[1];
+      const trimmed = first.replace(/Client$/i, '');
+      const brand = generic ? `${first} ${words[1]}` : (trimmed.length >= 3 ? trimmed : first);
+      const build = words.slice(generic ? 2 : 1).find((word) => /^\d/.test(word));
+      return build ? `${brand} ${build}` : first;
+    }
+    if (version) {
+      const extra = name.split(/\s+/).find((word) => /^(stable|intl|en)$/i.test(word));
+      if (!extra) return version;
+      return `${version} ${/^en$/i.test(extra) ? 'EN' : `${extra[0].toUpperCase()}${extra.slice(1).toLowerCase()}`}`;
+    }
+    const number = name.match(/(?:[abc])?\d+\.\d+(?:\.\d+)?/i);
+    if (number) return number[0];
+    return name.replace(/^Eaglercraft[\wX]*\s*/i, '')
+      .replace(/\b(WASM|JS|JSPI)\b/gi, ' ')
+      .replace(/\bIR\b/gi, ' ')
+      .replace(/\s+/g, ' ').trim() || name;
+  }
+  // Two builds can share a short label (26.3 and its stable twin, 1.8 EN and
+  // 1.8 Intl). The first keeps the plain label; the next borrows one
+  // distinguishing word from its full name, so the grid stays unambiguous.
+  function egLabels(list) {
+    const used = new Set();
+    return list.map(({ client, label, raw }) => {
+      // A brand name is already the card's name; only version labels get the
+      // Eaglercraft/WASM/JS stripping.
+      const base = (raw ? String(label || '').trim() : egStripLabel(label)) || egVersionLabel(client);
+      let shown = base;
+      if (used.has(shown)) {
+        const version = egVersionLabel(client);
+        if (version && version !== base && !base.toLowerCase().includes(version.toLowerCase())) shown = `${base} ${version}`;
+      }
+      if (used.has(shown)) {
+        const full = egStripLabel(client.name);
+        const extra = full.split(' ').find((word) => word && word.toLowerCase() !== base.toLowerCase() && !/^\d/.test(word) && !base.toLowerCase().includes(word.toLowerCase()));
+        if (extra) shown = `${base} ${extra}`;
+        else if (String(client.id || '').startsWith('up-')) shown = `${base} remote`;
+      }
+      let n = 2;
+      while (used.has(shown)) shown = `${base} ${n++}`;
+      used.add(shown);
+      return { client, label: shown };
+    });
   }
 
-  function egFiltered() {
+  function egBucket(sort, list) {
+    return sort === 'modded' ? list.filter((client) => egModded(client)) : list.filter((client) => !egModded(client));
+  }
+  // One search haystack for the panel, family title included, so a search can
+  // reach a client by the family it came from ("modpacks" finds that card).
+  function egMatchText(client) {
+    return `${client.name || ''} ${client.version || ''} ${(client.tags || []).join(' ')} ${client.groupName || ''}`.toLowerCase();
+  }
+  // A search can miss the current bucket while matching another one: find the
+  // bucket that does have the results, so the empty state is not a dead end.
+  const EG_SORT_LABELS = { popular: 'Popular', vanilla: 'Vanilla', modded: 'Modded' };
+  function egOtherBucket() {
     const query = egNova.query.trim().toLowerCase();
-    const list = egNova.clients.filter((client) => egFilterOk(client)
-      && (!query || `${client.name || ''} ${client.version || ''} ${(client.tags || []).join(' ')}`.toLowerCase().includes(query)));
-    if (egNova.sort === 'az') return list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }));
-    if (egNova.sort === 'version') {
-      const versionOf = (client) => String(client.version || '').split(/[^0-9]+/).filter(Boolean).map(Number);
-      return list.sort((a, b) => {
-        const av = versionOf(a), bv = versionOf(b);
-        for (let i = 0; i < Math.max(av.length, bv.length); i++) { const d = (bv[i] || 0) - (av[i] || 0); if (d) return d; }
-        return String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
-      });
+    if (!query) return '';
+    const hits = egNova.clients.filter((client) => egMatchText(client).includes(query));
+    if (!hits.length) return '';
+    return ['modded', 'vanilla', 'popular'].find((sort) => sort !== egNova.sort && egBucket(sort, hits).length) || '';
+  }
+  function egBucketEmptyHtml() {
+    const other = egOtherBucket();
+    if (!other) {
+      return `<div class="eg2-empty">${icon('search-x')}<strong>Nothing matches \u201c${esc(egNova.query)}\u201d</strong><span>Try a version number, a client name, or another sort.</span></div>`;
     }
-    return list.sort((a, b) => Number(!!b.featured) - Number(!!a.featured)
-      || String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }));
+    return `<div class="eg2-empty">${icon('search-x')}<strong>Nothing matches \u201c${esc(egNova.query)}\u201d here</strong>` +
+      `<span>It is in ${EG_SORT_LABELS[other]}, not in ${EG_SORT_LABELS[egNova.sort] || 'this list'}.</span>` +
+      `<button class="btn sm" type="button" data-eg-empty-sort="${other}">${icon('arrow-right')}Show ${EG_SORT_LABELS[other]}</button></div>`;
+  }
+  function egSorted() {
+    const query = egNova.query.trim().toLowerCase();
+    const list = egNova.clients.filter((client) => !query || egMatchText(client).includes(query));
+    const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+    const byRank = (a, b) => egPickRank(a) - egPickRank(b);
+    // Modded: the custom clients and modpacks, the curated ones first.
+    if (egNova.sort === 'modded') return egBucket('modded', list).sort((a, b) => byRank(a, b) || byName(a, b));
+    const vanilla = egBucket('vanilla', list);
+    // Vanilla: the whole plain archive, newest version first.
+    if (egNova.sort === 'vanilla') return vanilla.sort((a, b) => egCompareVersions(a, b) || byRank(a, b) || byName(a, b));
+    // Popular: the curated best vanilla builds first, then the newest of the
+    // rest. Modded builds are listed under their own sort, never here.
+    return vanilla.sort((a, b) => byRank(a, b) || egCompareVersions(a, b) || byName(a, b));
+  }
+  // A client logo is not cover art, so it sits centred on a dark backdrop
+  // instead of being cropped like a picture.
+
+  // A light logo (the Minecraft wordmark) is white artwork, so it sits on a
+  // light tile instead of the dark backdrop every other logo uses.
+  // 244 px cards only need a small copy of the key art; the panel keeps the
+  // full-size file.
+  function egCoverThumb(src) {
+    if (!src || /logos\//.test(src)) return src;
+    const file = String(src).split('/').pop();
+    if (!file) return src;
+    return `${EG_ART}thumbs/${file.replace(/\.(?:png|jpe?g)$/i, '.jpg')}`;
+  }
+  function egCoverFallback(img) {
+    const full = img.dataset.full || '';
+    if (full && img.getAttribute('src') !== full) { img.src = full; return; }
+    img.onerror = null;
+    img.src = './offline/official/versions/mc-1.21.jpg';
+  }
+  // Inline onerror handlers run in global scope, so the helper has to be there.
+  window.egCoverFallback = egCoverFallback;
+  function egLogoClass(client) {
+    // The picture that actually renders decides the treatment, so a full update
+    // key art never ends up inside the small logo tile.
+    if (!/:?logos\/|\.svg(?:[?#]|$)/i.test(eaglerCover(client))) return '';
+    return client.logoLight === true ? ' is-logo is-light' : ' is-logo';
+  }
+  /* Several builds of one client (PixelClient 1.8.8 and 1.12, AstraClient 1.8
+   * and 1.12) are a single card with a version dropdown, not two cards. A
+   * modded build groups by its own brand, so it never borrows a version card. */
+  function egFamilyKey(client) {
+    if (!egModded(client)) return String(client.group || client.id || '');
+    // Modpacks stays one family, and a pack-series build the sheet files under
+    // Clients stays with it too: the split is about clients, not packs.
+    const family = String(client.groupName || '');
+    if (family === 'Modpacks') return 'group-modpacks';
+    const pack = String(client.name || '')
+      .replace(/\b(WASM|JS|JSPI|EN|Intl)\b/gi, ' ')
+      .replace(/\bEaglercraftX?\b/gi, ' ')
+      .replace(/\bv?\d+(?:\.\d+)*\b/gi, ' ')
+      .replace(/[^a-z]+/gi, ' ')
+      .trim().toLowerCase();
+    if (EG_PACK_NAME.test(pack)) return 'group-modpacks';
+    const name = String(client.name || '').trim();
+    const glued = /^(.*\S)Client$/i.exec(name);
+    const brand = (glued && glued[1].length >= 3 ? glued[1] : name)
+      .replace(/(\S{3,})Client\b/gi, '$1')
+      .replace(/\b(WASM|JS|JSPI|EN|Intl)\b/gi, ' ')
+      .replace(/\bClient\b/gi, ' ')
+      .replace(/\bEaglercraftX?\b/gi, ' ')
+      .replace(/\b(new|copy|fast|old)\b/gi, ' ')
+      .replace(/\bv?\d+(?:\.\d+)*\b/gi, ' ')
+      .replace(/[^a-z0-9]+/gi, ' ')
+      .trim().toLowerCase();
+    return `mod:${brand || client.id || 'build'}`;
+  }
+  // A modded card's name is the client's brand ("DeathClient", "Immersive
+  // Engineering"), not the version of whichever build is selected.
+  function egBrandLabel(client) {
+    const name = String(client.name || '').replace(/\s+/g, ' ').trim();
+    const cut = name
+      .replace(/\s*\b(WASM|JS|JSPI|EN|Intl)\b/gi, ' ')
+      .replace(/\bEaglercraftX?\s*/gi, ' ')
+      .replace(/(^|\s)v?\d+(?:\.\d+)+(?=\s|$)/g, '$1')
+      .replace(/\s+(?:new|copy|fast|old)\b/gi, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    if (/^\d+$/.test(cut)) return name;
+    if (/^(?:modded|vanilla|stable|classic)$/i.test(cut)) {
+      const version = egVersionLabel(client);
+      if (version && version.toLowerCase() !== cut.toLowerCase()) return `${version} ${cut}`;
+    }
+    return cut || name || egVersionLabel(client);
+  }
+  function egFamilyPick(family) {
+    return family.clients.find((client) => client.id === egNova.selected)
+      || family.clients.find((client) => client.id === egNova.picks[family.key])
+      || family.clients.find((client) => client.featured)
+      || family.base;
+  }
+  function egFamilies(sorted) {
+    const families = new Map();
+    for (const client of sorted) {
+      const key = egFamilyKey(client);
+      // A modded brand card is named after its client, not after a version, and
+      // the name comes from the first build in the whole list so filtering the
+      // grid never renames the card. The pack card keeps its own name.
+      if (!families.has(key)) {
+        const source = key.startsWith('mod:') ? (egNova.clients.find((item) => egFamilyKey(item) === key) || client) : null;
+        const name = key.startsWith('mod:') ? egBrandLabel(source) : key === 'group-modpacks' ? 'Modpacks' : String(client.groupName || '');
+        families.set(key, { key, name, clients: [] });
+      }
+      families.get(key).clients.push(client);
+    }
+    return [...families.values()].map((family) => {
+      family.clients.sort((a, b) => egCompareVersions(a, b)
+        || String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }));
+      family.base = family.clients[0];
+      return family;
+    });
+  }
+  // Panel picker label: the build's own short name, so two 26.3 builds read
+  // as "26.3 SE" and "26.3 Stable" instead of twice "26.3".
+  // Dropdown labels: build name where it is unique, otherwise the full name and
+  // finally the runtime, so two identical builds stay tellable apart.
+  function egVersionOptions(list) {
+    const labels = list.map((item) => egOptionLabel(item));
+    return list.map((item, index) => {
+      const label = labels[index];
+      if (labels.indexOf(label) === labels.lastIndexOf(label)) return { item, label };
+      const full = String(item.name || label).replace(/\bEaglercraftX?\s*/gi, '').trim();
+      if (list.filter((other) => String(other.name || '').trim() === full).length === 1) return { item, label: full };
+      const id = String(item.id || '');
+      const kind = /jspi/i.test(id) ? 'JSPI' : /wasm/i.test(id) ? 'WASM' : /\bjs\b|-js$/i.test(id) ? 'JS' : '';
+      return { item, label: kind && !new RegExp(kind, 'i').test(full) ? `${full || label} \u00b7 ${kind}` : (full || label) };
+    });
+  }
+  function egOptionLabel(client) {
+    const name = String(client.name || '').trim().replace(/\bEaglercraftX?\s*/gi, '').replace(/\s+(WASM|JS|JSPI|EN)\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+    const version = egVersionLabel(client);
+    if (!name) return version;
+    const stripped = name.replace(/^Eaglercraft\s+/i, '');
+    return stripped && /^\d/.test(stripped) ? stripped : name;
+  }
+  const EG_CREEPER = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect width="16" height="16" fill="#4f913f"/><g fill="#14300f"><rect x="2" y="4" width="4" height="4"/><rect x="10" y="4" width="4" height="4"/><rect x="6" y="6" width="4" height="2"/><rect x="4" y="8" width="8" height="4"/><rect x="4" y="12" width="2" height="2"/><rect x="10" y="12" width="2" height="2"/></g></svg>';
+  function egPref(key, fallback) {
+    try { const value = localStorage.getItem(key); return value == null ? fallback : value; } catch { return fallback; }
+  }
+  function egSavePref(key, value) { try { localStorage.setItem(key, value); } catch {} }
+  function egCardLabel(family) {
+    // One card per version family, so the card reads as the version, not as
+    // whichever build happens to be selected inside it.
+    const named = family.key && family.key.startsWith('mod:') ? String(family.name || '').trim() : egStripLabel(family.name);
+    if (named) return named;
+    return egTileLabel(egFamilyPick(family));
+  }
+  // Cards show the build's short name ("26.3 SE", "26.2", "Bedrock") instead of
+  // a marketing headline, so the version reads at a glance.
+  function egStripLabel(value) {
+    return String(value || '').replace(/\s+/g, ' ').trim()
+      .replace(/^Eaglercraft\w*\s+/i, '')
+      .replace(/\s*\b(WASM(?:-GC)?|JS|JSPI|EN)\b\s*/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
-  function egxPaintList() {
-    const container = document.querySelector('#egList');
-    if (!container) return;
-    const list = egFiltered();
-    const count = document.querySelector('#egCount');
-    if (count) count.textContent = `${list.length} of ${egNova.clients.length} builds`;
-    container.innerHTML = list.length ? list.map(egxRow).join('') : `<div class="egx-empty">${icon('search-x')}<strong>No builds match</strong><span>Try another filter or search.</span></div>`;
+  function egTileLabel(client) {
+    const name = String(client.name || '').replace(/\s+/g, ' ').trim();
+    if (client.standalone || /^bedrock\b/i.test(name)) return 'Bedrock';
+    const short = egStripLabel(name.split(/\s*:\s*/)[0]);
+    return short && short.length <= 20 ? short : egVersionLabel(client);
+  }
+  // Covers fill their tile with a blurred copy of the same official art, so the
+  // whole title screen stays visible instead of being cropped to a square.
+  function eg2ArtStyle(client, logo) {
+    if (logo) return '';
+    // Custom-property URLs resolve against the stylesheet, so the backdrop needs
+    // an absolute URL or it would look under /assets/css/.
+    const art = egCoverThumb(eaglerCover(client));
+    let href = art;
+    try { href = new URL(art, document.baseURI).href; } catch {}
+    return ` style="--art:url('${href.replace(/'/g, '%27')}')"`;
+  }
+  function eg2RuntimeFor(client) {
+    return egNova.runtime === 'window' ? 'window' : 'player';
+  }
+  // A tile only carries official art; a build with none (community clients)
+  // gets the Eaglercraft mark rather than a menu screenshot pretending to be art.
+  function egCardArt(client) {
+    const art = eaglerCover(client);
+    return /\/mc-/.test(art) ? '' : art;
+  }
+  // One picture per family: the Modpacks tile keeps the Forge key art,
+  // version families use the version art.
+  function egFamilyCover(family, pick) {
+    if (family && family.name === 'Modpacks') return `${EG_ART}art-forge.png`;
+    if (family && /^(Beta|Alpha|Classic)$/.test(family.name)) return '';
+    const named = family && family.name ? egUpdateArt({ version: family.name, name: family.name }) : '';
+    return named || (pick ? egCardArt(pick) : '');
+  }
+  function eg2Card({ family, label }) {
+    const pick = egFamilyPick(family);
+    const cover = egFamilyCover(family, pick);
+    const art = cover ? egCoverThumb(cover) : '';
+    const logo = cover
+      ? (/:?logos\/|\.svg(?:[?#]|$)/i.test(cover) ? (pick.logoLight === true ? ' is-logo is-light' : ' is-logo') : '')
+      : ' is-mark';
+    const picture = cover
+      ? `<img loading="lazy" decoding="async" fetchpriority="low" src="${esc(art)}" data-full="${esc(cover)}" alt="" onerror="this.onerror=null;egCoverFallback(this)">`
+      : `<i class="eg2-mark" aria-hidden="true" title="No official key art for this version">${icon('blocks')}</i>`;
+    // The card's spoken and hover name is the name printed on it, so a family
+    // card never announces one of its members instead.
+    const familyNamed = family.key.startsWith('mod:') || family.name === 'Modpacks';
+    const shown = esc(familyNamed ? label : (egStripLabel(label) || label));
+    const cardName = familyNamed && family.name ? family.name : (pick.name || label);
+    return `<article class="eg2-card" data-eg-id="${esc(pick.id)}" data-eg-family="${esc(family.key)}">` +
+      `<span class="eg2-cover${logo}"${eg2ArtStyle(pick, logo)}>${picture}</span>` +
+      `<span class="eg2-meta"><span class="eg2-name" title="${esc(cardName)}">${shown}</span><button class="eg2-play" type="button" data-game-action="play" data-game-id="${esc(pick.id)}" aria-label="Play ${esc(pick.name || label)}">${icon('play')}</button></span>` +
+      `<button class="eg2-select" type="button" data-eg-select aria-pressed="false" aria-label="Show ${esc(cardName)}" title="${esc(cardName)}"></button>` +
+      `</article>`;
+  }
+  function eg2Feature(client) {
+    if (!client) {
+      return `<div class="eg2-hero-empty">${icon('blocks')}<strong>Pick a build</strong><span>Choose a version card and its launch controls appear here.</span></div>`;
+    }
+    const standalone = client.standalone === true;
+    const kind = egKind(client);
+    const genre = egNova.clients.length ? egFamilies(egNova.clients).find((family) => family.key === egFamilyKey(client)) : null;
+    // The Modpacks family picks a pack, not a version.
+    const pickerLabel = genre && genre.name === 'Modpacks' ? 'Pack' : 'Version';
+    const versions = genre && genre.clients.length > 1
+      ? `<div class="eg2-row"><span class="eg2-rowlabel">${pickerLabel}</span><label class="eg2-picker"><select data-eg-version aria-label="${pickerLabel === 'Version' ? 'Build version' : pickerLabel}">${egVersionOptions(genre.clients).map(({ item, label }) => `<option value="${esc(item.id)}"${item.id === client.id ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select><i class="eg2-caret" aria-hidden="true"></i></label></div>`
+      : '';
+    // A family with a non-version name (Modpacks, a client brand) keeps that
+    // identity in the panel title; version families show the selected build.
+    const familyName = genre && genre.name ? genre.name : '';
+    const buildName = egOptionLabel(client);
+    const edition = familyName && new RegExp(`^${familyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} [A-Za-z]`).test(buildName);
+    const titleVersion = familyName ? (edition ? buildName : familyName) : egTileLabel(client);
+    const runtime = eg2RuntimeFor(client);
+    const runtimeRow =
+      `<div class="eg2-row"><span class="eg2-rowlabel">Runtime</span><label class="eg2-picker"><span class="eg2-wa" aria-hidden="true">${kind === 'WASM' ? 'WA' : 'JS'}</span><select data-eg-runtime aria-label="Runtime">` +
+      `<option value="player"${runtime === 'player' ? ' selected' : ''}>In this page</option>` +
+      `<option value="window"${runtime === 'window' ? ' selected' : ''}>about:blank</option></select>` +
+      `<em data-eg-runtime-hint>${runtime === 'window' ? 'Own window' : 'In page'}</em><i class="eg2-caret" aria-hidden="true"></i></label></div>`;
+    const music = egNova.music !== 'off';
+    const cover = egFamilyCover(genre, client);
+    const logo = cover && /:?logos\/|\.svg(?:[?#]|$)/i.test(cover) ? ' is-logo' : '';
+    const heroArt = cover
+      ? `<div class="eg2-hero-art${logo}"${eg2ArtStyle(client, logo)}><img src="${esc(cover)}" alt="" loading="eager" decoding="async" onerror="this.onerror=null;this.src='./offline/official/versions/mc-1.21.jpg'"></div>`
+      : `<div class="eg2-hero-art is-mark" aria-hidden="true"><i class="eg2-mark">${icon('blocks')}</i></div>`;
+    const musicRow = standalone ? '' :
+      `<div class="eg2-row"><span class="eg2-rowlabel">Enhanced Music/Sounds</span><button class="eg2-switch" type="button" data-eg-music role="switch" aria-checked="${music ? 'true' : 'false'}" aria-pressed="${music ? 'true' : 'false'}" aria-label="Enhanced Music/Sounds" title="Applies the next time this build launches"><span></span></button></div>`;
+    return `<article class="eg2-hero">` +
+      heroArt +
+      `<div class="eg2-hero-body"><div class="eg2-title"><span class="eg2-mark">${EG_CREEPER}</span><span class="eg2-title-copy"><b>${esc(titleVersion)}</b></span></div>` +
+      `<p class="eg2-desc">${esc(client.description || 'A community Eaglercraft client that runs right in this browser.')}</p>` +
+      `<div class="eg2-sep"></div>${versions}${runtimeRow}` +
+      musicRow +
+      `<div class="eg2-actions"><button class="eg2-launch" type="button" data-game-action="play" data-game-id="${esc(client.id)}">${icon('play')}<span>Launch game</span></button>` +
+      `<button class="eg2-gear" type="button" data-eg-gear data-game-id="${esc(client.id)}" aria-label="Launch settings" title="Launch settings">${icon('settings-2')}</button></div>` +
+      `<p class="eg2-note">${icon('play')}${runtime === 'window' ? 'Opens in its own about:blank window at full speed, outside this page\u2019s frame.' : standalone ? 'Runs inside this page. Bedrock is the heaviest build here, so give the first load a moment.' : 'Runs inside this page, with the build fetched only when you launch it.'}</p>` +
+      `</div></article>`;
+  }
+
+  function eg2Paint() {
+    const grid = document.querySelector('#egList');
+    if (!grid) return;
+    const families = egFamilies(egSorted());
+    const labeled = egLabels(families.map((family) => {
+      const brand = !!(family.key && family.key.startsWith('mod:'));
+      return { client: family.base, raw: brand, label: brand ? String(family.name || '') : egStripLabel(egCardLabel(family)) };
+    })).map((item, index) => ({ family: families[index], label: item.label }));
+    // Never overwrite egNova.selected from a filtered list: filtering must not
+    // discard the build the user picked, and clearing the search brings it back.
+    const selected = labeled.find((item) => egFamilyPick(item.family).id === egNova.selected) || labeled[0] || null;
+    grid.innerHTML = labeled.length ? labeled.map(eg2Card).join('') : egBucketEmptyHtml();
+    eg2Press(selected ? egFamilyPick(selected.family).id : '');
+    eg2ShowFeature(selected ? egFamilyPick(selected.family) : null);
+    refreshIcons(grid);
+  }
+  function eg2Press(id) {
+    document.querySelectorAll('.eg2-card').forEach((card) => {
+      const active = card.dataset.egId === id;
+      card.classList.toggle('selected', active);
+      const pick = card.querySelector('[data-eg-select]');
+      if (pick) pick.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+  function eg2ShowFeature(client) {
     const detail = document.querySelector('#egDetail');
-    if (list.length) {
-      const selected = list.find((client) => client.id === egNova.selected) || list[0];
-      if (selected.id !== egNova.selected) {
-        egxSelect(selected.id, false);
-        if (detail) { detail.innerHTML = egxDetail(selected); refreshIcons(detail); }
-      } else if (detail) detail.innerHTML = egxDetail(selected);
-    } else if (detail) {
-      detail.innerHTML = egxDetail(null);
-    }
-    refreshIcons(container);
-    if (detail) refreshIcons(detail);
+    if (!detail) return;
+    detail.innerHTML = eg2Feature(client);
+    refreshIcons(detail);
   }
-
-  function egxSelect(id, repaint = true) {
+  function eg2Select(id) {
     const client = egNova.clients.find((item) => item.id === id);
     if (!client) return;
     egNova.selected = id;
-    if (repaint) {
-      const detail = document.querySelector('#egDetail');
-      if (detail) { detail.innerHTML = egxDetail(client); refreshIcons(detail); }
-    }
-    document.querySelectorAll('.egx-row').forEach((row) => {
-      const active = row.dataset.egId === id;
-      row.classList.toggle('selected', active);
-      row.setAttribute('aria-pressed', active ? 'true' : 'false');
+    eg2Press(id);
+    eg2ShowFeature(client);
+  }
+  // A version switch repaints the grid from the same data, so every card and the
+  // panel follow the build that was picked.
+  function eg2Switch(id) {
+    const client = egNova.clients.find((item) => item.id === id);
+    if (!client) return;
+    egNova.picks[egFamilyKey(client)] = id;
+    egNova.selected = id;
+    eg2Paint();
+  }
+  function eg2Wire(target) {
+    target.querySelector('#egSearch')?.addEventListener('input', (event) => {
+      const value = event.target.value;
+      clearTimeout(eg2SearchTimer);
+      eg2SearchTimer = setTimeout(() => { egNova.query = value; eg2Paint(); }, 140);
+    });
+    target.querySelector('#egSort')?.addEventListener('change', (event) => { egNova.sort = event.target.value; egSavePref('flashgames.eagler.sort', egNova.sort); eg2Paint(); });
+    const grid = target.querySelector('#egList');
+    grid?.addEventListener('click', (event) => {
+      const jump = event.target.closest('[data-eg-empty-sort]');
+      if (jump) {
+        egNova.sort = jump.dataset.egEmptySort;
+        egSavePref('flashgames.eagler.sort', egNova.sort);
+        const select = target.querySelector('#egSort');
+        if (select) select.value = egNova.sort;
+        eg2Paint();
+        return;
+      }
+      const pick = event.target.closest('[data-eg-select]');
+      const card = pick && pick.closest('[data-eg-id]');
+      if (card) eg2Select(card.dataset.egId);
+    });
+    const detail = target.querySelector('#egDetail');
+    if (!detail) return;
+    detail.addEventListener('change', (event) => {
+      if (event.target.matches('[data-eg-version]')) eg2Switch(event.target.value);
+      if (event.target.matches('[data-eg-runtime]')) {
+        egNova.runtime = event.target.value === 'window' ? 'window' : 'player';
+        egSavePref('flashgames.eagler.runtime', egNova.runtime);
+        const hint = detail.querySelector('[data-eg-runtime-hint]');
+        if (hint) hint.textContent = egNova.runtime === 'window' ? 'Own window' : 'In page';
+        // The launch note describes the chosen runtime, so repaint its text.
+        const note = detail.querySelector('.eg2-note');
+        if (note && note.lastChild) {
+          note.lastChild.textContent = egNova.runtime === 'window'
+            ? 'Opens in its own about:blank window at full speed, outside this page\u2019s frame.'
+            : 'Runs inside this page, with the build fetched only when you launch it.';
+        }
+      }
+    });
+    detail.addEventListener('click', (event) => {
+      const gear = event.target.closest('[data-eg-gear]');
+      if (gear) {
+        const game = egNova.clients.find((item) => item.id === gear.dataset.gameId);
+        if (game) openGameDetails(game);
+        return;
+      }
+      const music = event.target.closest('[data-eg-music]');
+      if (!music) return;
+      egNova.music = egNova.music === 'off' ? 'on' : 'off';
+      egSavePref('flashgames.eagler.music', egNova.music);
+      const on = egNova.music !== 'off';
+      music.setAttribute('aria-checked', on ? 'true' : 'false');
+      music.setAttribute('aria-pressed', on ? 'true' : 'false');
+      toast(on ? 'Enhanced music/sounds on' : 'Enhanced music/sounds off', 'Applies the next time this build launches.', 'success');
     });
   }
 
-  function egxGpuChip() {
-    return `<span class="egx-gpu-state" data-eg-gpu title="Checking this device's graphics support."><i></i><b>GPU</b><em data-eg-gpu-copy>checking</em></span>`;
-  }
-
-  function paintEaglerGpu(root = document) {
-    const node = root.querySelector?.('[data-eg-gpu]');
-    if (!node) return;
-    const apply = (profile) => {
-      const copy = node.querySelector('[data-eg-gpu-copy]');
-      if (!copy || !node.isConnected) return;
-      const software = !!profile?.software;
-      const unavailable = !profile || !profile.webgl;
-      copy.textContent = unavailable ? 'unavailable' : software ? 'software' : profile.webgl2 ? 'WebGL 2' : 'WebGL';
-      node.classList.toggle('is-warn', unavailable || software);
-      node.title = unavailable
-        ? 'This browser did not expose WebGL. Eaglercraft needs it to render.'
-        : `${profile.webgl2 ? 'WebGL 2' : 'WebGL 1'} using ${profile.renderer}. ${software ? 'Your browser appears to be using software rendering.' : 'Hardware rendering detected. The client keeps its own renderer settings.'}`;
-    };
-    const known = window.FlashEaglerGPU?.cached?.();
-    if (known) apply(known);
-    else if (window.FlashEaglerGPU?.detect) window.FlashEaglerGPU.detect().then(apply).catch(() => apply(null));
-    else apply(null);
-  }
-
-  function egxWire(target) {
-    target.querySelector('#egSearch')?.addEventListener('input', (event) => { egNova.query = event.target.value; egxPaintList(); });
-    target.querySelectorAll('[data-eg-filter]').forEach((button) => button.addEventListener('click', () => {
-      egNova.filter = button.dataset.egFilter || 'all';
-      target.querySelectorAll('[data-eg-filter]').forEach((item) => item.classList.toggle('active', item.dataset.egFilter === egNova.filter));
-      egxPaintList();
-    }));
-    target.querySelector('#egSort')?.addEventListener('change', (event) => { egNova.sort = event.target.value; egxPaintList(); });
-    const list = target.querySelector('#egList');
-    list?.addEventListener('click', (event) => {
-      const row = event.target.closest('[data-eg-id]');
-      if (row) egxSelect(row.dataset.egId);
-    });
-    list?.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      const row = event.target.closest('[data-eg-id]');
-      if (row) { event.preventDefault(); egxSelect(row.dataset.egId); }
-    });
+  // ArchMC's server speaks 26.2; the 26.3 SE build is a 26.3 client that
+  // still joins it. Resolve its normalized id from the loaded record so a
+  // catalogue change cannot silently turn the shortcut into a no-op.
+  function archmcClientId(clients) {
+    const hit = clients.find((client) => /\/offline\/26\.3\.html(?:$|[?#])/i.test(client.url || ''))
+      || clients.find((client) => client.id === 'eagler-26-3');
+    return hit ? hit.id : 'eagler-26-3';
   }
 
   function renderEaglerNova(target, clients) {
     egNova.clients = clients;
-    const selected = clients.find((client) => client.id === egNova.selected) || clients.find((client) => client.featured) || clients[0] || null;
+    egNova.archmc = archmcClientId(clients);
+    const selected = clients.find((client) => client.id === egNova.selected)
+      || egFamilies(egSorted()).map(egFamilyPick).find(Boolean)
+      || clients[0] || null;
     if (selected) egNova.selected = selected.id;
-    const installed = clients.filter((client) => installedSet().has(client.id)).length;
-    const wasm = clients.filter((client) => egKind(client) === 'WASM').length;
-    const pvp = clients.filter((client) => egFilterOk(client, 'pvp')).length;
-    const counts = Object.fromEntries(EG_FILTERS.map(([id]) => [id, clients.filter((client) => egFilterOk(client, id)).length]));
-    const filters = EG_FILTERS.map(([id, label, glyph]) => `<button class="egx-filter${egNova.filter === id ? ' active' : ''}" type="button" data-eg-filter="${id}">${icon(glyph)}<span>${label}</span><b>${counts[id]}</b></button>`).join('');
-    target.innerHTML = `<div class="egx-head"><div class="egx-title-wrap"><button class="egx-back" type="button" data-route="home">${icon('arrow-left')}<span>Home</span></button><h1>Eaglercraft</h1><p>Every client from the All of Eaglercraft archive, in one clean launcher. Pick a build, press play, and your world is ready.</p></div><div class="egx-head-stats"><span><i></i><b>${clients.length}</b> builds</span><span><b>${installed}</b> cached</span><span><b>${pvp}</b> PvP</span><span><b>${wasm}</b> WASM</span>${egxGpuChip()}</div></div>` +
-      `<div class="egx-launcher"><section class="egx-versions"><div class="egx-list-head"><div><h2>Version library</h2><p><span id="egCount">${clients.length} of ${clients.length} builds</span> · <span>${pvp} PvP ready</span></p></div><label class="egx-search">${icon('search')}<input id="egSearch" type="search" placeholder="Search clients…" autocomplete="off" spellcheck="false" value="${esc(egNova.query)}"></label></div>` +
-      `<div class="egx-filter-row">${filters}</div><div class="egx-list-tools"><span>${icon('sliders-horizontal')} Refine</span><select id="egSort" aria-label="Sort clients"><option value="featured"${egNova.sort === 'featured' ? ' selected' : ''}>Featured</option><option value="az"${egNova.sort === 'az' ? ' selected' : ''}>A–Z</option><option value="version"${egNova.sort === 'version' ? ' selected' : ''}>Newest version</option></select></div>` +
-      `<div class="egx-list" id="egList" role="listbox" aria-label="Eaglercraft versions"></div></section>` +
-      `<div id="egDetail">${egxDetail(selected)}</div></div>` +
-      `<div class="egx-foot">${icon('shield-check')} Builds come from the public All of Eaglercraft archive. Cache once, play offline forever.</div>`;
+    target.innerHTML = `<div class="eg2">` +
+      `<div class="eg2-body"><div class="eg2-main">` +
+      `<div class="eg2-tools"><label class="eg2-search">${icon('search')}<input id="egSearch" type="search" placeholder="Search versions..." autocomplete="off" spellcheck="false" aria-label="Search versions" value="${esc(egNova.query)}"></label>` +
+      `<label class="eg2-sort">${icon('arrow-up-down')}<select id="egSort" aria-label="Sort builds">${Object.entries(EG_SORT_LABELS).map(([value, label]) => `<option value="${value}"${egNova.sort === value ? ' selected' : ''}>${label}</option>`).join('')}</select><i class="eg2-caret" aria-hidden="true"></i></label></div>` +
+      `<div class="eg2-grid" id="egList" aria-label="Eaglercraft builds"></div></div>` +
+      `<aside class="eg2-feature" id="egDetail"></aside></div></div>`;
     refreshIcons(target);
-    egxWire(target);
-    egxPaintList();
-    paintEaglerGpu(target);
+    eg2Wire(target);
+    eg2Paint();
   }
 
   async function renderEagler() {
     const target = $('#eaglerView'); if (!target) return;
     const clients = await ensureEaglerClients();
-    if (document.documentElement.dataset.ui === 'classic') return renderEaglerClassic(target, clients);
+    if (document.documentElement.dataset.ui === 'classic') { renderEaglerClassic(target, clients); return; }
     renderEaglerNova(target, clients);
   }
 
   async function renderEaglerClassic(target, clients) {
-    const cached = state.installed.filter((g) => clients.some((c) => c.id === g.id)).length;
+    const cached = clients.filter(clientInstalled).length;
+    const archmcId = archmcClientId(clients);
     const ordered = [...clients.filter((c) => c.featured), ...clients.filter((c) => !c.featured)];
     const featured = ordered[0] || null;
     target.innerHTML =
@@ -1265,8 +1701,8 @@
       `<div class="eagler-hero glass"><div class="eagler-hero-copy"><h1>Eagler<span>craft</span></h1>` +
       `<p>Every classic Eaglercraft client is right here — mods included, offline ready. Pick a client, press Play, and drop into a world.</p>` +
       `<div class="eagler-hero-stats"><span class="conn-status"><span class="conn-dot on"></span>${clients.length} clients installed</span><span class="conn-status">${cached ? `${cached} cached locally` : 'Nothing cached yet'}</span></div>` +
-      `<div class="hero-actions"><button class="btn primary" data-route="library">${icon('library-big')} Manage in Library</button></div></div>` +
-      `<div class="eagler-hero-art">${featured ? `<img loading="eager" src="${esc(gameCover(featured))}" alt="${esc(featured.name)}" onerror="this.onerror=null;this.src='./offline/logo.png'">` : icon('blocks')}<div class="live-pill"><i></i>${featured ? `Featured · ${esc(featured.name)}` : 'Eaglercraft'}</div></div></div>` +
+      `<div class="hero-actions"><button class="btn primary" type="button" data-game-action="play" data-game-id="${esc(archmcId)}">${icon('play')} Play on ArchMC (26.2)</button><button class="btn" data-route="library">${icon('library-big')} Manage in Library</button></div></div>` +
+      `<div class="eagler-hero-art">${featured ? `<img loading="eager" src="${esc(eaglerCover(featured))}" alt="${esc(featured.name)}" onerror="this.onerror=null;this.src='./offline/official/versions/mc-1.21.jpg'">` : icon('blocks')}<div class="live-pill"><i></i>${featured ? `Featured · ${esc(featured.name)}` : 'Eaglercraft'}</div></div></div>` +
       `<div class="eagler-help glass">${icon('lightbulb')}<div><strong>First launch downloads the client, then it's offline forever.</strong><p>WASM builds are heavyweight — let the download finish once. After that each client launches instantly and runs without internet. You can manage cached clients in your Library.</p></div></div>` +
       `<div class="game-grid eagler-grid">${ordered.map((c) => eaglerCard(c)).join('') || emptyState('No clients yet', 'Add clients to eagler/files/ and list them in eagler/clients.json.', 'blocks')}</div>`;
     refreshIcons(target);
@@ -1427,15 +1863,15 @@
       state.gamesSection = route === 'library' ? 'mine' : 'store';
       route = legacy[route];
     }
-    const valid = ['home', 'eagler', 'games', 'quickq', 'ai', 'social', 'cloud', 'updates', 'profile', 'admin', 'settings']; state.route = valid.includes(route) ? route : 'home';
+    const valid = ['home', 'eagler', 'games', 'quickq', 'ai', 'browse', 'social', 'cloud', 'updates', 'profile', 'admin', 'settings']; state.route = valid.includes(route) ? route : 'home';
     // A cloaked window is an about:blank document that inherited this origin.
     // replaceState there would rewrite its URL back to the site, which is the
     // one thing the cloak exists to avoid. Keep the route in memory instead.
-    if (!window.__CLOAKED__ && location.hash !== `#${state.route}`) history.replaceState(null, '', `#${state.route}`);
+    if (!window.__CLOAKED__ && location.hash !== `#${state.route}`) history.replaceState(null, '', `${location.pathname}#${state.route}`);
     $$('.view').forEach((view) => view.classList.toggle('active', view.dataset.view === state.route)); $$('.nav-item, .dock-item').forEach((button) => button.classList.toggle('active', button.dataset.route === state.route));
-    document.body.classList.toggle('frame-route', state.route === 'ai' || state.route === 'social');
+    document.body.classList.toggle('frame-route', FRAME_ROUTES.has(state.route));
     syncNavCondense();
-    if (state.route === 'home') paintView(renderHome); if (state.route === 'eagler') paintView(renderEagler); if (state.route === 'games') paintView(renderGames); if (state.route === 'quickq') paintView(() => window.QuickQ?.render?.()); if (state.route === 'ai') paintView(renderAI); if (state.route === 'social') paintView(renderSocial); if (state.route === 'cloud') paintView(renderCloud); if (state.route === 'updates') paintView(renderUpdates); if (state.route === 'profile') paintView(renderProfilePage); if (state.route === 'admin') paintView(renderAdmin); if (state.route === 'settings') paintView(renderSettingsPage);
+    if (state.route === 'home') paintView(renderHome); if (state.route === 'eagler') paintView(renderEagler); if (state.route === 'games') paintView(renderGames); if (state.route === 'quickq') paintView(() => window.QuickQ?.render?.()); if (state.route === 'ai') paintView(renderAI); if (state.route === 'browse') paintView(renderBrowse); if (state.route === 'social') paintView(renderSocial); if (state.route === 'cloud') paintView(renderCloud); if (state.route === 'updates') paintView(renderUpdates); if (state.route === 'profile') paintView(renderProfilePage); if (state.route === 'admin') paintView(renderAdmin); if (state.route === 'settings') paintView(renderSettingsPage);
     requestAnimationFrame(() => renderMermaid());
   }
   window.FlashRoutes = Object.freeze({ go: (route) => setRoute(route), current: () => state.route });
@@ -1641,7 +2077,15 @@
 
   function searchUniverse() {
     const all = gamesUniverse();
-    return [...all, ...state.installed.filter((game) => !all.some((live) => live.id === game.id))];
+    const ids = new Set(all.map((game) => game.id));
+    // Installed records are named from the file (local-*), so an Eaglercraft
+    // client with another id (eagler-*) would otherwise show twice.
+    const urls = new Set(all.map((game) => absAsset(game.rawUrl || game.url)).filter(Boolean));
+    return [...all, ...state.installed.filter((game) => {
+      if (ids.has(game.id)) return false;
+      const url = absAsset(game.rawUrl || game.url);
+      return !url || !urls.has(url);
+    })];
   }
   function searchPayload(universe, query, zone) {
     return {
@@ -1754,6 +2198,18 @@
     try { frame.contentWindow?.focus?.(); } catch {}
   }
 
+  function rememberPlay(game) {
+    if (!game?.id) return;
+    const recent = (() => {
+      try { return JSON.parse(localStorage.getItem('flashgames.recent') || '[]'); }
+      catch { return []; }
+    })();
+    localStorage.setItem('flashgames.recent', JSON.stringify([
+      game.id,
+      ...recent.filter((id) => id !== game.id)
+    ].slice(0, 12)));
+  }
+
   function openPlayer(url, game) {
     const frame = $('#gameFrame');
     const overlay = $('#playerOverlay');
@@ -1761,20 +2217,13 @@
     try { window.FlashBridge?.reset?.(); } catch {}
     // Same-origin free playback, minus any way out of the app: no popups,
     // no top-level navigation. Games keep scripts, storage, forms, modals.
-    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-pointer-lock');
+    frame.setAttribute('allow', 'fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; cross-origin-isolated');
+    if (game?.standalone) frame.removeAttribute('sandbox');
+    else frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-pointer-lock');
     frame.removeAttribute('srcdoc');
     if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
     state.objectUrl = url.startsWith('blob:') ? url : null;
-    const recent = (() => {
-      try { return JSON.parse(localStorage.getItem('flashgames.recent') || '[]'); }
-      catch { return []; }
-    })();
-    if (game?.id) {
-      localStorage.setItem('flashgames.recent', JSON.stringify([
-        game.id,
-        ...recent.filter((id) => id !== game.id)
-      ].slice(0, 12)));
-    }
+    rememberPlay(game);
     state.playerGame = game || null;
     state.playerUrl = url;
     const eagler = isEaglerGame(game);
@@ -1829,31 +2278,249 @@
     }
   }
 
-  async function playGame(game) {
-    if (game?.zone === 'LUMIN') return playOnlineGame(game);
-    if (!game) return;
+  // The shell is cross-origin isolated (Bedrock's pack needs shared memory),
+  // so a cross-origin frame must be marked credentialless or the browser
+  // refuses to load it. The auth iframe and any third-party embed get the
+  // attribute as they load; same-origin frames keep their cookies and storage.
+  function egCredentiallessFrames() {
+    const mark = (frame) => {
+      try {
+        if (!frame || frame.hasAttribute('credentialless')) return;
+        const src = frame.getAttribute('src') || '';
+        if (!src) return;
+        const url = new URL(src, document.baseURI);
+        if (url.origin === location.origin) return;
+        frame.setAttribute('credentialless', '');
+      } catch {}
+    };
     try {
-      let installed = await FlashGamesStore.getCachedGame(game.id);
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src');
+      if (descriptor && descriptor.set) {
+        Object.defineProperty(HTMLIFrameElement.prototype, 'src', {
+          configurable: true,
+          enumerable: true,
+          get: descriptor.get,
+          set(value) {
+            descriptor.set.call(this, value);
+            mark(this);
+          }
+        });
+      }
+    } catch {}
+    const scan = (root) => {
+      if (!root || !root.querySelectorAll) return;
+      root.querySelectorAll('iframe[src]').forEach(mark);
+    };
+    scan(document);
+    try {
+      new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (!node || node.nodeType !== 1) continue;
+            if (node.tagName === 'IFRAME') mark(node);
+            else scan(node);
+          }
+        }
+      }).observe(document.documentElement, { childList: true, subtree: true });
+    } catch {}
+  }
+
+  // The one supported way to fill an about:blank window: take its document,
+  // replace documentElement.innerHTML (never document.write/open, which hands
+  // the blank document this page's URL), then swap inert scripts for live ones
+  // in source order. The opener link is cut before any build script runs.
+  function egBlankDocument(win) {
+    try {
+      if (win && win.document && win.document.documentElement) return win.document;
+    } catch {}
+    return null;
+  }
+  // A real window, not a tab: popup=1 plus a size asks for a window, and a
+  // fresh name every launch keeps it from retargeting the window that already
+  // owns a name (which is what turns the popup back into a tab).
+  function egBlankWindow() {
+    const spawn = nativeWindowOpen || window.open.bind(window);
+    const availW = Math.max(480, Number(screen && screen.availWidth) || 1280);
+    const availH = Math.max(360, Number(screen && screen.availHeight) || 800);
+    const W = Math.min(availW, 1360, Math.max(720, Math.round(availW * 0.92)));
+    const H = Math.min(availH, 900, Math.max(540, Math.round(availH * 0.92)));
+    const left = Math.max(0, Math.round((availW - W) / 2));
+    const top = Math.max(0, Math.round((availH - H) / 2));
+    const features = 'popup=1,width=' + W + ',height=' + H + ',left=' + left + ',top=' + top +
+      ',menubar=no,toolbar=no,location=no,status=no,scrollbars=no,resizable=yes';
+    const name = 'fggame_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    let win = null;
+    try { win = spawn('about:blank', name, features); } catch {}
+    return win;
+  }
+  // The window is titled by about:blank and nothing else: the build's <title>
+  // and favicon links are dropped, and later title writes are ignored, so the
+  // window never carries the game's name or its icon.
+  function egBlankUntitled(win, doc) {
+    try {
+      Object.defineProperty(win.Document.prototype, 'title', {
+        configurable: true,
+        get() { return ''; },
+        set() {}
+      });
+    } catch {}
+    const clean = (root) => {
+      if (!root || !root.querySelectorAll) return;
+      root.querySelectorAll('title, link[rel*="icon"]').forEach((node) => node.remove());
+    };
+    clean(doc);
+    try {
+      new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (!node || node.nodeType !== 1) continue;
+            if (node.tagName === 'TITLE') { node.remove(); continue; }
+            if (node.tagName === 'LINK' && /icon/i.test(node.getAttribute('rel') || '')) { node.remove(); continue; }
+            clean(node);
+          }
+        }
+      }).observe(doc.documentElement, { childList: true, subtree: true });
+    } catch {}
+    try { doc.title = ''; } catch {}
+  }
+  async function egBlankFill(win, html) {
+    let doc = null;
+    for (let i = 0; i < 40 && !doc; i += 1) {
+      doc = egBlankDocument(win);
+      if (!doc) await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (!doc || !html) return false;
+    try { win.opener = null; } catch {}
+    const parsed = new DOMParser().parseFromString(String(html), 'text/html');
+    // No title and no favicon: the window shows the build, not the site.
+    parsed.querySelectorAll('title, link[rel*="icon"]').forEach((node) => node.remove());
+    for (const attr of parsed.documentElement.attributes) {
+      try { doc.documentElement.setAttribute(attr.name, attr.value); } catch {}
+    }
+    doc.documentElement.innerHTML = parsed.documentElement.innerHTML;
+    egBlankUntitled(win, doc);
+    for (const source of [...doc.querySelectorAll('script')]) {
+      if (!source.parentNode) continue;
+      const live = doc.createElement('script');
+      for (const attr of source.attributes) live.setAttribute(attr.name, attr.value);
+      live.textContent = source.textContent;
+      source.replaceWith(live);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    try { doc.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })); } catch {}
+    // A blank window has already fired load before the document was written,
+    // so a build that waits for load before booting would wait forever.
+    const fireLoad = () => { try { win.dispatchEvent(new Event('load')); } catch {} };
+    fireLoad();
+    setTimeout(fireLoad, 250);
+    setTimeout(fireLoad, 1000);
+    try { win.focus(); } catch {}
+    return true;
+  }
+
+  async function playGame(game, options = {}) {
+    if (!game) return;
+    // The Runtime setting: a build plays in the player frame inside this page,
+    // or in its own about:blank window. Bedrock is no exception: it launches
+    // through exactly the same two paths as every other build.
+    if (game.standalone && typeof WebAssembly?.Suspending !== 'function') {
+      toast('Update your browser', 'Bedrock needs a current Chrome or Edge with WebAssembly JSPI.', 'error');
+      return;
+    }
+    if (options.runtime === 'window') {
+      // A real about:blank window, filled here so the address bar never
+      // exposes the build and a cross-origin file still runs.
+      const blank = egBlankWindow();
+      if (!blank) { toast('Popup blocked', 'Allow popups for this site to open a build in its own window.', 'error'); return; }
+      const blankDoc = egBlankDocument(blank);
+      if (!blankDoc) {
+        try { blank.close(); } catch {}
+        toast('Blank window unavailable', 'The browser opened the window as a separate tab, so the build could not be written into it.', 'error');
+        return;
+      }
+      try {
+        blankDoc.documentElement.innerHTML = '<head><meta charset="utf-8"><title></title></head><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0d08;color:#b9c6b0;font:15px system-ui">Loading...</body>';
+      } catch {}
+      rememberPlay(game);
+      state.stats.played += 1;
+      saveStats();
+      const failure = '<head><meta charset="utf-8"><title></title></head><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0d08;color:#c9d6c1;font:16px system-ui;text-align:center"><div><p>This build could not be loaded in a blank window.</p><p style="opacity:.7;font-size:14px">Play it in the player instead, or try again.</p></div></body>';
+      const giveUp = () => {
+        try { egBlankDocument(blank).documentElement.innerHTML = failure; } catch {}
+        toast('Could not open window', 'This build could not be loaded in its own window. Try the player runtime.', 'error');
+      };
+      try {
+        // Go through the store so an installed build opens from cache
+        // (offline), with the same base/music/perf preparation the player gets.
+        let doc = '';
+        try {
+          const blob = await FlashGamesStore.launch(game);
+          if (blob) {
+            doc = await (await fetch(blob)).text();
+            URL.revokeObjectURL(blob);
+          }
+        } catch {}
+        if (!doc) {
+          const source = absAsset(game.rawUrl || game.url);
+          if (!source) { giveUp(); return; }
+          const response = await fetch(source, { credentials: 'omit' });
+          if (!response.ok) throw new Error(String(response.status));
+          const text = await response.text();
+          doc = window.FlashGamesStore?.documentHtml?.(text, source, game) || text;
+        }
+        if (!(await egBlankFill(blank, doc))) throw new Error('blank window refused the document');
+      } catch (error) {
+        giveUp();
+      }
+      return;
+    }
+    if (game.zone === 'LUMIN') return playOnlineGame(game);
+    try {
+      // Cached files are keyed by URL, not by the Eaglercraft client id, so
+      // id-only lookups re-downloaded a client that was already installed.
+      const source = game.rawUrl || game.url || '';
+      // The URL is the cache key; try it before enumerating by id.
+      let installed = source ? await FlashGamesStore.getCachedGame(source).catch(() => null) : null;
+      if (!installed) installed = await FlashGamesStore.getCachedGame(game.id).catch(() => null);
       if (!installed) {
         toast('Preparing game', `Downloading ${game.name} for local playback…`);
         await trackDownload(game, (progress) => FlashGamesStore.install(game, progress));
-        installed = await FlashGamesStore.getCachedGame(game.id);
+        installed = (source ? await FlashGamesStore.getCachedGame(source).catch(() => null) : null)
+          || await FlashGamesStore.getCachedGame(game.id).catch(() => null);
         state.stats.installs += 1;
         saveStats();
         await loadInstalled();
+        rerenderRoute();
       }
-      const url = await FlashGamesStore.launch(installed || game);
+      // A cached record is keyed by URL and does not carry the manifest's perf
+      // profile, so carry it over from the catalogue entry being launched.
+      const target = installed ? { ...installed, perf: game.perf === true } : game;
+      // The player has always framed memory blobs, and every client plays from
+      // one.
+      const doc = await FlashGamesStore.prepare(target);
+      const url = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
       openPlayer(url, game);
     } catch (error) {
       toast('Could not open game', error.message || 'The game could not be downloaded.', 'error');
     }
   }
 
-  function closePlayer() { const overlay = $('#playerOverlay'), frame = $('#gameFrame'); if (state.gameStartedAt) { state.stats.time += Math.max(0, Date.now() - state.gameStartedAt); state.gameStartedAt = 0; saveStats(); } if (frame) { frame.removeAttribute('sandbox'); frame.removeAttribute('srcdoc'); frame.src = 'about:blank'; } try { window.FlashBridge?.reset?.(); } catch {} if (overlay) overlay.hidden = true; document.body.classList.remove('player-open'); document.body.classList.remove('eagler-playing'); paintPlayerGpu(false);
-  const conferWin = document.getElementById('conferWindow'); if (conferWin) conferWin.remove();
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); if (state.objectUrl) { URL.revokeObjectURL(state.objectUrl); state.objectUrl = null; }
-  stopLiveAccessWatch();
-  ghEndGame(); state.playerGame = null; state.playerUrl = ''; ghSync(); }
+  function closePlayer() {
+    const overlay = $('#playerOverlay'), frame = $('#gameFrame');
+    if (state.gameStartedAt) { state.stats.time += Math.max(0, Date.now() - state.gameStartedAt); state.gameStartedAt = 0; saveStats(); }
+    if (frame) { frame.removeAttribute('sandbox'); frame.removeAttribute('srcdoc'); frame.src = 'about:blank'; }
+    try { window.FlashBridge?.reset?.(); } catch {}
+    if (overlay) overlay.hidden = true;
+    document.body.classList.remove('player-open');
+    document.body.classList.remove('eagler-playing');
+    paintPlayerGpu(false);
+    const conferWin = document.getElementById('conferWindow'); if (conferWin) conferWin.remove();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (state.objectUrl) { URL.revokeObjectURL(state.objectUrl); state.objectUrl = null; }
+    stopLiveAccessWatch();
+    ghEndGame(); state.playerGame = null; state.playerUrl = ''; ghSync();
+
+  }
 
   // The game is the only thing that should receive keys while it is open.
   // HUD buttons such as Performance+ used to keep focus, so Space re-triggered
@@ -2511,7 +3178,7 @@
     }
   }
   window.addEventListener('storage', ghOnStorage);
-  function rerenderRoute() { if (state.route === 'games') paintView(renderGames); else if (state.route === 'home') paintView(renderHome); }
+  function rerenderRoute() { if (state.route === 'games') paintView(renderGames); else if (state.route === 'home') paintView(renderHome); else if (state.route === 'eagler') paintView(renderEagler); }
   async function installGame(game) {
     try {
       await trackDownload(game, (progress) => FlashGamesStore.install(game, progress));
@@ -2522,7 +3189,7 @@
       if (error?.message !== 'busy') toast('Install failed', error.message || 'The game could not be cached.', 'error');
     }
   }
-  async function removeGame(game) { confirmDialog('Remove game?', `${game.name} will be removed from your local library.`, async () => { await FlashGamesStore.deleteCachedGame(game.id); await loadInstalled(); toast('Removed', `${game.name} was removed from your library.`, 'success'); rerenderRoute(); refreshPackDetail(); }, true); }
+  async function removeGame(game) { confirmDialog('Remove game?', `${game.name} will be removed from your local library.`, async () => { await FlashGamesStore.deleteCachedGame(game.id); const url = game.rawUrl || game.url; if (url && url !== game.id) await FlashGamesStore.deleteCachedGame(url); await loadInstalled(); toast('Removed', `${game.name} was removed from your library.`, 'success'); rerenderRoute(); refreshPackDetail(); }, true); }
   function toggleFavourite(game) { const enabled = !state.favourites.has(game.id); FlashGamesStore.setFavourite(game.id, enabled); state.favourites = FlashGamesStore.getFavourites(); toast(enabled ? 'Added to favorites' : 'Removed from favorites', game.name, 'success'); rerenderRoute(); }
 
   async function loadUserProfile(user) {
@@ -2550,6 +3217,21 @@
     if (!next) { currentAnnouncementId = ''; return; }
     currentAnnouncementId = String(next.id);
     const level = ['warn', 'critical'].includes(next.level) ? next.level : 'info';
+    const markdown = String(next.markdown || '').trim();
+    if (markdown) {
+      window.FlashIsland?.notify({
+        id: `announce-${next.id}`,
+        title: next.title || 'Flash Games',
+        caption: next.level === 'critical' ? 'Critical notice from staff' : next.level === 'warn' ? 'Notice from staff' : 'Global message from staff',
+        markdown,
+        buttons: announcementButtons(next),
+        icon: level === 'info' ? 'megaphone' : 'triangle-alert',
+        tone: level === 'info' ? '' : 'bad',
+        timeout: 24000,
+        onDismiss: () => markAnnouncementSeen(next.id)
+      });
+      return;
+    }
     window.FlashIsland?.notify({
       id: `announce-${next.id}`,
       title: next.title || 'Flash Games',
@@ -2560,11 +3242,35 @@
       actions: [{ label: 'Dismiss', onClick: () => dismissAnnouncement() }]
     });
   }
+  // Buttons a moderator attaches to a Markdown message: in-app routes stay
+  // inside the app, web links open in a new tab.
+  function announcementButtons(next) {
+    const buttons = Array.isArray(next.buttons) ? next.buttons.slice(0, 4) : [];
+    return buttons
+      .filter((button) => button && String(button.label || '').trim() && String(button.url || '').trim())
+      .map((button) => {
+        const url = String(button.url).trim();
+        const external = /^https?:/i.test(url);
+        return {
+          label: String(button.label).trim(),
+          icon: external ? 'external-link' : 'arrow-right',
+          url: external ? url : '',
+          onClick: external ? null : () => {
+            const route = url.replace(/^#/, '');
+            if (!route) return;
+            if (typeof setRoute === 'function') setRoute(route);
+            else location.hash = route;
+          }
+        };
+      });
+  }
+  function markAnnouncementSeen(id) {
+    if (!id) return;
+    const set = dismissedAnnouncements(); set.add(String(id));
+    try { localStorage.setItem(ANNOUNCE_KEY, JSON.stringify([...set].slice(-40))); } catch {}
+  }
   function dismissAnnouncement() {
-    if (currentAnnouncementId) {
-      const set = dismissedAnnouncements(); set.add(String(currentAnnouncementId));
-      try { localStorage.setItem(ANNOUNCE_KEY, JSON.stringify([...set].slice(-40))); } catch {}
-    }
+    markAnnouncementSeen(currentAnnouncementId);
     currentAnnouncementId = '';
     renderAnnouncement();
   }
@@ -2791,9 +3497,22 @@
     const packAction = event.target.closest('[data-pack-action]'); if (packAction) { const packCard = packAction.closest('[data-pack-id]'); if (packCard && packCard.dataset.packId) { if (packAction.dataset.packAction === 'view') openPackDetail(packCard.dataset.packId); else installPackFlow(packCard.dataset.packId); } return; }
     const searchGame = event.target.closest('[data-search-game]'); if (searchGame) { const game = gamesUniverse().find((item) => item.id === searchGame.dataset.searchGame); if (game) { closePanel('searchBackdrop'); playGame(game); } return; }
     const action = event.target.closest('[data-game-action]'); if (!action) return;
-    const card = action.closest('[data-game-id]'); const id = action.dataset.gameId || card?.dataset.gameId; const game = gamesUniverse().find((item) => item.id === id) || state.installed.find((item) => item.id === id); if (!game) return;
+    const card = action.closest('[data-game-id]'); const id = action.dataset.gameId || card?.dataset.gameId;
+    // gamesUniverse() collapses one entry per file, so a catalogue row can own
+    // the URL and hide the Eaglercraft client's own id. Without this fallback
+    // Play/Install on those cards was a silent no-op.
+    const game = gamesUniverse().find((item) => item.id === id)
+      || state.installed.find((item) => item.id === id)
+      || state.eaglerClients.find((item) => item.id === id);
+    if (!game) return;
+    if (action.dataset.gameAction === 'bedrock-clear') {
+      Promise.all(BEDROCK_STORES.map((name) => caches.delete(name).catch(() => false)))
+        .then(() => toast('Bedrock data cleared', 'The game pack will download again on the next launch.', 'success'));
+      return;
+    }
     if (action.dataset.gameAction === 'details') { openGameDetails(game); return; }
-    if (action.dataset.gameAction === 'play') playGame(game); if (action.dataset.gameAction === 'install' && game.zone === 'LUMIN') { playGame(game); return; } if (action.dataset.gameAction === 'install') installGame(game); if (action.dataset.gameAction === 'remove') removeGame(game); if (action.dataset.gameAction === 'favorite') toggleFavourite(game);
+    if (action.dataset.gameAction === 'play') { playGame(game, { runtime: action.closest('.eg2') ? egNova.runtime : '' }); return; }
+    if (action.dataset.gameAction === 'install' && game.zone === 'LUMIN') { playGame(game); return; } if (action.dataset.gameAction === 'install') installGame(game); if (action.dataset.gameAction === 'remove') removeGame(game); if (action.dataset.gameAction === 'favorite') toggleFavourite(game);
     if (action.dataset.gameAction === 'boost') { state.performance = !state.performance; localStorage.setItem('flashgames.performance', state.performance ? '1' : '0'); applyPreferences(); toast(state.performance ? 'Performance mode on' : 'Performance mode off', 'Only interface effects are reduced.', 'success'); }
   }
 
@@ -4271,274 +4990,333 @@
   async function init() {
     initLegal();
     autoLightMode();
-    // Popup shield: nothing in Flash Games is ever meant to open in a new
-    // tab — main window or framed client, the API is dead on arrival.
+    egCredentiallessFrames();
     // Popup shield: games never spawn tabs. The one exception is the user-
-    // initiated Cloak, which captures native window.open BEFORE the shield.
+    // initiated Cloak below, which captures native window.open first.
     try {
-      const nativeOpen = window.open.bind(window);
-      window.open = function() { return null; };
+      nativeWindowOpen = window.open.bind(window);
+      // Nothing on the site is meant to open in a new tab.
+      window.open = function () { return null; };
 
-      // The whole point of the cloak is that the window has no site address.
-      // Print what the address really is, so a leak shows up as a console line
-      // instead of as a window with a URL in it.
-      function cloakUrlLine(win, stage) {
-        let href = '';
-        try { href = String(win.location.href); } catch { console.warn(`[Flash Cloak] ${stage}: the window URL is unreadable.`); return null; }
-        const blank = href === 'about:blank';
-        const blob = href.startsWith('blob:');
-        const safe = blank || blob;
-        const state = blank ? 'no site URL detected, still about:blank' : blob ? 'no site URL detected, it is a same-origin blob copy' : 'SITE URL DETECTED, this window is showing a real address';
-        (safe ? console.info : console.warn)(`[Flash Cloak] ${stage}: window URL is ${href} — ${state}`);
-        return safe;
+      /* ---------- about:blank cloak ----------
+       * A cloaked window is a real about:blank document that inherited
+       * this origin. Nothing is framed, embedded or loaded from the site:
+       * the shell markup, every local stylesheet and script, and even the
+       * CDN scripts are injected into that document as text. A <base>
+       * keeps the runtime fetches the app genuinely needs (clients.json,
+       * offline clients, update data) resolving against this origin.
+       *
+       * The document is replaced with ONE documentElement.innerHTML
+       * assignment. document.write()/document.open() are never used: they
+       * would hand the blank window this page's URL (measured in Chrome),
+       * which is exactly what the cloak exists to avoid. The price is
+       * quirks mode, because a browser only leaves it for a parsed doctype.
+       * Inert <script> nodes from that assignment are then swapped for
+       * live ones in source order, and DOMContentLoaded is dispatched
+       * because the document finished loading before the app arrived.
+       *
+       * Nothing here waits on the network without a cap: every fetch has
+       * an AbortController timeout, missing files fail the launch with a
+       * message instead of a dead window, and a slow CDN only means its
+       * script reports itself unavailable.
+       */
+
+      // ('text:' or 'data:' + url) -> Promise<string>; warm across launches.
+      const assets = new Map();
+      let builtPagePromise = null;     // the inlined shell, built once
+
+      // One bounded reader for both kinds of asset text. Every fetch has an
+      // AbortController timeout, and a failure is forgotten so the next
+      // launch retries instead of replaying a transient network error.
+      function readAsset(url, timeoutMs, asDataUrl) {
+        const urlKey = String(url);
+        const key = (asDataUrl ? 'data:' : 'text:') + urlKey;
+        if (assets.has(key)) return assets.get(key);
+        const task = (async () => {
+          const controller = typeof AbortController === 'function' ? new AbortController() : null;
+          const timer = controller ? setTimeout(() => controller.abort(), timeoutMs || 8000) : null;
+          try {
+            const res = await fetch(urlKey, { cache: 'no-cache', signal: controller ? controller.signal : undefined });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            if (!asDataUrl) return await res.text();
+            const blob = await res.blob();
+            return await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result || ''));
+              reader.onerror = () => reject(reader.error || new Error('the file could not be read'));
+              reader.readAsDataURL(blob);
+            });
+          } catch (error) {
+            console.warn('[Flash Cloak] could not read ' + urlKey + ': ' + ((error && error.message) || error));
+            assets.delete(key);     // a later launch retries a transient failure
+            return '';
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+        })();
+        assets.set(key, task);
+        return task;
       }
-      function watchCloakUrl(win, stage) {
-        let last = '';
-        const sample = () => {
-          let href = '';
-          try { href = String(win.location.href); } catch { return; }
-          if (href === last) return;
-          last = href;
-          const blank = href === 'about:blank';
-          const blob = href.startsWith('blob:');
-          (blank || blob ? console.info : console.warn)(`[Flash Cloak] ${stage}: URL ${blank ? 'is about:blank, no site URL detected' : blob ? 'is a blob copy, no site URL detected' : 'changed — ' + href}`);
+      const readText = (url, timeoutMs) => readAsset(url, timeoutMs, false);
+      const readDataUrl = (url, timeoutMs) => readAsset(url, timeoutMs, true);
+
+      // Pictures and the tab icon become data: URLs: the blank window must
+      // not ask this site for a single piece of page content.
+      const transparentPixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+      function blankPageHtml(note) {
+        return '<head><meta charset="utf-8"><title></title>' +
+          '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0d12;color:#e8eaf2;font-family:system-ui,sans-serif}p{opacity:.85;font-size:15px;max-width:70%;text-align:center}</style>' +
+          '</head><body><p>' + esc(note || 'You can close this window.') + '</p></body>';
+      }
+
+      // Build the whole cloaked page as one HTML string, with every local
+      // style, every local script and every CDN script inlined as text.
+      async function buildCloakPage() {
+        const builtAt = performance.now();
+        let source = shellHtml;
+        if (!source || !/<html/i.test(source)) source = await readText(new URL('./index.html', location.href).href, 8000);
+        if (!source || !/<html/i.test(source)) return '';
+        const page = new DOMParser().parseFromString(source, 'text/html');
+        // innerHTML replaces the children of <html>, not its attributes,
+        // so lang/data-theme are applied by the boot script below.
+        const pageAttrs = {};
+        for (const attr of page.documentElement.attributes) pageAttrs[attr.name] = attr.value;
+        const site = new URL('./', document.baseURI || location.href).href;
+        const siteOrigin = new URL(site).origin;
+        const localUrl = (value) => {
+          try {
+            const url = new URL(String(value || ''), site);
+            return url.origin === siteOrigin ? url.href : '';
+          } catch { return ''; }
         };
-        sample();
-        const timer = setInterval(sample, 400);
-        setTimeout(() => clearInterval(timer), 12000);
+        const assets = [...page.querySelectorAll('script[src], link[rel="stylesheet"][href]')]
+          .map((el) => ({ el, url: localUrl(el.getAttribute('src') || el.getAttribute('href')) }))
+          .filter((asset) => asset.url);
+        const texts = await Promise.all(assets.map((asset) => readText(asset.url, 8000)));
+        if (!assets.length || texts.some((text) => !text)) return '';
+        console.info('[Flash Cloak] read ' + assets.length + ' local files');
+        assets.forEach(({ el }, index) => {
+          const text = texts[index];
+          if (el.tagName === 'LINK') {
+            const style = page.createElement('style');
+            style.textContent = text;
+            el.replaceWith(style);
+            return;
+          }
+          const script = page.createElement('script');
+          script.textContent = text.replace(/<\/(script)/gi, '<\\/$1');
+          el.replaceWith(script);
+        });
+        const remote = [...page.querySelectorAll('script[src]')];
+        const remoteTexts = await Promise.all(remote.map((el) => readText(el.getAttribute('src'), 5000)));
+        remote.forEach((el, index) => {
+          const script = page.createElement('script');
+          script.textContent = remoteTexts[index] || 'console.warn("[Flash Cloak] CDN script unavailable");';
+          el.replaceWith(script);
+        });
+        page.querySelectorAll('link[rel="manifest"], title, link[rel*="icon"]').forEach((el) => el.remove());
+        const pictures = [...page.querySelectorAll('img[src]')]
+          .map((el) => ({ el, url: localUrl(el.getAttribute('src')) }))
+          .filter((picture) => picture.url);
+        const icons = [...page.querySelectorAll('link[rel="icon"][href]')]
+          .map((el) => ({ el, url: localUrl(el.getAttribute('href')) }))
+          .filter((icon) => icon.url);
+        const pictureTexts = await Promise.all([
+          ...pictures.map((picture) => readDataUrl(picture.url, 8000)),
+          ...icons.map((icon) => readDataUrl(icon.url, 8000)),
+        ]);
+        pictures.forEach(({ el }, index) => el.setAttribute('src', pictureTexts[index] || transparentPixel));
+        icons.forEach(({ el }, index) => el.setAttribute('href', pictureTexts[pictures.length + index] || transparentPixel));
+        console.info('[Flash Cloak] inlined ' + remote.length + ' CDN scripts, ' + pictures.length + ' pictures in ' + Math.round(performance.now() - builtAt) + 'ms');
+        // These run before every app script, exactly like the shields that
+        // used to sit at the front of the page.
+        const bootCode =
+          'var A=' + JSON.stringify(pageAttrs) + ';for(var a in A)document.documentElement.setAttribute(a,A[a]);' +
+          'window.flashCloakUrlCheck=function(){var h=location.href;' +
+          'var b=h==="about:blank"||h.indexOf("about:blank#")===0,o=h.indexOf("blob:")===0;' +
+          'console[b?"info":"warn"]("[Flash Cloak] window URL is "+h+(b?" - no site URL detected":o?" - same-origin blob copy, no site URL detected":" - SITE URL DETECTED"));' +
+          'return b||o;};' +
+          'try{window.flashCloakUrlCheck()}catch(e){}' +
+          'addEventListener("hashchange",function(){try{window.flashCloakUrlCheck()}catch(e){}});';
+        // A same-origin iframe would frame the site inside the blank
+        // window, so it is replaced with a note. Games live on
+        // blob:/about:/data:, and a game's own srcdoc is generated in
+        // memory, so those pass untouched.
+        const note = '<!doctype html>' +
+          blankPageHtml('This panel opens a page on the Flash Games site, so it stays off in a blank-window session. Open Flash Games in a normal tab to use it.');
+        const guardCode =
+          '(function(){var d=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,"src");' +
+          'if(!d||!d.set)return;var B=' + JSON.stringify(site) + ',O=' + JSON.stringify(siteOrigin) + ',N=' + JSON.stringify(note) + ';' +
+          'var same=function(v){var u;try{u=new URL(String(v),B)}catch(e){return null}' +
+          'if(u.protocol==="blob:"||u.protocol==="about:"||u.protocol==="data:")return null;return u.origin===O?u:null};' +
+          'Object.defineProperty(HTMLIFrameElement.prototype,"src",{configurable:true,enumerable:true,get:d.get,' +
+          'set:function(v){if(same(v)){this.setAttribute("srcdoc",N);return}d.set.call(this,v)}});})();';
+        // The app resets avatars and its onerror fallback to the site's
+        // logo at runtime, and profile markup can carry the same URL. Only
+        // the shell's own pictures are in this map, so those become the
+        // inlined data: URL, while game covers are app content fetched the
+        // same way the real page fetches them.
+        const pictureMap = {};
+        pictures.forEach((picture, index) => { pictureMap[picture.url] = pictureTexts[index] || transparentPixel; });
+        icons.forEach((icon, index) => { pictureMap[icon.url] = pictureTexts[pictures.length + index] || transparentPixel; });
+        const pictureCode =
+          '(function(){var B=' + JSON.stringify(site) + ',K=' + JSON.stringify(pictureMap) + ';' +
+          'var P=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,"src");' +
+          'if(!P||!P.set)return;' +
+          'var known=function(v){var x;try{x=new URL(String(v),B)}catch(e){return null}return (x&&K[x.href])||null};' +
+          'var fix=function(img){var v=img.getAttribute("src"),d=known(v);if(d&&v!==d)P.set.call(img,d)};' +
+          'var scan=function(root){if(!root.querySelectorAll)return;[].forEach.call(root.querySelectorAll("img[src]"),fix)};' +
+          'Object.defineProperty(HTMLImageElement.prototype,"src",{configurable:true,enumerable:true,get:P.get,set:function(v){' +
+          'var d=known(v);if(d){P.set.call(this,d);return}P.set.call(this,v)}});' +
+          'try{new MutationObserver(function(list){for(var i=0;i<list.length;i++){var m=list[i];' +
+          'if(m.type==="attributes"){if(m.target.tagName==="IMG")fix(m.target)}' +
+          'else{for(var j=0;j<m.addedNodes.length;j++){var n=m.addedNodes[j];if(n.nodeType!==1)continue;' +
+          'if(n.tagName==="IMG")fix(n);else scan(n)}}}}).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:["src"]})}catch(e){}' +
+          'try{scan(document)}catch(e){}' +
+          '})();';
+        // Shift+End blanks the window without document.write(): the blank
+        // is built in place and never hands the site URL back.
+        const exitCode =
+          '(function(){var note=' + JSON.stringify(String(window.FlashCloak.EXIT_PAGE('You can close this window.'))) + ';' +
+          'var blank=function(){try{var t=new DOMParser().parseFromString(note,"text/html");' +
+          'document.documentElement.innerHTML="<head>"+t.head.innerHTML+"</head><body>"+t.body.innerHTML+"</body>";' +
+          'document.title="about:blank";}catch(e){try{document.body.textContent="You can close this window."}catch(_){}}' +
+          'try{window.flashCloakUrlCheck&&window.flashCloakUrlCheck()}catch(e){}};' +
+          'window.__flashCloakExit=blank;' +
+          'document.addEventListener("keydown",function(e){if(e.shiftKey&&(e.key==="End"||e.code==="End")){e.preventDefault();blank()}},true);' +
+          // A game runs in a blob: iframe and takes the keyboard focus, so
+          // the same shortcut is installed inside every same-origin frame.
+          'var keys=function(frame){var d=null;try{d=frame.contentDocument}catch(e){return}' +
+          'if(!d||d.__flashCloakKeys)return;try{d.__flashCloakKeys=true;' +
+          'd.addEventListener("keydown",function(e){if(e.shiftKey&&(e.key==="End"||e.code==="End")){e.preventDefault();blank()}},true)}catch(e){}};' +
+          'var scanFrames=function(){try{[].forEach.call(document.querySelectorAll("iframe"),keys)}catch(e){}};' +
+          'document.addEventListener("load",scanFrames,true);try{scanFrames()}catch(e){};})();';
+        // In this order, in the head, before every app script (the app
+        // scripts sit at the end of the body). The base comes first so the
+        // runtime fetches the app needs resolve against this origin.
+        for (const code of [bootCode, guardCode, exitCode, pictureCode]) {
+          const script = page.createElement('script');
+          script.textContent = code;
+          page.head.appendChild(script);
+        }
+        const baseTag = page.createElement('base');
+        baseTag.href = site;
+        page.head.insertBefore(baseTag, page.head.firstChild);
+        // No doctype: innerHTML cannot carry one, and launch() explains why
+        // the doctype route (document.open/write) is not on the table.
+        return page.documentElement.outerHTML;
       }
 
       window.FlashCloak = Object.freeze({
-        EXIT_PAGE(msg) {
-          const note = String(msg || 'You can close this tab.');
-          return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>about:blank</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0d12;color:#e8eaf2;font-family:system-ui,sans-serif}p{opacity:.85;font-size:15px;max-width:70%;text-align:center}</style></head><body><p>${esc(note)}</p></body></html>`;
-        },
-        async launch(mode) {
-          if (window.__CLOAKED__) { toast('Already cloaked', 'This tab is already an about:blank session.'); return; }
-          let useMode = mode || 'app';
-          try { useMode = mode || localStorage.getItem('flashgames.cloak.mode') || 'app'; } catch {}
-          const appLike = useMode !== 'tab';
-          const availW = Math.max(480, Number(screen?.availWidth) || 1280);
-          const availH = Math.max(360, Number(screen?.availHeight) || 800);
-          // Leave a margin around the popup. A full-work-area popup at 0,0 is
-          // what Chrome treats as "reuse the current window" — it opens a tab
-          // or hides the window behind the browser. A smaller centered one is
-          // a real popup.
+        EXIT_PAGE(msg) { return blankPageHtml(msg); },
+        async launch() {
+          if (window.__CLOAKED__) { toast('Already cloaked', 'This window is already an about:blank session.'); return; }
+          // Open FIRST, synchronously, inside the click: any await before
+          // window.open drops the user activation and the popup is blocked.
+          const availW = Math.max(480, Number(screen && screen.availWidth) || 1280);
+          const availH = Math.max(360, Number(screen && screen.availHeight) || 800);
           const W = Math.min(availW, 1360, Math.max(720, Math.round(availW * 0.92)));
           const H = Math.min(availH, 900, Math.max(540, Math.round(availH * 0.92)));
-          const winLeft = Math.max(0, Math.round((availW - W) / 2));
-          const winTop = Math.max(0, Math.round((availH - H) / 2));
-          // Chrome on macOS opens scripted windows as tabs while the browser is
-          // in full screen (⌃⌘F). Say so instead of silently handing over a tab.
-          const chromeFullScreen = (() => {
-            try {
-              return /Chrome\//.test(navigator.userAgent) && Number(screen?.height) > 0 &&
-                window.outerHeight >= Number(screen.height) - 2 &&
-                (window.outerHeight - window.innerHeight) < 48;
-            } catch { return false; }
-          })();
-          if (appLike && chromeFullScreen) {
-            confirmDialog('Chrome is in full screen', 'Chrome opens scripted windows as tabs while it is in full screen. Press ⌃⌘F (or click the green window button) to leave full screen, then launch again for a real window. You can also continue and open it as a tab now.', () => { try { window.FlashCloak.launch('tab'); } catch {} });
-            return;
-          }
-          // Open FIRST (sync, inside the click gesture) — any await before
-          // window.open drops the activation and browsers block the popup.
-          // A FRESH name every launch is what makes this a real new window:
-          // reusing one name retargets the tab that already owns it, which is
-          // exactly why this used to open as a tab. The popup feature string
-          // (popup=1 + size) is what asks for a window instead of a tab.
-          const winName = 'fgcloak_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-          const features = appLike
-            ? `popup=1,width=${W},height=${H},left=${winLeft},top=${winTop},menubar=no,toolbar=no,location=no,status=no,scrollbars=no,resizable=yes`
-            : '';
+          const left = Math.max(0, Math.round((availW - W) / 2));
+          const top = Math.max(0, Math.round((availH - H) / 2));
+          // A real popup feature string (popup=1 + a size that is not the
+          // whole work area) is what asks for a window instead of a tab.
+          const features = 'popup=1,width=' + W + ',height=' + H + ',left=' + left + ',top=' + top +
+            ',menubar=no,toolbar=no,location=no,status=no,scrollbars=no,resizable=yes';
+          // A fresh name every launch is a real new window: reusing one name
+          // retargets the window that already owns it, which opens as a tab.
+          const name = 'fgcloak_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
           let win = null;
-          try { win = features ? nativeOpen('about:blank', winName, features) : nativeOpen('about:blank', winName); } catch {}
-          let effectiveApp = appLike && !!win;
-          if (!win) { try { win = nativeOpen('about:blank', 'fgcloak_fb_' + Date.now().toString(36)); } catch {} effectiveApp = false; }
+          try { win = nativeWindowOpen('about:blank', name, features); } catch {}
           if (!win) {
-            confirmDialog('Pop-ups are blocked', 'Chrome blocked the blank window. Click the blocked-pop-up icon in the address bar, choose "Always allow", then click Continue to try again. You can also use the about:blank tab option.', () => { try { window.FlashCloak.launch('app'); } catch {} });
+            confirmDialog('Pop-ups are blocked',
+              'The browser blocked the blank window. Allow pop-ups for this site (the blocked-pop-up icon in the address bar), then launch the Cloak again.',
+              () => { try { window.FlashCloak.launch(); } catch {} });
             return;
           }
-          cloakUrlLine(win, 'opened');
-          // Mark the window before its document is written. The shell's own
-          // scripts check this flag, and one that runs early would otherwise
-          // register a service worker against about:blank.
+          // Same-origin access to the blank document is the whole cloak:
+          // scripted popups keep it, while a tab opened from full screen
+          // gets an opaque document that nothing can be injected into.
+          let doc = null;
+          let docError = null;
+          for (let i = 0; i < 40 && !doc; i++) {
+            try { if (win.document && win.document.documentElement) doc = win.document; } catch (error) { docError = error; }
+            if (!doc) await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+          const fail = (note, title, message) => {
+            try { doc.documentElement.innerHTML = blankPageHtml(note); } catch {}
+            toast(title, message, 'error');
+          };
+          if (!doc) {
+            try { win.close(); } catch {}
+            if (docError) console.error('[Flash Cloak] the blank window refused document access:', docError.message || docError);
+            fail('This browser opened the blank window as a separate tab, so the app could not be injected into it.', 'Cloak failed', 'Leave full screen, allow pop-ups, and launch again.');
+            return;
+          }
           try { win.__CLOAKED__ = true; } catch {}
-          // Any document.write() here would implicitly document.open(), which
-          // re-parents the document's URL to this page and leaves readyState at
-          // "loading" forever — the window would stop being blank and never boot.
           try {
-            win.document.title = 'Flash Games';
-            win.document.body.innerHTML = '<p style="display:grid;place-items:center;min-height:90vh;margin:0;color:#9aa1b2;font:15px system-ui">Loading cloaked session…</p>';
+            doc.title = '';
+            doc.body.innerHTML = '<p style="display:grid;place-items:center;min-height:90vh;margin:0;color:#9aa1b2;font:15px system-ui">Loading cloaked session…</p>';
           } catch {}
-          const fallback = (note) => {
-            try {
-              win.document.title = 'about:blank';
-              win.document.body.innerHTML = `<p style="display:grid;place-items:center;min-height:90vh;margin:0;padding:24px;color:#9aa1b2;font:15px system-ui;text-align:center">${esc(note)}</p>`;
-            } catch {}
-          };
-
-          // Everything ships INTO the blank document. The markup is the copy of
-          // this page held in memory, and every local stylesheet and script it
-          // references is injected as text, so the new window runs the app
-          // itself instead of loading the site: no page request, no iframe, and
-          // no leftover <script src> or <link> pointing back home. <base> keeps
-          // the runtime fetches the app genuinely needs (game packs,
-          // clients.json, wasm) resolving against this origin.
-          // Revalidate rather than trust the HTTP cache: a stale app.js here
-          // would boot the previous build inside the blank window.
-          const readAsset = async (path) => {
-            try {
-              const res = await fetch(path, { cache: 'no-cache' });
-              return res.ok ? await res.text() : '';
-            } catch { return ''; }
-          };
-          // Fallback read only, for the impossible case where the in-memory
-          // copy came up empty.
-          const source = shellHtml || (await readAsset('./index.html'));
-          if (!source || !/<html/i.test(source)) { fallback('The app shell could not be read, so this blank window was left empty.'); toast('Cloak unavailable', "The app shell couldn't be read from this location.", 'error'); return; }
-
-          const shellDoc = new DOMParser().parseFromString(source, 'text/html');
-          const localUrl = (url) => { try { const u = new URL(url, location.href); return u.origin === location.origin ? u.href : ''; } catch { return ''; } };
-          const assets = [...shellDoc.querySelectorAll('script[src], link[rel="stylesheet"][href]')]
-            .map((el) => ({ el, url: localUrl(el.getAttribute('src') || el.getAttribute('href')) }))
-            .filter((asset) => asset.url);
-          const codes = await Promise.all(assets.map((asset) => readAsset(asset.url)));
-          if (!assets.length || codes.some((code) => !code)) { fallback('The app files could not be read into this window, so it was left empty.'); toast('Cloak unavailable', 'The app files could not be read into this blank window.', 'error'); return; }
-
-          // Carry local code and styles as text. No escaping is needed: these
-          // strings are assigned to textContent and never parsed as markup.
-          assets.forEach(({ el }, index) => {
-            if (el.tagName === 'LINK') {
-              const style = shellDoc.createElement('style');
-              style.textContent = codes[index];
-              el.replaceWith(style);
+          try { win.resizeTo(W, H); win.moveTo(left, top); } catch {}
+          let html = '';
+          let buildTimedOut = false;
+          try {
+            if (!builtPagePromise) builtPagePromise = buildCloakPage();
+            html = await Promise.race([
+              builtPagePromise,
+              new Promise((resolve) => setTimeout(() => { buildTimedOut = true; resolve(''); }, 20000)),
+            ]);
+          } catch (error) {
+            console.error('[Flash Cloak] could not build the page:', (error && error.message) || error);
+          }
+          if (buildTimedOut) {
+            builtPagePromise = null;
+            console.error('[Flash Cloak] the page did not finish loading within 20s');
+            fail('The app files did not finish loading, so this window was left empty. Close it and try again.', 'Cloak timed out', 'The app files did not finish loading into this blank window.');
+            return;
+          }
+          if (!html) {
+            builtPagePromise = null;
+            fail('The app shell could not be read, so this window was left empty. Close it and try again.', 'Cloak unavailable', 'The app files could not be read into this blank window.');
+            return;
+          }
+          try {
+            // One innerHTML assignment replaces the whole document and keeps
+            // its about:blank URL. document.open()/write() would give the
+            // document a doctype (standards mode) but would also give it
+            // this page's URL, which is exactly what the cloak prevents.
+            // An about:blank document is always in quirks mode, so the page
+            // is injected as it is and the interface still lays itself out
+            // the same way (measured against the real page).
+            doc.documentElement.innerHTML = html.replace(/^<!doctype[^>]*>/i, '');
+            // innerHTML leaves inert scripts behind; swap each for a live
+            // one in source order so the shell boots exactly as it does here.
+            const scripts = [...doc.querySelectorAll('script')];
+            for (const source of scripts) {
+              if (!source.parentNode) continue;
+              const live = doc.createElement('script');
+              for (const attr of source.attributes) live.setAttribute(attr.name, attr.value);
+              live.textContent = source.textContent;
+              source.replaceWith(live);
+              // The inlined code runs on this same thread (fp.js alone is
+              // 2.3 MB). A macrotask between scripts keeps this window
+              // answering while the cloaked page boots.
+              await new Promise((resolve) => setTimeout(resolve, 0));
+            }
+            doc.title = '';
+            // The scripts above ran after this document had finished loading,
+            // so DOMContentLoaded is already gone. Replay it, or the app
+            // never starts and the window stays a dead shell.
+            doc.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
+            try { win.dispatchEvent(new Event('load')); } catch {}
+            try { win.focus(); } catch {}
+            try { win.opener = null; } catch {}
+            if (!doc.getElementById('app')) {
+              fail('The app shell could not be placed in this window. Close it and try again.', 'Cloak failed', 'The app shell did not land in the blank window.');
               return;
             }
-            const script = shellDoc.createElement('script');
-            const type = el.getAttribute('type');
-            if (type) script.setAttribute('type', type);
-            script.textContent = codes[index];
-            el.replaceWith(script);
-          });
-
-          const baseHref = String(location.href).replace(/[?#].*$/, '').replace(/[^/]*$/, '').replace(/"/g, '%22');
-
-          // A frame that resolves against <base> is literally the site inside
-          // the blank window. Social is inline now, so there are no carried
-          // pages; the guard below still blanks any same-origin frame src.
-          const pageUrls = [];
-          const pageDocs = await Promise.all(pageUrls.map((url) => readAsset(url)));
-          const pageMap = {};
-          pageUrls.forEach((url, index) => { if (pageDocs[index]) pageMap[url] = pageDocs[index]; });
-          // Later src assignments follow the same rule: blob/about/data are left
-          // alone (games live there), any other same-origin URL is served from
-          // memory or blanked — never framed from the site.
-          const pageGuard = '<script>(function(){var pages=' + JSON.stringify(pageMap).replace(/<\//g, '<\\/') + ';window.__flashCloakPages=pages;var d=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,"src");if(!d||!d.set)return;var B=' + JSON.stringify(baseHref) + ',O="";try{O=new URL(B).origin}catch(e){}var same=function(v){var u;try{u=new URL(String(v),B)}catch(e){return null}if(u.protocol==="blob:"||u.protocol==="about:"||u.protocol==="data:")return null;return u.origin===O?u:null};Object.defineProperty(HTMLIFrameElement.prototype,"src",{configurable:true,enumerable:true,get:d.get,set:function(v){var u=same(v);if(u){var html=pages[u.href];this.setAttribute("srcdoc",html||"");return}d.set.call(this,v)}});})()<\/script>';
-
-          // Says, in the blank window's own console, whether it ever picked up
-          // a real address. `flashCloakUrlCheck()` re-runs the check on demand.
-          const urlProbe = '<script>(function(){var report=function(where){var href=location.href;var blank=href==="about:blank";var msg="[Flash Cloak] "+where+": window URL is "+href+(blank?" — no site URL detected, the window is still blank":" — SITE URL DETECTED, this window is showing a real address");(blank?console.info:console.warn)(msg);return blank;};window.flashCloakUrlCheck=function(){return report("manual check")};report("boot");console.info("[Flash Cloak] asset base is",document.baseURI);window.addEventListener("hashchange",function(){report("after navigation")});})()<\/script>';
-          const headInject = `<base href="${baseHref}">\n<script>window.__CLOAKED__ = true;</script>\n${urlProbe}\n${pageGuard}`;
-          shellDoc.head.insertAdjacentHTML('afterbegin', headInject);
-
-          // Blanking must not hand the site address back: document.write()
-          // re-parents an about:blank document to the opener's URL. Swap the
-          // markup in place instead and keep document.write only as a fallback.
-          const exitScript = '<script>(function(){var page=' + JSON.stringify(window.FlashCloak.EXIT_PAGE()) + ';var ex=function(){try{var t=new DOMParser().parseFromString(page,"text/html");document.head.innerHTML=t.head.innerHTML;document.body.innerHTML=t.body.innerHTML;document.title="about:blank";try{window.flashCloakUrlCheck&&window.flashCloakUrlCheck()}catch(_){}}catch(e){try{document.open();document.write(page);document.close();}catch(_){try{window.close();}catch(__){}}}};window.__flashCloakExit=ex;document.addEventListener("keydown",function(e){if(e.shiftKey&&(e.key==="End"||e.code==="End")){e.preventDefault();ex();}});})()<\/script>';
-          // Append at the end of <body> instead of searching for the closing
-          // tag as text: the inlined app.js source itself contains "</body>".
-          shellDoc.body.insertAdjacentHTML('beforeend', exitScript);
-          try {
-            if (appLike) { try { win.resizeTo(W, H); win.moveTo(winLeft, winTop); } catch {} }
-            // The popup's document is not guaranteed to exist on the line after
-            // window.open(); writing into the transient one leaves an empty
-            // window. Wait for a real document before touching it.
-            // A tab-opened window can briefly refuse document access instead of
-            // simply not being ready yet. Retry, and say what happened if it
-            // never opens rather than failing mute.
-            let doc = null;
-            let docError = null;
-            for (let i = 0; i < 20 && !doc; i++) {
-              try { if (win.document && win.document.body) doc = win.document; } catch (error) { docError = error; }
-              if (!doc) await new Promise((r) => setTimeout(r, 50));
-            }
-            // Chrome gives a tab-opened about:blank an opaque origin, so nothing
-            // here can write into it. Boot the same shell from a blob URL in that
-            // tab instead: same origin, same cloak, and the address is a local
-            // blob — never the site.
-            if (!doc && !appLike) {
-              try {
-                // Serializing script text can hit a literal </script> inside the
-                // code (app.js has one); escape it in the blob copy only, which
-                // keeps the string values identical but stops the parser ending
-                // the tag early.
-                const blobDoc = shellDoc.cloneNode(true);
-                blobDoc.querySelectorAll('script').forEach((node) => {
-                  node.textContent = String(node.textContent || '').replace(/<\/script/gi, '<\\/script');
-                });
-                const shell = '<!doctype html>' + blobDoc.documentElement.outerHTML;
-                const blobUrl = URL.createObjectURL(new Blob([shell], { type: 'text/html' }));
-                // location.replace() is not allowed on another (opaque) window;
-                // assigning href is, and that is all a navigation needs.
-                try { win.location.replace(blobUrl); } catch { win.location.href = blobUrl; }
-                console.info('[Flash Cloak] tab about:blank is opaque (Chrome isolates it); booting the shell from a blob URL instead.');
-                try { win.opener = null; } catch {}
-                try { win.focus(); } catch {}
-                toast('Cloaked', 'Flash Games is running in a blank tab. Press Shift+End to blank it.', 'success');
-                return win;
-              } catch (error) { console.error('[Flash Cloak] the blob tab fallback failed:', error.message || error); }
-            }
-            if (!doc) {
-              if (docError) console.error('[Flash Cloak] the blank window refused document access:', docError.message || docError);
-              fallback('The window did not open a document. Close it and try again.');
-              toast('Cloak failed', docError ? 'This browser blocked access to the blank window.' : 'The blank window never produced a document.', 'error');
-              return null;
-            }
-            // document.open()/write() rewrites an about:blank window's address
-            // to the creator's URL (its fallback base URL), which is exactly
-            // what the cloak must not do. Build the document in place instead:
-            // markup goes in inert, remote scripts are fetched together, then
-            // inline scripts run in source order.
-            doc.head.innerHTML = shellDoc.head.innerHTML;
-            doc.body.innerHTML = shellDoc.body.innerHTML;
-            // innerHTML never runs a script, but it does leave inert copies in
-            // the DOM. Drop them so the loop below is the only thing that ever
-            // executes a script in this window.
-            doc.head.querySelectorAll('script').forEach((node) => node.remove());
-            doc.body.querySelectorAll('script').forEach((node) => node.remove());
-            // Remote scripts are fetched together, not one after another: four
-            // CDN round trips in series was most of the blank-window wait. Each
-            // one is capped, and inline scripts still run in source order after
-            // they settle, so the shell sees the same globals as normal.
-            const cloneScript = (source) => {
-              const el = doc.createElement('script');
-              for (const attr of source.attributes) el.setAttribute(attr.name, attr.value);
-              el.textContent = source.textContent;
-              return el;
-            };
-            const loadRemote = (el) => new Promise((resolve) => {
-              let done = false;
-              const finish = () => { if (done) return; done = true; clearTimeout(timer); resolve(); };
-              const timer = setTimeout(finish, 5000);
-              el.addEventListener('load', finish);
-              el.addEventListener('error', finish);
-              doc.head.appendChild(el);
-            });
-            const allScripts = [...shellDoc.querySelectorAll('script')];
-            const remote = allScripts.filter((source) => source.getAttribute('src'));
-            const inline = allScripts.filter((source) => !source.getAttribute('src'));
-            await Promise.all(remote.map((source) => loadRemote(cloneScript(source))));
-            for (const source of inline) doc.head.appendChild(cloneScript(source));
-            cloakUrlLine(win, 'written');
-            watchCloakUrl(win, 'live');
-            doc.title = shellDoc.title || 'Flash Games';
-            if (!doc.getElementById('app')) { fallback('The app shell could not be placed in this window. Close it and try again.'); toast('Cloak failed', 'The app shell did not land in the blank window.', 'error'); return null; }
-            // Sever the link back to the tab that opened this one, but only after
-            // the document is written: doing it first can discard the popup's
-            // initial document and leave the window blank.
-            try { win.opener = null; } catch {}
-            // If the app never paints, say so instead of leaving a blank window.
             setTimeout(() => {
               try {
                 const home = doc.getElementById('homeView');
@@ -4546,18 +5324,14 @@
                   doc.body.insertAdjacentHTML('afterbegin', '<p style="position:fixed;left:16px;bottom:16px;z-index:9999;margin:0;padding:10px 14px;border-radius:10px;background:#1b1f28;color:#f5f6f8;font:13px system-ui">The interface did not start. Close this window and launch it again.</p>');
                 }
               } catch {}
-            }, 3000);
-            // The scripts above ran after this document had already finished
-            // loading, so its DOMContentLoaded has been and gone. The app boots
-            // on that event; replay it or the window stays a dead shell.
-            if (doc.readyState !== 'loading') {
-              doc.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
-              try { win.dispatchEvent(new Event('load')); } catch {}
-            }
-            if (appLike) { try { win.focus(); } catch {} }
-            toast('Cloaked', effectiveApp ? 'Flash Games is running natively in a blank app window. Press Shift+End to blank it.' : 'Flash Games is running in a blank window. Press Shift+End to blank it.', 'success');
+            }, 3500);
+            toast('Cloaked', 'Flash Games is running in a blank window. Press Shift+End to blank it.', 'success');
             return win;
-          } catch (error) { fallback('This window could not be written, so it was left empty.'); try { win.close(); } catch {} toast('Cloak failed', error.message || 'The window could not be written.', 'error'); return null; }
+          } catch (error) {
+            console.error('[Flash Cloak] the blank window could not be written:', (error && error.message) || error);
+            fail('This window could not be written, so it was left empty.', 'Cloak failed', (error && error.message) || 'The window could not be written.');
+            return null;
+          }
         }
       });
     } catch {}

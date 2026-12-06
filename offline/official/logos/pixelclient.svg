@@ -1,0 +1,30 @@
+<svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"
+     style="--c1: hsl(var(--h, 265), var(--s, 78%), var(--l, 55%));
+            --c2: hsl(var(--h, 265), var(--s, 78%), calc(var(--l, 55%) * 0.84));
+            --c3: hsl(var(--h, 265), var(--s, 78%), calc(var(--l, 55%) * 0.72));"
+>
+    <defs>
+        <filter id="drop1" x="-50%" y="-50%" width="200%" height="200%">
+            <feDropShadow dx="0" dy="0" stdDeviation="1" flood-color="var(--c1)" flood-opacity="0.7"/>
+        </filter>
+        <filter id="drop2" x="-50%" y="-50%" width="200%" height="200%">
+            <feDropShadow dx="0" dy="0" stdDeviation="1" flood-color="var(--c2)" flood-opacity="0.7"/>
+        </filter>
+        <filter id="drop3" x="-50%" y="-50%" width="200%" height="200%">
+            <feDropShadow dx="0" dy="0" stdDeviation="1" flood-color="var(--c3)" flood-opacity="0.7"/>
+        </filter>
+    </defs>
+
+
+    <rect width="4" height="4" x="5" y="13" fill="var(--c1)" filter="url(#drop1)"/>
+    <rect width="3" height="3" x="10" y="9" fill="var(--c2)" filter="url(#drop2)"/>
+    <rect width="3" height="3" x="10" y="18" fill="var(--c2)" filter="url(#drop2)"/>
+    <rect width="2" height="2" x="14" y="6" fill="var(--c3)" filter="url(#drop3)"/>
+    <rect width="2" height="2" x="14" y="22" fill="var(--c3)" filter="url(#drop3)"/>
+
+    <rect width="4" height="4" x="15" y="13" fill="var(--c1)" filter="url(#drop1)"/>
+    <rect width="3" height="3" x="20" y="9" fill="var(--c2)" filter="url(#drop2)"/>
+    <rect width="3" height="3" x="20" y="18" fill="var(--c2)" filter="url(#drop2)"/>
+    <rect width="2" height="2" x="24" y="6" fill="var(--c3)" filter="url(#drop3)"/>
+    <rect width="2" height="2" x="24" y="22" fill="var(--c3)" filter="url(#drop3)"/>
+</svg>

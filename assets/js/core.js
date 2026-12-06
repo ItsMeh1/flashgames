@@ -26,10 +26,10 @@
       { id: 'flash-infinity-rng', name: 'Infinity RNG', rawUrl: './offline/infinityrng.html', cover: './offline/rng.png', category: 'Exclusive', description: 'Test your luck! Updates weekly!' },
       { id: 'flash-infinity-rng-legacy', name: 'Legacy Infinity RNG', rawUrl: './offline/infinityrnglegacy.html', cover: './offline/rng.png', category: 'Exclusive', description: 'Only the OGs played this' },
       { id: 'flash-2048', name: '2048', rawUrl: './offline/2048.html', cover: './offline/2048.png', category: 'Exclusive', description: 'Its really just 2048, nothing special' },
-      { id: 'pixelclient-112', name: 'PixelClient 1.12', rawUrl: './offline/PixelClient 1.12.2 WASM.html', cover: './offline/pixelclient.svg', category: 'Exclusive', description: 'PixelClient: An Eaglercraft client with 20+ built-in mods' },
-      { id: 'pixelclient-18', name: 'PixelClient 1.8', rawUrl: './offline/PixelClient 1.8.8 WASM.html', cover: './offline/pixelclient.svg', category: 'Exclusive', description: 'PixelClient: An Eaglercraft client with 20+ built-in mods & 1.8 PVP!' },
-      { id: 'tuffclient', name: 'Tuff Client', rawUrl: './offline/eaglercraft.dev_Tuff_Client_WASM.html', cover: './offline/tuffclient.png', category: 'Exclusive', description: 'Anyone remember this?' },
-      { id: 'astra112', name: 'AstraClient 1.12', rawUrl: './offline/astra112.html', cover: './offline/astraclient.jpeg', category: 'Exclusive', description: 'One of the best clients' }
+      { id: 'pixelclient-112', name: 'PixelClient 1.12', rawUrl: './offline/PixelClient 1.12.2 WASM.html', cover: './offline/official/logos/pixelclient.svg', category: 'Exclusive', description: 'PixelClient: An Eaglercraft client with 20+ built-in mods' },
+      { id: 'pixelclient-18', name: 'PixelClient 1.8', rawUrl: './offline/PixelClient 1.8.8 WASM.html', cover: './offline/official/logos/pixelclient.svg', category: 'Exclusive', description: 'PixelClient: An Eaglercraft client with 20+ built-in mods & 1.8 PVP!' },
+      { id: 'tuffclient', name: 'Tuff Client', rawUrl: './offline/eaglercraft.dev_Tuff_Client_WASM.html', cover: './offline/official/versions/mc-1.12.jpg', category: 'Exclusive', description: 'Anyone remember this?' },
+      { id: 'astra112', name: 'AstraClient 1.12', rawUrl: './offline/astra112.html', cover: './offline/official/logos/astra.png', category: 'Exclusive', description: 'One of the best clients' }
     ];
   }
 
@@ -356,7 +356,7 @@
       const snap = await db.collection('announcements').limit(20).get();
       return snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((a) => a && a.active !== false && String(a.message || '').trim())
+        .filter((a) => a && a.active !== false && String(a.markdown || a.message || '').trim())
         .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
     } catch { return []; }
   }
@@ -637,8 +637,18 @@
       on({ loaded: 0, total: 0, pct: null, mirror: true });
       return validateGameHtml(await window.FlashBridge.fetchText(source, 12000));
     };
-    const ghRaw = /^https?:\/\/raw\.githubusercontent\.com\//i.test(source);
-    const mirrors = mirrorUrls(source);
+    // A bundled file lives on this origin. Public CORS proxies and the WISP
+    // tunnel resolve a relative path against THEIR host, so they can never
+    // fetch ./offline/x.html — they only add CORS errors and a long stall
+    // before the same failure. Local files get one honest direct attempt.
+    const localFile = (() => {
+      for (const base of [document.baseURI, location.href]) {
+        try { return new URL(source, base).origin === new URL(base).origin; } catch {}
+      }
+      return false;
+    })();
+    const ghRaw = !localFile && /^https?:\/\/raw\.githubusercontent\.com\//i.test(source);
+    const mirrors = localFile ? [] : mirrorUrls(source);
     const cdnMirrors = ghRaw ? mirrors.filter((m) => /cdn\.jsdelivr\.net/i.test(m)) : [];
     const steps = [];
     const pushUrl = (u, viaEngine = false) => { if (u && !steps.some((x) => x.url === u && x.viaEngine === viaEngine)) steps.push({ url: u, viaEngine }); };
@@ -648,11 +658,13 @@
     pushUrl(source);
     for (const m of mirrors) if (!cdnMirrors.includes(m)) pushUrl(m);
     let ladder = steps.map((step) => () => fetchPlain(step.url));
-    // fp.js tunnel after the CDN/direct attempts, before the old public
-    // CORS proxies. The legacy relay engine stays as a last resort.
-    const directCount = ladder.length;
-    ladder.splice(Math.min(2, directCount), 0, flashStep);
-    ladder.push(engineStep);
+    if (!localFile) {
+      // fp.js tunnel after the CDN/direct attempts, before the old public
+      // CORS proxies. The legacy relay engine stays as a last resort.
+      const directCount = ladder.length;
+      ladder.splice(Math.min(2, directCount), 0, flashStep);
+      ladder.push(engineStep);
+    }
     const errors = [];
     for (const step of ladder) {
       try {
@@ -662,7 +674,10 @@
         errors.push((e && e.message) || String(e));
       }
     }
-    throw new Error(`Download failed after ${ladder.length} attempts — ${errors.pop() || 'all mirrors blocked'}.`);
+    const lastError = errors.pop() || 'no response';
+    throw new Error(localFile
+      ? `This game file did not load from the site — ${lastError} Reload the page and try again.`
+      : `Download failed after ${ladder.length} attempts — ${lastError}.`);
   }
 
   async function putRecord(game, html) {
@@ -763,6 +778,36 @@
    * That is what made cached Ruffle pages die before the player even loaded.
    * Keep the provider's URL as the document base, and give Ruffle's player the
    * script-access setting its older portal wrappers assume. */
+  const PERF_CLIENT_FILE = /\/offline\/26\.3-stable(?:-fast)?\.html(?:$|[?#])/i;
+
+  /** Pre-boot shim for clients flagged `perf` (currently 26.3 Stable): the
+   *  build sizes its canvas from devicePixelRatio, so a 2x screen draws four
+   *  times the pixels for no visible gain. Cap the effective ratio to a
+   *  ~1.5 MP budget on HiDPI screens (1–1.5) and recompute it on resize.
+   *  The floor is 1, so ordinary 1x displays stay native, and ?hd=1 opts out.
+   *  The same script is baked into offline/26.3-stable.html: keep both copies
+   *  in sync. Its own ?scale= does the same, but a cached copy plays from a
+   *  blob URL where query strings do not exist. */
+  function perfBootScript() {
+    return '<script>(function(){try{if(/[?&]hd=1(?:&|$)/.test(location.search))return;var d=window.devicePixelRatio||1,P=1500000,R=1.5,N=1;function r(){var p=Math.max(1,window.innerWidth)*Math.max(1,window.innerHeight);return Math.min(d,R,Math.max(N,Math.sqrt(P/p)));}if(r()<d-0.01)Object.defineProperty(window,"devicePixelRatio",{configurable:true,get:r});}catch(e){}})</script>';
+  }
+
+  /* Graphics API default: the 26.2/26.3 clients ship "Prefer Vulkan
+   * (Experimental)" (the engine's WebGPU backend: Vulkan, D3D12 or Metal
+   * underneath) behind ?webgpu. Enable it so they draw through the modern
+   * pipeline instead of WebGL2; ?webgl=1 opts out and the engine reloads
+   * into WebGL2 by itself if the device fails. Only 26.x has the backend. */
+  function webgpuBootScript() {
+    return '<script>(function(){try{if(!(navigator.gpu&&typeof navigator.gpu.requestAdapter==="function"))return;if(/[?&](?:webgl|webgl2)=1(?:&|$)/.test(location.search))return;var P=URLSearchParams.prototype,has=P.has;P.has=function(k){if(String(k)==="webgpu"&&!has.call(this,"webgpu"))return !(has.call(this,"webgl")||has.call(this,"webgl2"));return has.call(this,k);};}catch(e){}})</script>';
+  }
+
+  /** Turns the game's music and sound off when the Eaglercraft panel's
+   *  Enhanced Music/Sounds switch is off. The setting is read inside the game
+   *  document (same origin), so it covers the cached blob and the plain file. */
+  function egAudioBootScript() {
+    return '<script>(function(){try{if(localStorage.getItem("flashgames.eagler.music")!=="off")return;var mute=function(el){try{el.muted=true;el.volume=0;}catch(e){}};var play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){mute(this);return play.apply(this,arguments);};document.addEventListener("DOMContentLoaded",function(){var list=document.querySelectorAll("audio");for(var i=0;i<list.length;i++)mute(list[i]);},{once:true});new MutationObserver(function(records){records.forEach(function(record){var nodes=record.addedNodes;for(var i=0;i<nodes.length;i++){var node=nodes[i];if(node&&node.nodeType===1&&String(node.tagName).toUpperCase()==="AUDIO")mute(node);}});}).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}})</script>';
+  }
+
   function gameDocumentHtml(html, source, game) {
     let doc = String(html || '');
     if (!doc) return doc;
@@ -770,9 +815,51 @@
     try { base = new URL(String(source || ''), location.href).href; } catch {}
     const boot = [];
     if (base && !/<base\b/i.test(doc)) boot.push(`<base href="${base.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`);
+    // A build that ships its own relative <base href="./"> resolves it against
+    // about:blank in a blank tab, which breaks every relative asset. Make it
+    // absolute against the build's own URL.
+    if (base) {
+      doc = doc.replace(/(<base\b[^>]*?href\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i, (match, lead, dq, sq, bare) => {
+        const href = dq ?? sq ?? bare ?? '';
+        if (!href || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(href)) return match;
+        const quote = dq !== undefined ? '"' : sq !== undefined ? "'" : '"';
+        try { return lead + quote + new URL(href, base).href.split('"').join('%22') + quote; } catch { return match; }
+      });
+    }
+    if ((game?.perf || PERF_CLIENT_FILE.test(String(source || ''))) && !/P=1500000/.test(doc)) boot.push(perfBootScript());
+    if (!/flashgames\.eagler\.music/.test(doc)) boot.push(egAudioBootScript());
+    if ((/\/offline\/26\.[23](?:[^/]*)\.html(?:$|[?#])/i.test(String(source || ''))
+      || /\/minecraft-web\.html(?:$|[?#])/i.test(String(source || '')))
+      && !/URLSearchParams\.prototype/.test(doc)) boot.push(webgpuBootScript());
     // Eaglercraft keeps its own renderer and VSync settings. Do not inject
     // context overrides here: forcing WebGL 2 or context attributes changed
     // the client's frame pacing and made the WASM builds slower.
+    // Eaglercraft's shell builds T.base with new URL(".", location.href). A blob:
+    // document (how installed games play) has no URL base, so that threw before
+    // bootFailed existed and the page sat on the loading bar. Standalone files
+    // carry the same repair; cached copies built before it get it here.
+    doc = doc.replace(
+      'T.base = new URL(".", location.href).href;',
+      'T.base = (function(){try{return new URL(".", document.baseURI || location.href).href;}catch(e){return String(location.href||"").replace(/[#?].*$/,"");}})();'
+    );
+    // ArchMC (2026-12) refuses the legacy "socket-v1" subprotocol in the
+    // WebSocket upgrade: a bare wss://arch.mc socket opens, the same URL
+    // offering socket-v1 closes 1006 before the game sends anything. The stock
+    // ArchMC build (which reports 26.2) offers no subprotocol, which is why it
+    // still joins. Strip the offer for arch.mc only; cached copies built
+    // before the fix get it here.
+    doc = doc.replace(
+      'var socket = protocols === undefined ? new NativeWebSocket(url) : new NativeWebSocket(url, protocols);',
+      'var __h = String(url).replace(/^wss?:\\/\\//i, "").split(/[\\/:?#]/)[0].toLowerCase(); var __pl = [].concat(protocols == null ? [] : protocols).filter(function (p) { return !(p === "socket-v1" && (__h === "arch.mc" || /\\.arch\\.mc$/.test(__h))); }); var socket = __pl.length === 0 ? new NativeWebSocket(url) : new NativeWebSocket(url, __pl);'
+    );
+    // The 26.3 Stable pages used to draw a floating "Build: 26.3 / 26.2"
+    // switch over the game. It was page chrome no other client carried, so
+    // the offline files no longer ship it; copies cached before that change
+    // still contain the script that draws it, and the library plays from
+    // those copies. Keep this repair so they lose the switch too.
+    if (PERF_CLIENT_FILE.test(String(source || '')) && doc.includes('Multi-server build switch')) {
+      doc = doc.replace(/<script>\s*\/\* Multi-server build switch:[\s\S]*?<\/script>\s*/, '');
+    }
     if (boot.length) {
       const block = '\n' + boot.join('\n');
       if (/<head(\s[^>]*)?>/i.test(doc)) doc = doc.replace(/<head(\s[^>]*)?>/i, (m) => m + block);
@@ -780,34 +867,47 @@
       else doc = block + '\n' + doc;
     }
     if (/RufflePlayer|ruffle-rs|\bruffle\b/i.test(doc) && !/allowScriptAccess/i.test(doc)) {
-      const ruffleBoot = '<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({allowScriptAccess:true,autoplay:"on",unmuteOverlay:"hidden"},window.RufflePlayer.config||{});<\/script>';
+      const ruffleBoot = '<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({allowScriptAccess:true,autoplay:"on",unmuteOverlay:"hidden"},window.RufflePlayer.config||{});</script>';
       if (/<head(\s[^>]*)?>/i.test(doc)) doc = doc.replace(/<head(\s[^>]*)?>/i, (m) => m + '\n' + ruffleBoot);
       else doc = ruffleBoot + '\n' + doc;
     }
     return doc;
   }
 
-  async function launchGame(game, opts) {
+  async function prepareGame(game, opts) {
     const source = clean(game?.rawUrl || game?.url || game?.id);
     if (!source) throw new Error('This game has no source URL.');
-    let cached = (game?.id && await getCachedGame(game.id).catch(() => null))
-      || (await getCachedGame(source).catch(() => null));
-    if (!cached?.html) {
+    // The caller often already holds the record it just read; re-reading a
+    // 100 MB body only to rebuild the same blob doubles peak memory and adds
+    // a cache round-trip. The URL is the actual cache key, so try it first.
+    const cached = game?.html ? game
+      : (await getCachedGame(source).catch(() => null))
+        || (game?.id ? await getCachedGame(game.id).catch(() => null) : null);
+    const record = cached?.html ? cached : await (async () => {
       const html = await downloadHtml(source, opts);
-      cached = await putRecord({ ...(game || {}), rawUrl: source, url: source }, html);
-    }
-    const doc = gameDocumentHtml(cached.html, cached.rawUrl || source, game);
-    return URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
+      return putRecord({ ...(game || {}), rawUrl: source, url: source }, html);
+    })();
+    return gameDocumentHtml(record.html, record.rawUrl || source, game);
+  }
+
+  async function launchGame(game, opts) {
+    return URL.createObjectURL(new Blob([await prepareGame(game, opts)], { type: 'text/html' }));
   }
 
   window.FlashGamesStore = {
+    // The prepared document (base href, music boot, perf boot) for callers that
+    // open a build top-level in a blank tab instead of the player frame.
+    documentHtml: (html, source, game) => gameDocumentHtml(html, source, game),
+    prepare: prepareGame,
     getAllCachedGames, getCachedGame,
     install: installGame, installCustom,
     launch: launchGame,
     deleteCachedGame: async (id) => {
       const g = await getCachedGame(id);
       if (!g) return;
-      (await cacheHandle()).delete(g.rawUrl || g.url).catch(() => {});
+      // Await it: the caller reloads the library immediately after, and an
+      // unawaited delete let that read race back the key it just removed.
+      try { await (await cacheHandle()).delete(g.rawUrl || g.url); } catch {}
     },
     clearGameCache: async () => { await caches.delete(CACHE_NAME).catch(() => {}); cachePromise = null; },
     getFavourites: () => readFavs(),
@@ -882,8 +982,20 @@
    *   await libcurl.fetch(url, { headers });
    * Endpoints rotate on failure; anything fatal falls back to direct. */
 
-  const ENGINE_JS = './vendor/libcurl/libcurl.mjs';
-  const ENGINE_WASM = './vendor/libcurl/libcurl.wasm';
+  // Absolute, because a dynamic import() in this classic script resolves
+  // against the script's own URL, not the page: './vendor/...' became
+  // /assets/js/vendor/... and the relay engine could never boot.
+  // Resolve against document.baseURI first: the Cloak window is about:blank,
+  // which cannot resolve a relative URL at all, and a throw on this line would
+  // take the whole core script down with it.
+  const ENGINE_ROOT = (() => {
+    for (const base of [document.baseURI, location.href]) {
+      try { return new URL('./', base).href; } catch {}
+    }
+    return './';
+  })();
+  const ENGINE_JS = `${ENGINE_ROOT}vendor/libcurl/libcurl.mjs`;
+  const ENGINE_WASM = `${ENGINE_ROOT}vendor/libcurl/libcurl.wasm`;
   const LINK_KEY = 'flashgames.link.v1';
   const LINK_DEFAULTS = ['wss://wisp.mercurywork.shop/', 'wss://wisp.terbiumon.top/wisp/', 'wss://nebulabridge.io/wisp/', 'wss://definitelyscience.com/wisp/', 'wss://invisibridge.com/wisp/'];
   // window.open is stubbed by the app shell so games can never spawn tabs.
@@ -1368,7 +1480,9 @@
   function resolvePack(packId, games) {
     const def = PACK_DEFS.find((p) => p.id === packId);
     if (!def || !Array.isArray(games)) return [];
-    const offlinePool = games.filter((g) => g && g.zone !== 'LUMIN' && (g.rawUrl || g.url));
+    // Bedrock is a loader + two packs that runs isolated; caching its 1.8 MB
+    // page in the library would look installed while the game is not cached.
+    const offlinePool = games.filter((g) => g && !g.standalone && g.zone !== 'LUMIN' && (g.rawUrl || g.url));
     const onlinePool = games.filter(isLuminPlayable);
     let picked;
     if (def.onlineAll) {
@@ -1455,15 +1569,21 @@
    * "./…" paths (used by the bundled defaults) resolve from the app root. */
 
   const EAGLER_MANIFEST_URL = './eagler/clients.json';
-  const EAGLER_CACHE_KEY = 'flashgames.eagler.v1';
+  const EAGLER_CACHE_KEY = 'flashgames.eagler.v2';
+  /* Official art only: each client carries its own logo, or the exact
+   * version's title screen from Mojang. Nothing illustrated stands in. */
   const EAGLER_BUNDLED = [
-    { id: 'pixelclient-112', name: 'PixelClient 1.12.2', version: '1.12.2', file: './offline/PixelClient 1.12.2 WASM.html', image: './offline/pixelclient.svg', description: 'PixelClient: an Eaglercraft client with 20+ built-in mods.', tags: ['WASM', '1.12.2', 'Mods'], featured: true },
-    { id: 'pixelclient-18', name: 'PixelClient 1.8.8', version: '1.8.8', file: './offline/PixelClient 1.8.8 WASM.html', image: './offline/pixelclient.svg', description: 'PixelClient with 1.8 PVP and 20+ built-in mods.', tags: ['WASM', '1.8.8', 'PVP'] },
-    { id: 'astra-112', name: 'AstraClient 1.12', version: '1.12', file: './offline/astra112.html', image: './offline/astraclient.jpeg', description: 'One of the best clients.', tags: ['1.12'] },
-    { id: 'astra-18', name: 'AstraClient 1.8', version: '1.8', file: './offline/astra18.html', image: './offline/astraclient.jpeg', description: 'The 1.8 build of AstraClient — fast on low-end devices.', tags: ['1.8', 'PVP'] },
-    { id: 'resent-5', name: 'Resent Client 5.0', version: '5.0', file: './offline/eaglercraft.dev_Resent_Client_5.0_WASM.html', image: './offline/resentclient.png', description: 'Resent Client 5.0 — a module-based Eaglercraft client.', tags: ['WASM', 'Modules'] },
-    { id: 'shadownet', name: 'ShadowNet Client', version: '', file: './offline/eaglercraft.dev_ShadowNetClient_WASM.html', image: '', description: 'ShadowNet Eaglercraft client.', tags: ['WASM'] },
-    { id: 'tuffclient', name: 'Tuff Client', version: '', file: './offline/eaglercraft.dev_Tuff_Client_WASM.html', image: './offline/tuffclient.png', description: 'Anyone remember this?', tags: ['Classic'] }
+    { id: 'bedrock', name: 'Eaglercraft Bedrock', version: 'Bedrock', file: './offline/bedrock/cronus.html', image: './offline/official/logos/bedrock.png', description: 'The Bedrock edition in your browser: the same menus, worlds, controls and add-ons as on phones and consoles. It runs in the player like every other build, with worlds saved on this device.', tags: ['Bedrock', 'WASM', 'Add-ons'], featured: true, standalone: true, logo: true, logoLight: true },
+    { id: '26.3', name: '26.3 SE', version: '26.3', file: './offline/26.3-fast.html', image: './offline/official/versions/mc-26.3.jpg', description: "The latest Minecraft version, as a Speed Edition build: the runtime streams in parts, so it starts sooner and holds far less memory than the single file. It still runs on ArchMC.", tags: ['WASM', 'ArchMC 26.2', 'Vulkan'], featured: true },
+    { id: '1.21', name: '1.21.11', version: '1.21.11', file: './offline/1.21.html', image: './offline/official/versions/mc-1.21.jpg', description: 'The 1.21.11 client. ArchMC now runs 26.2, so this one disconnects there.', tags: ['1.21', '1.21.11'], featured: false },
+    { id: '26.3-stable', name: '26.3 Stable', version: '26.3', file: './offline/26.3-stable.html', image: './offline/official/versions/mc-26.3.jpg', description: 'The latest Minecraft version in a fast & stable client.', tags: ['26.3', 'Stable', 'HiDPI', 'WebGPU'], featured: true, perf: true },
+    { id: 'pixelclient-112', name: 'PixelClient 1.12.2', version: '1.12.2', file: './offline/PixelClient 1.12.2 WASM.html', image: './offline/official/logos/pixelclient.svg', description: 'PixelClient: an Eaglercraft client with 20+ built-in mods, on 1.8.8 and 1.12.', tags: ['WASM', '1.12.2', 'Mods'], featured: true, group: 'pixelclient', groupName: 'PixelClient', logo: true },
+    { id: 'pixelclient-18', name: 'PixelClient 1.8.8', version: '1.8.8', file: './offline/PixelClient 1.8.8 WASM.html', image: './offline/official/logos/pixelclient.svg', description: 'PixelClient with 1.8 PVP and 20+ built-in mods.', tags: ['WASM', '1.8.8', 'PVP'], group: 'pixelclient', groupName: 'PixelClient', logo: true },
+    { id: 'astra-112', name: 'AstraClient 1.12', version: '1.12', file: './offline/astra112.html', image: './offline/official/logos/astra.png', description: 'Astra Client: friends, private messaging and schematics, on 1.12.', tags: ['1.12'], logo: true, group: 'astra', groupName: 'AstraClient' },
+    { id: 'astra-18', name: 'AstraClient 1.8', version: '1.8', file: './offline/astra18.html', image: './offline/official/logos/astra.png', description: 'Astra Client on 1.8, fast on low-end devices.', tags: ['1.8', 'PVP'], logo: true, group: 'astra', groupName: 'AstraClient' },
+    { id: 'resent-5', name: 'Resent Client 5.0', version: '5.0', file: './offline/eaglercraft.dev_Resent_Client_5.0_WASM.html', image: './offline/official/logos/resent.png', description: 'Resent Client 5.0 — a module-based Eaglercraft client.', tags: ['WASM', 'Modules'], logo: true },
+    { id: 'shadownet', name: 'ShadowNet Client', version: '', file: './offline/eaglercraft.dev_ShadowNetClient_WASM.html', image: './offline/official/versions/mc-1.8.jpg', description: 'ShadowNet Eaglercraft client.', tags: ['WASM'] },
+    { id: 'tuffclient', name: 'Tuff Client', version: '', file: './offline/eaglercraft.dev_Tuff_Client_WASM.html', image: './offline/official/versions/mc-1.12.jpg', description: 'Anyone remember this?', tags: ['Classic'] }
   ];
 
   function resolveEaglerPath(value) {
@@ -1496,6 +1616,12 @@
       cover: resolveEaglerPath(entry.image || entry.cover || entry.icon || ''),
       tags: Array.isArray(entry.tags) ? entry.tags.map(clean).filter(Boolean) : ['Eaglercraft'],
       featured: entry.featured === true,
+      perf: entry.perf === true,
+      standalone: entry.standalone === true,
+      group: clean(entry.group),
+      groupName: clean(entry.groupName),
+      logo: entry.logo === true,
+      logoLight: entry.logoLight === true,
       source: 'Eaglercraft'
     };
   }

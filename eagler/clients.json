@@ -2,110 +2,183 @@
   "title": "Eaglercraft",
   "subtitle": "Every client from the All of Eaglercraft archive — one library, one click.",
   "generatedFrom": "https://github.com/MilkdromedaStudios/all-of-eaglercraft/blob/main/filename-map.json",
-  "updatedAt": "2026-11-07",
+  "updatedAt": "2026-12-04",
   "clients": [
+    {
+      "id": "bedrock",
+      "name": "Eaglercraft Bedrock",
+      "version": "Bedrock",
+      "file": "./offline/bedrock/cronus.html",
+      "image": "./offline/official/logos/bedrock.png",
+      "description": "The Bedrock edition in your browser: the same menus, worlds, controls and add-ons as on phones and consoles. It runs in the player like every other build, with worlds saved on this device.",
+      "tags": [
+        "Bedrock",
+        "WASM",
+        "Add-ons"
+      ],
+      "featured": true,
+      "standalone": true,
+      "logo": true,
+      "logoLight": true
+    },
+    {
+      "id": "26.3",
+      "name": "26.3 SE",
+      "version": "26.3",
+      "file": "./offline/26.3-fast.html",
+      "image": "./offline/official/versions/mc-26.3.jpg",
+      "description": "The latest Minecraft version, as a Speed Edition build: the runtime streams in parts, so it starts sooner and holds far less memory than the single file. It still runs on ArchMC.",
+      "tags": [
+        "WASM",
+        "ArchMC 26.2",
+        "Vulkan"
+      ],
+      "featured": true,
+      "group": "group-26-3",
+      "groupName": "26.3"
+    },
+    {
+      "id": "1.21",
+      "name": "1.21.11",
+      "version": "1.21.11",
+      "file": "./offline/1.21.html",
+      "image": "./offline/official/versions/mc-1.21.jpg",
+      "description": "The 1.21.11 client. ArchMC now runs 26.2, so this one disconnects there.",
+      "tags": [
+        "1.21",
+        "1.21.11"
+      ],
+      "featured": false,
+      "group": "group-1-21",
+      "groupName": "1.21"
+    },
+    {
+      "id": "26.3-stable",
+      "name": "26.3 Stable",
+      "version": "26.3",
+      "file": "./offline/26.3-stable.html",
+      "image": "./offline/official/versions/mc-26.3.jpg",
+      "description": "The latest Minecraft version in a fast & stable client.",
+      "tags": [
+        "26.3",
+        "Stable",
+        "HiDPI",
+        "WebGPU"
+      ],
+      "featured": true,
+      "perf": true,
+      "group": "group-26-3",
+      "groupName": "26.3"
+    },
     {
       "id": "pixelclient-112",
       "name": "PixelClient 1.12.2",
       "version": "1.12.2",
       "file": "./offline/PixelClient 1.12.2 WASM.html",
-      "image": "./offline/pixelclient.svg",
-      "description": "PixelClient: an Eaglercraft client with 20+ built-in mods.",
+      "image": "./offline/official/logos/pixelclient.svg",
+      "description": "PixelClient: an Eaglercraft client with 20+ built-in mods, on 1.8.8 and 1.12.",
       "tags": [
         "WASM",
         "1.12.2",
         "Mods"
       ],
-      "featured": true
+      "featured": true,
+      "group": "1.12.2",
+      "groupName": "1.12.2",
+      "logo": true
     },
     {
       "id": "pixelclient-18",
       "name": "PixelClient 1.8.8",
       "version": "1.8.8",
       "file": "./offline/PixelClient 1.8.8 WASM.html",
-      "image": "./offline/pixelclient.svg",
+      "image": "./offline/official/logos/pixelclient.svg",
       "description": "PixelClient with 1.8 PVP and 20+ built-in mods.",
       "tags": [
         "WASM",
         "1.8.8",
         "PVP"
-      ]
+      ],
+      "group": "1.8.8",
+      "groupName": "1.8.8",
+      "logo": true
     },
     {
       "id": "astra-112",
       "name": "AstraClient 1.12",
       "version": "1.12",
       "file": "./offline/astra112.html",
-      "image": "./offline/astraclient.jpeg",
-      "description": "One of the best clients.",
+      "image": "./offline/official/logos/astra.png",
+      "description": "Astra Client: friends, private messaging and schematics, on 1.12.",
       "tags": [
         "1.12"
-      ]
+      ],
+      "group": "1.12.2",
+      "groupName": "1.12.2",
+      "logo": true
     },
     {
       "id": "astra-18",
       "name": "AstraClient 1.8",
       "version": "1.8",
       "file": "./offline/astra18.html",
-      "image": "./offline/astraclient.jpeg",
-      "description": "The 1.8 build of AstraClient — fast on low-end devices.",
+      "image": "./offline/official/logos/astra.png",
+      "description": "Astra Client on 1.8, fast on low-end devices.",
       "tags": [
         "1.8",
         "PVP"
-      ]
+      ],
+      "group": "1.8.8",
+      "groupName": "1.8.8",
+      "logo": true
     },
     {
       "id": "resent-5",
       "name": "Resent Client 5.0",
       "version": "5.0",
       "file": "./offline/eaglercraft.dev_Resent_Client_5.0_WASM.html",
-      "image": "./offline/resentclient.png",
+      "image": "./offline/official/logos/resent.png",
       "description": "Resent Client 5.0 — a module-based Eaglercraft client.",
       "tags": [
         "WASM",
         "Modules"
-      ]
+      ],
+      "logo": true,
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "shadownet",
       "name": "ShadowNet Client",
       "version": "",
       "file": "./offline/eaglercraft.dev_ShadowNetClient_WASM.html",
-      "image": "",
+      "image": "./offline/official/versions/mc-1.8.jpg",
       "description": "ShadowNet Eaglercraft client.",
       "tags": [
         "WASM"
-      ]
+      ],
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "tuffclient",
       "name": "Tuff Client",
       "version": "",
       "file": "./offline/eaglercraft.dev_Tuff_Client_WASM.html",
-      "image": "./offline/tuffclient.png",
+      "image": "./offline/official/versions/mc-1.12.jpg",
       "description": "Anyone remember this?",
       "tags": [
         "Classic"
-      ]
-    },
-    {
-      "id": "1.21",
-      "name": "1.21 SE for Flash",
-      "version": "26.2",
-      "file": "./offline/1.21.html",
-      "image": "",
-      "description": "Most efficient & fast version of Eaglercraft.",
-      "tags": [
-        "1.21",
-        "SE"
-      ]
+      ],
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "26.2",
       "name": "26.2: Chaos Cubed!",
       "version": "26.2",
       "file": "./offline/26.2.html",
-      "image": "./offline/26.2.png",
+      "image": "./offline/official/versions/mc-26.2.jpg",
       "description": "One of the latest versions of Eagler, some of the MOST features.",
       "tags": [
         "Classic",
@@ -114,21 +187,9 @@
         "New",
         "WASM",
         "U1"
-      ]
-    },
-    {
-      "id": "26.3",
-      "name": "26.3: Wilderness Bound!",
-      "version": "26.3",
-      "file": "./offline/26.3.html",
-      "image": "./offline/26.3.png",
-      "description": "Latest Java drop! Theres litterally nothing ahead of this.",
-      "tags": [
-        "Classic",
-        "WASM",
-        "U1",
-        "2026"
-      ]
+      ],
+      "group": "group-26-2",
+      "groupName": "26.2"
     },
     {
       "id": "up-1-21-11-17-wasm",
@@ -142,7 +203,9 @@
         "1.21.11"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-1-21",
+      "groupName": "1.21"
     },
     {
       "id": "up-3tern4l-client-v2-1",
@@ -155,7 +218,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-actx-wasm-v1-8-0",
@@ -169,7 +234,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-alpha-1-0-1-01-js",
@@ -184,7 +251,9 @@
         "Legacy"
       ],
       "featured": false,
-      "category": "Legacy"
+      "category": "Legacy",
+      "group": "group-1-0",
+      "groupName": "1.0"
     },
     {
       "id": "up-archmc-eaglercraft-26-2",
@@ -198,7 +267,9 @@
         "26.2"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-26-2",
+      "groupName": "26.2"
     },
     {
       "id": "up-archmc-eaglercraft-26-3",
@@ -212,7 +283,9 @@
         "26.3"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-26-3",
+      "groupName": "26.3"
     },
     {
       "id": "up-astra-1-8-new",
@@ -227,7 +300,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-astra-js",
@@ -240,7 +315,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-astra-wasm",
@@ -253,7 +330,9 @@
         "WASM"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-auraclientbeta",
@@ -267,7 +346,9 @@
         "Legacy"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-autoclient",
@@ -280,7 +361,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-best-hacked-minecraft-no-ai",
@@ -293,7 +376,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-camo-client",
@@ -306,7 +391,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-archimedes-client",
@@ -319,7 +406,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-codercraft",
@@ -332,7 +421,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-dragonx-client",
@@ -345,7 +436,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-gx-client",
@@ -358,7 +451,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-justin-client",
@@ -371,7 +466,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-kerosene-client",
@@ -384,7 +481,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-lambda-client",
@@ -397,7 +496,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-mega-client",
@@ -410,7 +511,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-clminceraft-i-notmine-v6",
@@ -423,7 +526,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-nit-client",
@@ -436,7 +541,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-nova-client",
@@ -449,7 +556,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-pi-client",
@@ -462,7 +571,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-prism-client",
@@ -475,7 +586,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-reborn-client",
@@ -488,7 +601,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-solar-client",
@@ -501,7 +616,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-uwu-client",
@@ -514,7 +631,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-wurst-client",
@@ -528,7 +647,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-zeta-client",
@@ -541,7 +662,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-deathclient-1-4-1-1-8-intl",
@@ -557,7 +680,9 @@
         "Intl"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-1-4",
+      "groupName": "1.4"
     },
     {
       "id": "up-deathclient-1-4-1-1-8-wasm",
@@ -572,7 +697,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-1-4",
+      "groupName": "1.4"
     },
     {
       "id": "up-demon",
@@ -585,7 +712,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-dragonx-intl-v6",
@@ -599,7 +728,9 @@
         "Intl"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-dragonx-v4",
@@ -612,7 +743,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-dragonx-outspect",
@@ -625,7 +758,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglercraft-1-11-2",
@@ -639,7 +774,9 @@
         "1.11.2"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-11",
+      "groupName": "1.11"
     },
     {
       "id": "up-eaglercraft-1-12-en",
@@ -653,7 +790,9 @@
         "1.12"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.12.2",
+      "groupName": "1.12.2"
     },
     {
       "id": "up-eaglercraft-1-12-intl",
@@ -668,7 +807,9 @@
         "Intl"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.12.2",
+      "groupName": "1.12.2"
     },
     {
       "id": "up-eaglercraft-1-12-2-wasm",
@@ -676,13 +817,15 @@
       "version": "1.12.2",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.12.2%20WASM.html",
       "image": "",
-      "description": "Minecraft 1.12.2 build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "Minecraft 1.12.2 WASM build from the archive.",
       "tags": [
         "WASM",
         "1.12.2"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.12.2",
+      "groupName": "1.12.2"
     },
     {
       "id": "up-eaglercraft-1-13-2-en",
@@ -696,7 +839,9 @@
         "1.13.2"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-13",
+      "groupName": "1.13"
     },
     {
       "id": "up-eaglercraft-1-14-aether",
@@ -711,7 +856,9 @@
         "Mods"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-14",
+      "groupName": "1.14"
     },
     {
       "id": "up-eaglercraft-1-14-4-wasm",
@@ -719,13 +866,15 @@
       "version": "1.14.4",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.14.4%20WASM.html",
       "image": "",
-      "description": "Minecraft 1.14.4 build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "Minecraft 1.14.4 WASM build from the archive.",
       "tags": [
         "WASM",
         "1.14.4"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-14",
+      "groupName": "1.14"
     },
     {
       "id": "up-eaglercraft-1-15-2-js-en",
@@ -739,7 +888,9 @@
         "1.15.2"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-15",
+      "groupName": "1.15"
     },
     {
       "id": "up-eaglercraft-1-15-2-wasm",
@@ -747,13 +898,15 @@
       "version": "1.15.2",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.15.2%20WASM.html",
       "image": "",
-      "description": "Minecraft 1.15.2 build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "Minecraft 1.15.2 WASM build from the archive.",
       "tags": [
         "WASM",
         "1.15.2"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-15",
+      "groupName": "1.15"
     },
     {
       "id": "up-eaglercraft-1-4-7",
@@ -767,7 +920,9 @@
         "1.4.7"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-4",
+      "groupName": "1.4"
     },
     {
       "id": "up-eaglercraft-ir-1-12-2",
@@ -781,7 +936,9 @@
         "1.12.2"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.12.2",
+      "groupName": "1.12.2"
     },
     {
       "id": "up-eaglercraft-ir-1-12-2-wasm",
@@ -789,13 +946,15 @@
       "version": "1.12.2",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%201.12.2%20WASM.html",
       "image": "",
-      "description": "Minecraft 1.12.2 build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "Minecraft 1.12.2 WASM build from the archive.",
       "tags": [
         "WASM",
         "1.12.2"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.12.2",
+      "groupName": "1.12.2"
     },
     {
       "id": "up-eaglercraft-ir-1-2-5",
@@ -809,7 +968,9 @@
         "1.2.5"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-2",
+      "groupName": "1.2"
     },
     {
       "id": "up-eaglercraft-ir-1-5-2",
@@ -823,7 +984,9 @@
         "1.5.2"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.5.2",
+      "groupName": "1.5.2"
     },
     {
       "id": "up-eaglercraft-ir-1-6-4",
@@ -837,7 +1000,9 @@
         "1.6.4"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-6",
+      "groupName": "1.6"
     },
     {
       "id": "up-eaglercraft-ir-1-8-8",
@@ -852,7 +1017,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-eaglercraft-ir-1-8-8-wasm",
@@ -860,14 +1027,16 @@
       "version": "1.8.8",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%201.8.8%20WASM.html",
       "image": "",
-      "description": "Minecraft 1.8.8 build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "Minecraft 1.8.8 WASM build from the archive.",
       "tags": [
         "WASM",
         "1.8.8",
         "PVP"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-eaglercraft-ir-a1-2-6",
@@ -882,7 +1051,9 @@
         "Legacy"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-alpha",
+      "groupName": "Alpha"
     },
     {
       "id": "up-eaglercraft-ir-b1-1",
@@ -897,7 +1068,9 @@
         "Legacy"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-beta17",
+      "groupName": "Beta 1.7.3"
     },
     {
       "id": "up-eaglercraft-ir-b1-3",
@@ -912,7 +1085,9 @@
         "Legacy"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-beta13",
+      "groupName": "Beta 1.3"
     },
     {
       "id": "up-eaglercraft-ir-b1-7-3",
@@ -928,7 +1103,9 @@
         "Legacy"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-beta17",
+      "groupName": "Beta 1.7.3"
     },
     {
       "id": "up-eaglercraft-ir-c0-30-wasm",
@@ -936,14 +1113,16 @@
       "version": "c0.30",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%20c0.30%20WASM.html",
       "image": "",
-      "description": "Minecraft c0.30 build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "Minecraft c0.30 WASM build from the archive.",
       "tags": [
         "WASM",
         "c0.30",
         "Legacy"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-classic",
+      "groupName": "Classic"
     },
     {
       "id": "up-eaglercraft-ir-pixelclient-1-8-8-wasm",
@@ -951,14 +1130,16 @@
       "version": "1.8.8",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%20PixelClient%201.8.8%20WASM.html",
       "image": "",
-      "description": "Minecraft 1.8.8 build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "Minecraft 1.8.8 WASM build from the archive.",
       "tags": [
         "WASM",
         "1.8.8",
         "PVP"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-eaglercraft-ir-winston-horror",
@@ -971,7 +1152,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglercraft-explore",
@@ -984,7 +1167,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglercraft-lite",
@@ -997,7 +1182,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglercraft-magic",
@@ -1011,7 +1198,9 @@
         "Mods"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-modpacks",
+      "groupName": "Modpacks"
     },
     {
       "id": "up-eaglercraft-skyfactory",
@@ -1025,7 +1214,9 @@
         "Mods"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-modpacks",
+      "groupName": "Modpacks"
     },
     {
       "id": "up-eaglercraft-tech",
@@ -1039,7 +1230,9 @@
         "Mods"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-modpacks",
+      "groupName": "Modpacks"
     },
     {
       "id": "up-eaglercraft-ultimate",
@@ -1053,7 +1246,9 @@
         "Mods"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-modpacks",
+      "groupName": "Modpacks"
     },
     {
       "id": "up-eaglercraft-vanilla",
@@ -1066,7 +1261,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-modpacks",
+      "groupName": "Modpacks"
     },
     {
       "id": "up-eaglercraft-wasm-jspi-explore",
@@ -1074,12 +1271,14 @@
       "version": "",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Explore.html",
       "image": "",
-      "description": "Classic Eaglercraft build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "WASM build from the archive.",
       "tags": [
         "WASM"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglercraft-wasm-jspi-lite",
@@ -1087,12 +1286,14 @@
       "version": "",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Lite.html",
       "image": "",
-      "description": "Classic Eaglercraft build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "WASM build from the archive.",
       "tags": [
         "WASM"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglercraft-wasm-jspi-magic",
@@ -1100,13 +1301,15 @@
       "version": "",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Magic.html",
       "image": "",
-      "description": "Classic Eaglercraft build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "WASM build from the archive.",
       "tags": [
         "WASM",
         "Mods"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglercraft-wasm-jspi-skyfactory",
@@ -1114,13 +1317,15 @@
       "version": "",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Skyfactory.html",
       "image": "",
-      "description": "Classic Eaglercraft build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "WASM build from the archive.",
       "tags": [
         "WASM",
         "Mods"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-modpacks",
+      "groupName": "Modpacks"
     },
     {
       "id": "up-eaglercraft-wasm-jspi-tech",
@@ -1128,13 +1333,15 @@
       "version": "",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Tech.html",
       "image": "",
-      "description": "Classic Eaglercraft build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "WASM build from the archive.",
       "tags": [
         "WASM",
         "Mods"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglercraft-wasm-jspi-ultimate",
@@ -1142,13 +1349,15 @@
       "version": "",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Ultimate.html",
       "image": "",
-      "description": "Classic Eaglercraft build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "WASM build from the archive.",
       "tags": [
         "WASM",
         "Mods"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglercraft-wasm-jspi-vanilla",
@@ -1156,12 +1365,14 @@
       "version": "",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Vanilla.html",
       "image": "",
-      "description": "Classic Eaglercraft build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "WASM build from the archive.",
       "tags": [
         "WASM"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglercraft-weird-chest-thing",
@@ -1174,7 +1385,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglercraft-1-16-u3",
@@ -1188,7 +1401,9 @@
         "1.16"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-16",
+      "groupName": "1.16"
     },
     {
       "id": "up-eaglercraft-1-17",
@@ -1202,7 +1417,9 @@
         "1.17"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-17",
+      "groupName": "1.17"
     },
     {
       "id": "up-eaglercraft-26-2-modded",
@@ -1217,7 +1434,9 @@
         "Mods"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-26-2",
+      "groupName": "26.2"
     },
     {
       "id": "up-eaglercraft-26-2-u2",
@@ -1231,7 +1450,9 @@
         "26.2"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-26-2",
+      "groupName": "26.2"
     },
     {
       "id": "up-eaglercraft-custom-1-12-2-beta",
@@ -1246,7 +1467,9 @@
         "Legacy"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.12.2",
+      "groupName": "1.12.2"
     },
     {
       "id": "up-eaglercraftx-1-13-wasm",
@@ -1254,13 +1477,15 @@
       "version": "1.13",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.13%20WASM.html",
       "image": "",
-      "description": "Minecraft 1.13 build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "Minecraft 1.13 WASM build from the archive.",
       "tags": [
         "WASM",
         "1.13"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-13",
+      "groupName": "1.13"
     },
     {
       "id": "up-eaglercraftx-1-7-10-en",
@@ -1275,7 +1500,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.7.10",
+      "groupName": "1.7.10"
     },
     {
       "id": "up-eaglercraftx-1-7-10-wasm",
@@ -1283,14 +1510,16 @@
       "version": "1.7.10",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.7.10%20WASM.html",
       "image": "",
-      "description": "Minecraft 1.7.10 build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "Minecraft 1.7.10 WASM build from the archive.",
       "tags": [
         "WASM",
         "1.7.10",
         "PVP"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.7.10",
+      "groupName": "1.7.10"
     },
     {
       "id": "up-eaglercraftx-1-8-en",
@@ -1305,7 +1534,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-eaglercraftx-1-8-en-2",
@@ -1320,7 +1551,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-eaglercraftx-1-8-en-copy",
@@ -1335,7 +1568,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-eaglercraftx-1-8-intl",
@@ -1351,7 +1586,9 @@
         "Intl"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-eaglercraftx-1-8-intl-2",
@@ -1367,7 +1604,9 @@
         "Intl"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-eaglercraftx-1-8-wasm",
@@ -1375,14 +1614,16 @@
       "version": "1.8",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.8%20WASM.html",
       "image": "",
-      "description": "Minecraft 1.8 build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "Minecraft 1.8 WASM build from the archive.",
       "tags": [
         "WASM",
         "1.8",
         "PVP"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-eaglercraftx-194",
@@ -1395,7 +1636,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglercraftz-1-20-u4-beta-intl",
@@ -1411,7 +1654,9 @@
         "Legacy"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-20",
+      "groupName": "1.20"
     },
     {
       "id": "up-eaglercraftz-1-20u3-intl",
@@ -1425,7 +1670,9 @@
         "Intl"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-20",
+      "groupName": "1.20"
     },
     {
       "id": "up-eaglercraftz-1-20u3-wasm",
@@ -1433,12 +1680,14 @@
       "version": "",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftZ%201.20u3%20WASM.html",
       "image": "",
-      "description": "Classic Eaglercraft build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "WASM build from the archive.",
       "tags": [
         "WASM"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-20",
+      "groupName": "1.20"
     },
     {
       "id": "up-eaglercreate-fast-wasm",
@@ -1452,7 +1701,9 @@
         "Mods"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-modpacks",
+      "groupName": "Modpacks"
     },
     {
       "id": "up-eaglerforge-v1-1-8-en",
@@ -1468,7 +1719,9 @@
         "Mods"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-eaglerforge-v1-1-8-intl",
@@ -1484,7 +1737,9 @@
         "Mods"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-eaglerlite-v1-7-2",
@@ -1498,7 +1753,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "1.7.10",
+      "groupName": "1.7.10"
     },
     {
       "id": "up-eagler-modpack-1-12-2-new",
@@ -1513,7 +1770,9 @@
         "Mods"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-modpacks",
+      "groupName": "Modpacks"
     },
     {
       "id": "up-eaglymc-u6-js",
@@ -1526,7 +1785,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eaglymc-u6-wasm",
@@ -1534,12 +1795,14 @@
       "version": "",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglyMC%20u6%20WASM.html",
       "image": "",
-      "description": "Classic Eaglercraft build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "WASM build from the archive.",
       "tags": [
         "WASM"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eclient-1-5-2",
@@ -1552,7 +1815,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eclipse-wasm",
@@ -1565,7 +1830,9 @@
         "WASM"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-eclipseclient-1-19-js",
@@ -1579,7 +1846,9 @@
         "1.19"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-1-19",
+      "groupName": "1.19"
     },
     {
       "id": "up-entropyx-1-8",
@@ -1594,7 +1863,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-entropyx-1-8-wasm",
@@ -1609,7 +1880,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-evilcraft-1-21-11",
@@ -1623,7 +1896,9 @@
         "1.21.11"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-1-21",
+      "groupName": "1.21"
     },
     {
       "id": "up-immersive-engineering-1-12-new",
@@ -1638,7 +1913,9 @@
         "Mods"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "1.12.2",
+      "groupName": "1.12.2"
     },
     {
       "id": "up-jei-biomes-o-plenty-1-8-8",
@@ -1654,7 +1931,9 @@
         "Mods"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "1.8.8",
+      "groupName": "1.8.8"
     },
     {
       "id": "up-eaglercraftx-1-20-6-wasm",
@@ -1662,13 +1941,15 @@
       "version": "1.20.6",
       "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.20.6%20WASM.html",
       "image": "",
-      "description": "Minecraft 1.20.6 build with WebAssembly acceleration from the All of Eaglercraft archive.",
+      "description": "Minecraft 1.20.6 WASM build from the archive.",
       "tags": [
         "WASM",
         "1.20.6"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-1-20",
+      "groupName": "1.20"
     },
     {
       "id": "up-eb-client-nextgen-cu7",
@@ -1681,7 +1962,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-liquidbounce",
@@ -1695,7 +1978,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-ravena-notanorange",
@@ -1709,7 +1994,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-ravenbs",
@@ -1723,7 +2010,9 @@
         "PVP"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-clients",
+      "groupName": "Clients"
     },
     {
       "id": "up-tungsahur1-21-11",
@@ -1736,7 +2025,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-1-21",
+      "groupName": "1.21"
     },
     {
       "id": "up-v1-0-7-js-1",
@@ -1749,7 +2040,9 @@
         "JS"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-1-0",
+      "groupName": "1.0"
     },
     {
       "id": "up-v1-0-7-wasm-1",
@@ -1762,7 +2055,9 @@
         "WASM"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "group": "group-1-0",
+      "groupName": "1.0"
     },
     {
       "id": "up-wispcraft-eaglercraft-26-2-u2",
@@ -1776,21 +2071,26 @@
         "26.2"
       ],
       "featured": false,
-      "category": "Vanilla"
+      "category": "Vanilla",
+      "group": "group-26-2",
+      "groupName": "26.2"
     },
     {
       "id": "wurstx",
       "name": "WurstX Client",
       "version": "1.12",
       "file": "./offline/wurstx.html",
-      "image": "",
+      "image": "./offline/official/logos/wurst.png",
       "description": "Minecraft client with the Wurst hack client",
       "tags": [
         "WASM",
         "1.12"
       ],
       "featured": false,
-      "category": "Clients"
+      "category": "Clients",
+      "logo": true,
+      "group": "1.12.2",
+      "groupName": "1.12.2"
     }
   ]
 }

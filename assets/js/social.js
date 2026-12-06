@@ -55,6 +55,7 @@
     tab: 'messages',
     threads: [],
     threadId: '',
+    groupBusy: false,
     messages: [],
     digest: null,
     friends: [],
@@ -69,6 +70,8 @@
     modInboxMessages: [],
     modThreads: [],
     modOpen: '',
+    modNew: false,
+    modMembers: [],
     viewing: 'inbox',
     composerDraft: '',
     peer: null,
@@ -145,7 +148,8 @@
   function rememberOwnName(threadId) {
     const dbi = db();
     const me = uidNow();
-    if (!dbi || !me || !threadId) return;
+    const thread = S.threads.find((entry) => entry.id === threadId);
+    if (!dbi || !me || !thread) return;
     // One attempt per thread per session: a denied write must not be retried
     // on every thread snapshot (which fires on every message). Skipped while
     // the profile is still unknown so a placeholder name is never published.
@@ -153,11 +157,12 @@
     const card = identityCard();
     if (!card.name || card.name === 'Member') return;
     S.nameBackfill.add(threadId);
+    thread.names = { ...(thread.names || {}), [me]: card };
     try {
-      // Nested maps, not "names.uid": this compat build stores dotted keys in
-      // set({merge:true}) literally, so a field path never reaches the map.
+      // update() accepts a dotted field path and leaves every other member's
+      // entry alone. This is safer than a shallow set({ names }, { merge }).
       dbi.collection('fg_threads').doc(threadId)
-        .set({ names: { [me]: card } }, { merge: true })
+        .update({ [`names.${me}`]: card })
         .catch(() => {});
     } catch {}
   }
@@ -488,7 +493,13 @@
     paintRail();
     watchThread(thread.id);
     if (!thread.names?.[uidNow()]?.name) rememberOwnName(thread.id);
-    try { db().collection('fg_threads').doc(thread.id).set({ seen: { [uidNow()]: Date.now() } }, { merge: true }); } catch {}
+    const seenAt = Date.now(), seenUid = uidNow();
+    thread.seen = { ...(thread.seen || {}), [seenUid]: seenAt };
+    try {
+      db().collection('fg_threads').doc(thread.id)
+        .update({ [`seen.${seenUid}`]: seenAt })
+        .catch(() => {});
+    } catch {}
   }
 
   function watchThread(threadId) {
@@ -496,13 +507,15 @@
     if (S.threadUnsub) { try { S.threadUnsub(); } catch {} }
     const dbi = db();
     if (!dbi) return;
-    S.threadUnsub = dbi.collection('fg_threads').doc(threadId).collection('messages')
-      .orderBy('at', 'asc').limitToLast(80)
-      .onSnapshot((snap) => {
-        S.messages = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+    S.threadUnsub = watchRecentMessages(
+      dbi.collection('fg_threads').doc(threadId).collection('messages'),
+      (rows) => {
+        S.messages = rows;
         if (S.tab === 'messages' && S.threadId === threadId) paintMessages();
         else markPane('messages');
-      }, (error) => console.warn('Thread listener', error?.code || error));
+      },
+      'Thread listener'
+    );
     dbi.collection('fg_digests').doc(threadId).get().then((snap) => {
       S.digest = snap.exists ? snap.data() : null;
       if (S.tab === 'messages' && S.threadId === threadId) paintMessages();
@@ -527,10 +540,12 @@
       return data;
     }
     const data = snap.data() || {};
-    // Threads created before names were stored get ours on first open.
+    // Threads created before names were stored get ours on first open. Keep
+    // the existing map: a shallow Firestore merge with only our key would
+    // erase the other members of a group.
     if (!data.names?.[me]?.name) {
       const meCard = identityCard();
-      try { await ref.set({ names: { [me]: meCard } }, { merge: true }); } catch {}
+      try { await ref.update({ [`names.${me}`]: meCard }); } catch {}
       data.names = { ...(data.names || {}), [me]: meCard };
     }
     return data;
@@ -556,13 +571,22 @@
       const messageRef = threadRef.collection('messages').doc();
       const at = Date.now();
       const meCard = identityCard();
+      const thread = S.threads.find((entry) => entry.id === threadId);
       const batch = dbi.batch();
       // Each message carries its author's name, and the thread carries a copy
       // of everyone's, so history renders with real names even when profile
-      // documents are not readable by the other side.
+      // documents are not readable by the other side. The dotted paths update
+      // only this member's entries, preserving other people's seen/name data.
       batch.set(messageRef, { from: me, fromName: meCard.name, fromPhoto: meCard.photo, text: body, at, kind: 'text' });
-      batch.set(threadRef, { lastText: body.slice(0, 140), lastAt: at, lastFrom: me, seen: { [me]: at }, at: Date.now(), names: { [me]: meCard } }, { merge: true });
+      batch.update(threadRef, {
+        lastText: body.slice(0, 140), lastAt: at, lastFrom: me, at: Date.now(),
+        [`seen.${me}`]: at, [`names.${me}`]: meCard
+      });
       await batch.commit();
+      if (thread) {
+        thread.seen = { ...(thread.seen || {}), [me]: at };
+        thread.names = { ...(thread.names || {}), [me]: meCard };
+      }
       return true;
     } catch (error) {
       window.FlashUI?.toast?.('Message not sent', 'Firestore refused the write — check your connection.', 'error');
@@ -1197,6 +1221,23 @@
 
   /* ───────────────────────── mod mail ───────────────────────── */
 
+  function watchRecentMessages(ref, onRows, label) {
+    let query;
+    try {
+      // Some older cached shells exposed a collection without orderBy. Read
+      // the collection and keep the last 80 rows; limit(80) would return the
+      // oldest page instead of the latest one.
+      query = typeof ref.orderBy === 'function' ? ref.orderBy('at', 'asc').limitToLast(80) : ref;
+    } catch (error) {
+      console.warn(label, error?.code || error);
+      return () => {};
+    }
+    return query.onSnapshot((snap) => {
+      const rows = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) })).sort((a, b) => ms(a.at) - ms(b.at));
+      onRows(rows.slice(-80));
+    }, (error) => console.warn(label, error?.code || error));
+  }
+
   async function openModmail(keepView = false) {
     const me = uidNow();
     const dbi = db();
@@ -1214,10 +1255,10 @@
       S.modThread = snap.data() || {};
     }
     if (S.modUnsub) { try { S.modUnsub(); } catch {} }
-    S.modUnsub = ref.collection('messages').orderBy('at', 'asc').limitToLast(80).onSnapshot((messages) => {
-      S.modMessages = messages.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+    S.modUnsub = watchRecentMessages(ref.collection('messages'), (rows) => {
+      S.modMessages = rows;
       paintModmail();
-    }, (error) => console.warn('Mod mail listener', error?.code || error));
+    }, 'Mod mail listener');
     paintModmail();
     paintRail();
   }
@@ -1255,23 +1296,42 @@
   async function loadModInbox() {
     const dbi = db();
     if (!dbi || !S.admin) return;
+    const col = dbi.collection('fg_modmail');
     try {
-      const snap = await dbi.collection('fg_modmail').orderBy('lastAt', 'desc').limit(40).get();
-      S.modThreads = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+      // A few older cached shells exposed a collection without orderBy. Use
+      // it when present, but fall back to a plain read and sort in memory so
+      // the staff inbox never disappears because of the query shape.
+      const snap = typeof col.orderBy === 'function'
+        ? await col.orderBy('lastAt', 'desc').limit(40).get()
+        : await col.get();
+      S.modThreads = snap.docs
+        .map((doc) => ({ id: doc.id, ...(doc.data() || {}) }))
+        .sort((a, b) => ms(b.lastAt) - ms(a.lastAt))
+        .slice(0, 40);
       paintModmail();
-    } catch (error) { console.warn('Mod inbox failed', error?.code || error); }
+    } catch (error) {
+      try {
+        const snap = await col.get();
+        S.modThreads = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) })).sort((a, b) => ms(b.lastAt) - ms(a.lastAt)).slice(0, 40);
+        paintModmail();
+      } catch (fallbackError) { console.warn('Mod inbox failed', error?.code || fallbackError?.code || error); }
+    }
   }
 
   async function openModThread(uid) {
     const dbi = db();
     if (!dbi || !S.admin) return;
+    const known = modmailThreadFor(uid);
+    S.modNew = false;
+    S.viewing = 'inbox';
     S.modOpen = uid;
+    S.modThread = { ...known, id: uid, uid: known.uid || uid, name: known.name || nameOf(uid), photo: known.photo || photoOf(uid) };
     if (S.modAdminUnsub) { try { S.modAdminUnsub(); } catch {} }
     const ref = dbi.collection('fg_modmail').doc(uid);
-    S.modAdminUnsub = ref.collection('messages').orderBy('at', 'asc').limitToLast(80).onSnapshot((messages) => {
-      S.modInboxMessages = messages.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+    S.modAdminUnsub = watchRecentMessages(ref.collection('messages'), (rows) => {
+      S.modInboxMessages = rows;
       paintModmail();
-    }, (error) => console.warn('Mod inbox listener', error?.code || error));
+    }, 'Mod inbox listener');
     paintModmail();
   }
 
@@ -1360,7 +1420,7 @@
       thread.innerHTML = messages.length ? messages.map((message) => {
         const mine = message.from === user.uid;
         const mod = message.role === 'mod';
-        return `<div class="mod-bubble ${mod ? 'mod' : mine ? 'mine' : ''}">${esc(message.text || '')}<span class="modmail-stamp">${esc(mod ? 'Moderator' : mine ? 'You' : 'Moderator')}${message.at ? ` · ${esc(stamp(message.at))}` : ''}</span></div>`;
+        return modmailMessageHTML(message, { mine, mod, label: mod ? 'Moderator' : mine ? 'You' : 'Moderator' });
       }).join('') : `<div class="social-empty">${icon('shield')}<div><strong>No messages yet.</strong><br>Say what happened and a moderator will reply here.</div></div>`;
       thread.scrollTop = thread.scrollHeight;
     };
@@ -1383,10 +1443,7 @@
         await ref.set({ uid: user.uid, name, photo, at: Date.now(), lastAt: Date.now(), lastText: '', lastFrom: '', unreadForUser: 0, unreadForMods: 0 }).catch(() => {});
       }
       if (closed) return;
-      unsub = ref.collection('messages').orderBy('at', 'asc').limitToLast(80).onSnapshot(
-        (messages) => paint(messages.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }))),
-        (error) => console.warn('Mod mail modal listener', error?.code || error)
-      );
+      unsub = watchRecentMessages(ref.collection('messages'), (rows) => paint(rows), 'Mod mail modal listener');
     })();
     paint([]);
     form.addEventListener('submit', async (event) => {
@@ -1491,8 +1548,8 @@
     if (!main) return;
     const thread = S.threads.find((entry) => entry.id === S.threadId);
     if (!thread) {
-      main.innerHTML = `<div class="social-main-head"><strong>Messages</strong><span class="spacer"></span><button class="icon-btn" data-social-action="new-group" aria-label="New group">${icon('users')}</button></div>
-        <div class="social-body"><div class="social-empty">${icon('message-circle')}<div>Pick a conversation on the left, or start one from Friends.</div></div></div>`;
+      main.innerHTML = `<div class="social-main-head"><strong>Messages</strong><span class="spacer"></span><button class="icon-btn" data-social-action="new-group" title="New group" aria-label="New group">${icon('users')}</button></div>
+        <div class="social-body"><div class="social-empty">${icon('message-circle')}<div>Pick a conversation on the left, or start a group with friends.<br><button class="btn primary" type="button" data-social-action="new-group" style="margin-top:12px">${icon('users')} Start a group</button></div></div></div>`;
       bindMain(main);
       refreshIcons(main);
       S.paneDirty.delete('messages');
@@ -1657,36 +1714,171 @@
     });
   }
 
+  function modmailMessageHTML(message, { mine = false, mod = false, label = 'Moderator' } = {}) {
+    const subject = String(message?.subject || message?.title || '').trim();
+    const text = String(message?.text || message?.body || message?.message || message?.content || '').trim();
+    const classes = mod ? ' mod' : mine ? ' mine' : '';
+    return `<div class="mod-bubble${classes}">
+      ${subject ? `<strong class="modmail-subject">${esc(subject)}</strong>` : ''}
+      ${text ? `<p class="modmail-text">${esc(text)}</p>` : ''}
+      <span class="modmail-stamp">${esc(label)}${message?.at ? ` · ${esc(stamp(message.at))}` : ''}</span>
+    </div>`;
+  }
+
+  function modmailThreadFor(uid) {
+    const key = String(uid || '');
+    const found = S.modThreads.find((thread) => String(thread.id) === key);
+    if (found) return found;
+    if (String(S.modThread?.id || '') === key) return S.modThread;
+    return { id: key, uid: key, name: nameOf(key), photo: photoOf(key) };
+  }
+
+  function modmailMemberName(member) {
+    return String(member?.displayName || member?.username || member?.name || member?.email || member?.id || '').trim();
+  }
+
+  function setModmailFocus(on) {
+    const app = $('#socialView .social-app');
+    if (app) app.classList.toggle('modmail-focus', !!on);
+  }
+
+  function paintNewModThread(main) {
+    const me = uidNow(), seen = new Set();
+    const people = S.modMembers.map((member) => {
+      const uid = String(member?.uid || member?.id || '');
+      if (!uid || uid === me || seen.has(uid)) return null;
+      seen.add(uid);
+      const name = modmailMemberName(member) || nameOf(uid) || uid;
+      const email = String(member?.email || '').trim();
+      return {
+        uid, name, email,
+        photo: member?.pfp || member?.photoURL || member?.photo || member?.avatar || '',
+        search: `${name} ${email} ${uid}`.toLowerCase()
+      };
+    }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+    main.innerHTML = `<div class="modmail-new">
+      <div class="social-main-head modmail-thread-head">
+        <button class="modmail-back" type="button" data-social-action="inbox">${icon('arrow-left')} Inbox</button>
+        <strong>New thread</strong><span class="spacer"></span><span class="social-note">Moderator-started</span>
+      </div>
+      <div class="social-side"><div class="social-panel">
+        <p class="social-note">Start a private thread with any member. They will see it in their Mod mail.</p>
+        <div class="social-search"><input id="modmailMemberSearch" type="search" autocomplete="off" spellcheck="false" placeholder="Search members by name, handle, or email"></div>
+        <div class="modmail-member-list" data-modmail-members>${people.length ? people.map((person) => `<button class="modmail-member" type="button" data-modmail-start="${esc(person.uid)}" data-modmail-search="${esc(person.search)}">
+          <span class="avatar"><img src="${esc(avatarOf({ photo: person.photo }, person.name))}" alt=""></span>
+          <span class="modmail-member-copy"><strong>${esc(person.name)}</strong><small>${esc(person.email || person.uid)}</small></span>
+          <span class="modmail-member-go">${icon('arrow-up-right')}</span>
+        </button>`).join('') : `<div class="social-empty">${icon('users')}<div><strong>No members available</strong><br>The member index could not be loaded for a new thread.</div></div>`}</div>
+      </div></div>
+    </div>`;
+    refreshIcons(main);
+    const search = $('#modmailMemberSearch', main);
+    search?.addEventListener('input', () => {
+      const query = search.value.trim().toLowerCase();
+      $$('[data-modmail-start]', main).forEach((button) => {
+        button.hidden = !!query && !String(button.dataset.modmailSearch || '').includes(query);
+      });
+    });
+    $$('[data-modmail-start]', main).forEach((button) => button.addEventListener('click', () => startModThread(button.dataset.modmailStart)));
+    requestAnimationFrame(() => search?.focus({ preventScroll: true }));
+  }
+
+  function paintOpenModThread(main) {
+    const thread = modmailThreadFor(S.modOpen);
+    const uid = String(thread.uid || S.modOpen || '');
+    const name = thread.name || nameOf(uid) || uid;
+    const photo = thread.photo || photoOf(uid);
+    main.innerHTML = `<div class="modmail-thread-page">
+      <div class="social-main-head modmail-thread-head">
+        <button class="modmail-back" type="button" data-social-action="inbox">${icon('arrow-left')} Inbox</button>
+        <span class="avatar"><img src="${esc(avatarOf({ photo }, name))}" alt=""></span>
+        <span class="modmail-thread-person"><strong>${esc(name)}</strong><small>Private Mod mail thread</small></span>
+        <span class="spacer"></span><span class="social-note">Staff only</span>
+      </div>
+      <div class="mod-thread modmail-thread-body" aria-live="polite">${S.modInboxMessages.length ? S.modInboxMessages.map((message) => {
+        const fromMod = message.role === 'mod';
+        return modmailMessageHTML(message, { mod: fromMod, mine: !fromMod, label: fromMod ? 'Moderator' : 'Member' });
+      }).join('') : `<div class="social-empty">${icon('messages-square')}<div>No messages yet. Say what the member needs to know.</div></div>`}</div>
+      <div class="social-composer modmail-thread-composer"><textarea id="modComposer" rows="1" maxlength="1200" placeholder="Reply to ${esc(name)}"></textarea><button class="icon-btn solid" id="modSend" aria-label="Send reply">${icon('arrow-up')}</button></div>
+    </div>`;
+    refreshIcons(main);
+    bindModComposer(main, sendModReply);
+  }
+
+  async function openNewModThread() {
+    if (!S.admin) return;
+    S.modNew = true;
+    S.modOpen = '';
+    S.modInboxMessages = [];
+    if (S.modAdminUnsub) { try { S.modAdminUnsub(); } catch {} S.modAdminUnsub = null; }
+    if (!S.modMembers.length) {
+      try { S.modMembers = await window.FlashAdmin?.loadUsers?.() || []; }
+      catch { S.modMembers = []; }
+    }
+    paintModmail();
+  }
+
+  async function startModThread(uid) {
+    const dbi = db();
+    if (!dbi || !uid || !S.admin) return;
+    const member = S.modMembers.find((entry) => String(entry.uid || entry.id) === String(uid)) || {};
+    const name = modmailMemberName(member) || nameOf(uid) || uid;
+    const photo = member.pfp || member.photoURL || member.photo || member.avatar || photoOf(uid) || '';
+    const ref = dbi.collection('fg_modmail').doc(uid);
+    const now = Date.now();
+    try {
+      const snap = await ref.get().catch(() => null);
+      if (!snap?.exists) {
+        await ref.set({ uid, name, photo, at: now, lastAt: now, lastText: '', lastFrom: '', unreadForUser: 0, unreadForMods: 0 });
+      }
+    } catch (error) {
+      window.FlashUI?.toast?.('Thread not created', error?.code === 'permission-denied' ? 'The staff inbox refused the thread write.' : 'Firestore could not create this thread.', 'error');
+      return;
+    }
+    S.modNew = false;
+    S.modOpen = uid;
+    S.modInboxMessages = [];
+    S.viewing = 'inbox';
+    S.tab = 'modmail';
+    S.modThread = { ...modmailThreadFor(uid), id: uid, uid, name, photo };
+    openModThread(uid);
+  }
+
   function paintModmail() {
     const main = pane('modmail') || $('#socialMain');
     if (!main) return;
     if (S.admin && S.viewing === 'inbox') {
-      main.innerHTML = `<div class="social-main-head"><strong>Moderator inbox</strong><span class="spacer"></span><span class="social-note">${S.modThreads.length} threads</span><button class="btn" data-social-action="my-modmail">${icon('user-round')} My thread</button></div>
+      if (S.modNew) { setModmailFocus(true); paintNewModThread(main); S.paneDirty.delete('modmail'); return; }
+      if (S.modOpen) { setModmailFocus(true); paintOpenModThread(main); S.paneDirty.delete('modmail'); return; }
+      setModmailFocus(false);
+      main.innerHTML = `<div class="modmail-inbox">
+        <div class="social-main-head">
+          <strong>Moderator inbox</strong><span class="spacer"></span><span class="social-note">${S.modThreads.length} threads</span>
+          <button class="btn primary" type="button" data-social-action="new-modmail">${icon('plus')} New thread</button>
+          <button class="btn" type="button" data-social-action="my-modmail">${icon('user-round')} My thread</button>
+        </div>
         <div class="social-side"><div class="social-panel">
-          ${S.modThreads.length ? S.modThreads.map((thread) => `<button class="social-row ${thread.id === S.modOpen ? 'active' : ''}" data-mod-thread="${esc(thread.id)}">
+          ${S.modThreads.length ? S.modThreads.map((thread) => `<button class="social-row" data-mod-thread="${esc(thread.id)}">
             <span class="avatar"><img src="${esc(avatarOf({ photo: thread.photo || photoOf(thread.uid || thread.id) }, thread.name || nameOf(thread.uid || thread.id)))}" alt=""></span>
             <span class="social-row-copy"><strong>${esc(thread.name || nameOf(thread.uid || thread.id))}</strong><span>${esc(thread.lastText || 'No messages yet')}</span></span>
             ${thread.unreadForMods ? '<span class="social-unread">•</span>' : `<time>${esc(timeShort(thread.lastAt))}</time>`}
-          </button>`).join('') : `<div class="social-empty">${icon('inbox')}<div>No mod mail yet.</div></div>`}
-          ${S.modOpen ? `<div class="mod-thread">${S.modInboxMessages.length ? S.modInboxMessages.map((message) => {
-            const mine = message.role === 'mod';
-            return `<div class="mod-bubble ${mine ? 'mod' : 'mine'}">${esc(message.text)}<span class="modmail-stamp">${esc(mine ? 'Moderator' : 'Member')} · ${esc(stamp(message.at))}</span></div>`;
-          }).join('') : `<div class="social-empty">${icon('messages-square')}<div>No messages in this thread yet.</div></div>`}</div>
-          <div class="social-composer"><textarea id="modComposer" rows="1" maxlength="1200" placeholder="Reply as a moderator"></textarea><button class="icon-btn solid" id="modSend" aria-label="Send reply">${icon('arrow-up')}</button></div>` : '<div class="social-empty">' + icon('inbox') + '<div>Pick a thread to read and reply.</div></div>'}
-        </div></div>`;
+          </button>`).join('') : `<div class="social-empty">${icon('inbox')}<div>No mod mail yet.<br>Start a thread with any member.</div></div>`}
+        </div></div>
+      </div>`;
       refreshIcons(main);
       $$('[data-mod-thread]', main).forEach((button) => button.addEventListener('click', () => openModThread(button.dataset.modThread)));
-      bindModComposer(main, sendModReply);
       S.paneDirty.delete('modmail');
       return;
     }
+    setModmailFocus(false);
     const me = uidNow();
     main.innerHTML = `<div class="social-main-head"><strong>Mod mail</strong><span class="spacer"></span>${S.admin ? `<button class="btn" data-social-action="inbox">${icon('inbox')} Inbox</button>` : '<span class="social-note">Private to you and the staff</span>'}</div>
       <div class="social-side"><div class="social-panel">
         <p class="social-note">This is a private line to the moderators. Reports, appeals and account questions all go here — no thread is ever deleted. Replies arrive in the island and in this thread.</p>
         <div class="mod-thread">${S.modMessages.length ? S.modMessages.map((message) => {
           const mine = message.from === me;
-          return `<div class="mod-bubble ${message.role === 'mod' ? 'mod' : mine ? 'mine' : ''}">${esc(message.text)}<br><span class="social-note">${esc(message.role === 'mod' ? 'Moderator' : mine ? 'You' : 'Moderator')} · ${esc(stamp(message.at))}</span></div>`;
+          const fromMod = message.role === 'mod';
+          return modmailMessageHTML(message, { mine, mod: fromMod, label: fromMod ? 'Moderator' : mine ? 'You' : 'Moderator' });
         }).join('') : `<div class="social-empty">${icon('shield')}<div>No messages yet. Say what you need.</div></div>`}</div>
         <div class="social-composer"><textarea id="modComposer" rows="1" maxlength="1200" placeholder="Message the moderators"></textarea><button class="icon-btn solid" id="modSend">${icon('arrow-up')}</button></div>
       </div></div>`;
@@ -1704,43 +1896,93 @@
     const main = root;
     if (!main) return;
     $$('[data-call-start]', main).forEach((button) => button.addEventListener('click', () => startCall(button.dataset.callStart)));
-    $$('[data-social-action="new-group"]', main).forEach((button) => button.addEventListener('click', newGroup));
   }
 
   async function pickFriends(candidates, title) {
     return new Promise((resolve) => {
+      const opener = document.activeElement;
+      const titleId = `pick-friends-title-${Date.now()}`;
       const wrap = document.createElement('div');
       wrap.className = 'modal-backdrop';
-      wrap.innerHTML = `<section class="confirm-dialog" role="dialog" aria-modal="true">
-        <div class="panel-head"><div><h2>${esc(title)}</h2><p class="panel-note">Pick the friends to add.</p></div><button class="icon-btn" data-pick-close aria-label="Close">${icon('x')}</button></div>
+      wrap.innerHTML = `<section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="${esc(titleId)}">
+        <div class="panel-head"><div><h2 id="${esc(titleId)}">${esc(title)}</h2><p class="panel-note">Pick the friends to add.</p></div><button class="icon-btn" data-pick-close aria-label="Close">${icon('x')}</button></div>
         <div style="display:flex;flex-direction:column;gap:8px">${candidates.map((friend) => `<label class="friend-card" style="cursor:pointer"><input type="checkbox" value="${esc(friend.uid)}"><span class="avatar"><img src="${esc(avatarOf(profileOf(friend.uid), nameOf(friend.uid)))}" alt=""></span><span class="friend-card-copy"><strong>${esc(nameOf(friend.uid))}</strong><span>@${esc(profileOf(friend.uid).handle || '')}</span></span></label>`).join('')}</div>
         <div class="dialog-actions"><button class="btn" data-pick-close>Cancel</button><button class="btn primary" data-pick-ok>Add</button></div>
       </section>`;
       document.body.appendChild(wrap);
       refreshIcons(wrap);
-      const done = (value) => { wrap.remove(); resolve(value); };
+      let settled = false;
+      let onKeyDown = null;
+      const done = (value) => {
+        if (settled) return;
+        settled = true;
+        if (onKeyDown) document.removeEventListener('keydown', onKeyDown, true);
+        wrap.remove();
+        try { opener?.focus?.({ preventScroll: true }); } catch {}
+        resolve(value);
+      };
+      const focusables = () => $$('button, input, [href], select, textarea, [tabindex]:not([tabindex="-1"])', wrap)
+        .filter((element) => !element.disabled && element.getClientRects().length);
+      onKeyDown = (event) => {
+        if (event.key === 'Escape') { event.preventDefault(); done([]); return; }
+        if (event.key !== 'Tab') return;
+        const items = focusables();
+        if (!items.length) return;
+        const first = items[0], last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      };
+      document.addEventListener('keydown', onKeyDown, true);
+      wrap.addEventListener('click', (event) => { if (event.target === wrap) done([]); });
       wrap.querySelectorAll('[data-pick-close]').forEach((button) => button.addEventListener('click', () => done([])));
       wrap.querySelector('[data-pick-ok]').addEventListener('click', () => done([...wrap.querySelectorAll('input:checked')].map((input) => input.value)));
+      const focusFirst = () => {
+        const first = wrap.querySelector('input[type="checkbox"]');
+        (first || wrap.querySelector('[data-pick-close]') || wrap.querySelector('button'))?.focus({ preventScroll: true });
+      };
+      requestAnimationFrame(focusFirst);
+      setTimeout(focusFirst, 0);
     });
   }
 
   async function newGroup() {
+    if (S.groupBusy) return;
     const candidates = S.friends;
     if (!candidates.length) { window.FlashUI?.toast?.('No friends yet', 'Add friends before creating a group.', 'info'); return; }
-    const picked = await pickFriends(candidates, 'New group');
-    if (!picked.length) return;
-    const me = uidNow();
-    const dbi = db();
-    if (!me || !dbi) return;
-    const id = `grp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
-    const title = picked.map((uid) => nameOf(uid)).join(', ').slice(0, 48) || 'Group';
-    const data = { id, kind: 'group', members: [me, ...picked], title, createdBy: me, at: Date.now(), lastAt: Date.now(), lastText: '', seen: {} };
+    S.groupBusy = true;
     try {
-      await dbi.collection('fg_threads').doc(id).set(data);
-      S.threads.push(data);
-      openThread(data);
-      paintRail();
-    } catch (error) { window.FlashUI?.toast?.('Group not created', 'Firestore refused the write.', 'error'); }
+      const picked = await pickFriends(candidates, 'New group');
+      if (!picked.length) return;
+      const me = uidNow();
+      const dbi = db();
+      if (!me || !dbi) return;
+      const id = `grp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+      const title = picked.map((uid) => nameOf(uid)).join(', ').slice(0, 48) || 'Group';
+      const names = { [me]: identityCard() };
+      picked.forEach((uid) => {
+        const card = memberCard(uid);
+        names[uid] = { name: card.name || nameOf(uid), photo: card.photo || '', handle: card.handle || '', at: Date.now() };
+      });
+      const data = { id, kind: 'group', members: [me, ...picked], title, createdBy: me, names, at: Date.now(), lastAt: Date.now(), lastText: '', seen: {} };
+      try {
+        await dbi.collection('fg_threads').doc(id).set(data);
+      } catch (error) {
+        window.FlashUI?.toast?.('Group not created', 'Firestore refused the write.', 'error');
+        return;
+      }
+      // The write succeeded. Keep a rendering problem from looking like a
+      // failed create, which would invite a duplicate retry.
+      try {
+        // The threads listener can deliver the new document before set()
+        // resolves. Reuse that row instead of pushing a duplicate.
+        const existing = S.threads.find((entry) => entry.id === data.id);
+        if (!existing) S.threads.push(data);
+        openThread(existing || data);
+        paintRail();
+      } catch (error) { console.warn('Group created but could not open', error?.code || error); }
+    } finally {
+      S.groupBusy = false;
+    }
   }
 
   function setTab(tab) {
@@ -1784,6 +2026,7 @@
           <button data-social-tab="friends">${icon('users')} Friends</button>
           <button data-social-tab="modmail">${icon('shield')} Mod mail</button>
         </div>
+        <button class="social-new-group" type="button" data-social-action="new-group">${icon('users')} New group</button>
         <div class="social-list" id="socialList"></div>
       </aside>
       <section class="social-main" id="socialMain">
@@ -1803,10 +2046,24 @@
         return;
       }
       const inbox = event.target.closest('[data-social-action="inbox"]');
-      if (inbox) { S.viewing = 'inbox'; S.tab = 'modmail'; loadModInbox(); paintModmail(); return; }
+      if (inbox) {
+        S.viewing = 'inbox';
+        S.tab = 'modmail';
+        S.modNew = false;
+        S.modOpen = '';
+        S.modInboxMessages = [];
+        if (S.modAdminUnsub) { try { S.modAdminUnsub(); } catch {} S.modAdminUnsub = null; }
+        loadModInbox();
+        paintModmail();
+        return;
+      }
+      const newThread = event.target.closest('[data-social-action="new-modmail"]');
+      if (newThread) { openNewModThread(); return; }
       const myThread = event.target.closest('[data-social-action="my-modmail"]');
       if (myThread) {
         S.viewing = 'modmail';
+        S.tab = 'modmail';
+        S.modNew = false;
         S.modOpen = '';
         S.modInboxMessages = [];
         if (S.modAdminUnsub) { try { S.modAdminUnsub(); } catch {} S.modAdminUnsub = null; }

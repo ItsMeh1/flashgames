@@ -2,8 +2,8 @@
  * A cache-name bump is the release. When a new worker installs, it streams
  * real download progress to open pages, takes over, and reports ready so the
  * app can show its forced update screen and reload. */
-const RELEASE = { version: '5.4.4', build: '5' };
-const CACHE_NAME = 'flashgames-v55';
+const RELEASE = { version: '5.4.9', build: '11' };
+const CACHE_NAME = 'flashgames-v83';
 const APP_SHELL = [
   './', './index.html', './assets/css/styles.css', './assets/css/quickq.css', './assets/css/chat.css', './assets/css/shell.css', './assets/css/experience.css',
   './assets/js/eagler-gpu.js', './assets/js/core.js', './assets/js/app.js', './assets/js/admin.js', './assets/js/auth.js', './assets/js/extras.js', './assets/js/quickq.js', './assets/js/social.js', './assets/js/island.js', './assets/js/heavy-core.js', './assets/js/heavy-worker.js',
@@ -12,6 +12,27 @@ const APP_SHELL = [
   './eagler/clients.json',
   './offline/logo.png'
 ];
+
+// The shell is cross-origin isolated: Bedrock's pack needs shared memory, and
+// a blank window inherits this document's policy container, so the player
+// frame runs it like every other build and its own window can too.
+// credentialless keeps ordinary third-party images working without CORP.
+const SHELL_ISOLATION = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'credentialless'
+};
+
+function isolateShell(res) {
+  if (!res || res.type === 'opaqueredirect') return res;
+  try {
+    const headers = new Headers(res.headers);
+    // The body fetch() handed us is already decoded; keeping the original
+    // encoding headers would make the browser decode it a second time.
+    ['content-encoding', 'content-length', 'transfer-encoding'].forEach((name) => headers.delete(name));
+    for (const name of Object.keys(SHELL_ISOLATION)) headers.set(name, SHELL_ISOLATION[name]);
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  } catch (_) { return res; }
+}
 
 async function broadcast(message) {
   try {
@@ -44,8 +65,9 @@ self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
     // NOTE: game-library caches are never deleted here (only old app shells).
+    // `eg-player` held documents for the retired staged-delivery path.
     await Promise.all(keys
-      .filter((k) => k.startsWith('flashgames-') && k !== CACHE_NAME)
+      .filter((k) => (k.startsWith('flashgames-') && k !== CACHE_NAME) || k === 'eg-player')
       .map((k) => caches.delete(k)));
     await self.clients.claim();
     await broadcast({ type: 'FLASH_UPDATE_READY', version: RELEASE.version, build: RELEASE.build, label: `v${RELEASE.version} #${RELEASE.build}` });
@@ -69,6 +91,75 @@ self.addEventListener('message', (e) => {
   })());
 });
 
+/* Eaglercraft Bedrock ships a loader + two data packs (not one HTML file like
+ * the other clients). Its page must be cross-origin isolated — only a
+ * top-level document can be — and its loader reads the packs with HTTP range
+ * requests, which the dev server and some static hosts do not answer. Serve
+ * the page with COOP/COEP and the packs with ranges sliced from a cached
+ * copy, so Bedrock works from any plain static host, including a sub-path
+ * deployment (everything below is derived from the worker scope). */
+const BEDROCK_CACHE = 'bedrock-paks';
+const BEDROCK_BASE = new URL('offline/bedrock/', self.registration.scope).pathname;
+const BEDROCK_ENTRY = `${BEDROCK_BASE}cronus.html`;
+const BEDROCK_PAKS = new RegExp(`^${BEDROCK_BASE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}cronus(?:-extra)?\\.pak$`);
+
+// fetch() hands back a decoded body, so a copied Content-Encoding would make
+// the browser decode it a second time. The isolation headers only matter on
+// the page, but sending them on everything keeps the policy uniform.
+function bedrockHeaders(headers) {
+  const out = new Headers(headers);
+  ['content-encoding', 'content-length', 'transfer-encoding'].forEach((name) => out.delete(name));
+  out.set('Cross-Origin-Opener-Policy', 'same-origin');
+  out.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  out.set('Cross-Origin-Resource-Policy', 'same-origin');
+  out.set('Cache-Control', 'no-store');
+  return out;
+}
+
+// The loader caches the base pack itself; this cache only holds the page and
+// the extra pack, whose range reads need a byte-sliceable local copy.
+async function bedrockPage(request) {
+  const cache = await caches.open(BEDROCK_CACHE);
+  let fresh = null;
+  try { fresh = await fetch(request, { cache: 'no-store' }); } catch (_) {}
+  if (fresh && fresh.ok) {
+    const bytes = await fresh.arrayBuffer();
+    await cache.put(BEDROCK_ENTRY, new Response(bytes.slice(0), { headers: bedrockHeaders(fresh.headers) })).catch(() => {});
+    return new Response(bytes, { headers: bedrockHeaders(fresh.headers) });
+  }
+  const hit = await cache.match(BEDROCK_ENTRY).catch(() => null);
+  if (!hit) return new Response('Offline', { status: 503 });
+  return new Response(await hit.arrayBuffer(), { headers: bedrockHeaders(hit.headers) });
+}
+
+async function bedrockPak(request, url) {
+  const cache = await caches.open(BEDROCK_CACHE);
+  let full = await cache.match(url.pathname);
+  if (!full) {
+    const net = await fetch(url.href).catch(() => null);
+    if (!net || !net.ok) return net || new Response('Offline', { status: 503 });
+    full = net.clone();
+    cache.put(url.pathname, net.clone()).catch(() => {});
+  }
+  const blob = await full.blob();
+  const range = String(request.headers.get('range') || '').trim();
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+  if (!m) {
+    return new Response(blob, { headers: { 'Content-Type': 'application/octet-stream', 'Accept-Ranges': 'bytes' } });
+  }
+  const start = m[1] === '' ? Math.max(0, blob.size - (Number(m[2]) || 0)) : Number(m[1]);
+  const end = m[1] !== '' && m[2] !== '' ? Math.min(Number(m[2]), blob.size - 1) : blob.size - 1;
+  return new Response(blob.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'Accept-Ranges': 'bytes',
+      'Content-Range': `bytes ${start}-${end}/${blob.size}`,
+      'Content-Length': String(end - start + 1)
+    }
+  });
+}
+
 self.addEventListener('fetch', (e) => {
   const r = e.request;
   if (r.method !== 'GET') return;
@@ -76,26 +167,51 @@ self.addEventListener('fetch', (e) => {
   if (u.origin !== self.location.origin) return;
   e.respondWith((async () => {
     const c = await caches.open(CACHE_NAME);
+    if (u.pathname === BEDROCK_ENTRY) return bedrockPage(r);
+    if (BEDROCK_PAKS.test(u.pathname)) {
+      if (r.headers.has('range')) return bedrockPak(r, u);
+      const net = await fetch(r, { cache: 'no-store' }).catch(() => null);
+      if (net && net.ok) return net;
+      const hit = await (await caches.open(BEDROCK_CACHE)).match(u.pathname).catch(() => null);
+      return hit || new Response('Offline', { status: 503 });
+    }
     // Navigations: network first, fall back to cached shell.
+    // Installed game files belong to the library cache (flash-games-cache),
+    // which is what offline play reads. Mirroring a 100 MB client here too
+    // doubled its footprint and left the copy behind when it was removed.
+    const storeFile = /^\/offline\/[^/]+\.html?$/i.test(u.pathname);
     if (r.mode === 'navigate') {
       try {
         const n = await fetch(r);
-        if (n.ok) { c.put(r.url, n.clone()).catch(() => {}); return n; }
+        if (n.ok) { if (!storeFile) c.put(r.url, n.clone()).catch(() => {}); return isolateShell(n); }
+        if (n) return isolateShell(n);
       } catch (_) {}
-      return (await c.match('./index.html')) || (await c.match(r, { ignoreSearch: true })) || Response.error();
+      // Prefer the requested document when it was cached (the framed apps and
+      // the shell itself); only unknown routes fall back to the shell.
+      return isolateShell((await c.match(r, { ignoreSearch: true })) || (await c.match('./index.html'))) || Response.error();
+    }
+    if (storeFile) {
+      try { return await fetch(r); }
+      catch (_) { return new Response('Offline', { status: 503 }); }
     }
     // Shell assets: app code always goes network-first so users never run
     // stale JS; the cache is only the offline fallback.
     const staleShell = /\.(js|mjs|css|json)$/i.test(u.pathname) && u.origin === self.location.origin;
     if (staleShell) {
       let fresh = null;
+      let answered = null;
       try {
         const n = await fetch(r, { cache: 'no-store' });
         if (n.ok) { c.put(r.url, n.clone()).catch(() => {}); fresh = n; }
+        else answered = n;
       } catch (_) {}
       if (fresh) return fresh;
       const cached = await c.match(r, { ignoreSearch: true });
       if (cached) return cached;
+      // The server answered with a real status (404/410/500). Passing that on
+      // instead of inventing a 503 is what makes a missing file debuggable:
+      // "Offline" sent everyone chasing the network for a file that 404s.
+      if (answered) return answered;
       return new Response('Offline', { status: 503 });
     }
     const hit = await c.match(r, { ignoreSearch: false });

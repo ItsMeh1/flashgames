@@ -5,34 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050506">
 <meta name="description" content="Flash Games — your offline-ready game vault.">
-<meta name="flash-version" content="5.4.4">
-<meta name="flash-build" content="5">
+<meta name="flash-version" content="5.4.9">
+<meta name="flash-build" content="11">
 <title>Flash Games</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./offline/logo.png">
 <script src="./assets/vendor/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
   <script>window.lucide = window.lucide || { createIcons() {} };</script>
-<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore-compat.js"></script>
-<script>
-window.__flashFirebase = null;
-(() => {
-  const c = { apiKey: 'AIzaSyBprG8pYZ1WQNh2wt0kih3P7Z3nIxhnU5k', authDomain: 'mobify-5b3c9.firebaseapp.com', projectId: 'mobify-5b3c9', storageBucket: 'mobify-5b3c9.firebasestorage.app', messagingSenderId: '454093361079', appId: '1:454093361079:web:ab1e1093a91a705be3a232' };
-  if (!window.firebase) return;
-  try {
-    if (!firebase.apps.length) firebase.initializeApp(c);
-    window.__flashFirebase = { firebase, app: firebase.app(), auth: firebase.auth(), db: firebase.firestore() };
-  } catch (e) { console.error('Flash Games Firebase initialization failed:', e); }
-})();
-</script>
 <script>(() => { const root = document.documentElement; try { const ui = localStorage.getItem('flashgames.ui'); const savedDesign = localStorage.getItem('flashgames.design'); root.dataset.ui = ui === 'classic' ? 'classic' : 'v2'; root.dataset.design = ['legacy', 'flash', 'latest'].includes(savedDesign) ? savedDesign : (ui === 'classic' ? 'legacy' : 'latest'); const theme = localStorage.getItem('flashgames.theme') || 'dark'; root.dataset.theme = theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme; const accent = localStorage.getItem('flashgames.accent'); if (/^#[0-9a-f]{6}$/i.test(accent || '')) { root.style.setProperty('--accent', accent); root.style.setProperty('--accent-rgb', [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16)).join(', ')); } const bg = localStorage.getItem('flashgames.bg'); if (/^#[0-9a-f]{6}$/i.test(bg || '')) { root.style.setProperty('--bg', bg); root.classList.add('has-custom-bg'); } } catch { root.dataset.ui = 'v2'; } })();</script>
-<link rel="stylesheet" href="./assets/css/styles.css">
-<link rel="stylesheet" href="./assets/css/quickq.css">
+<link rel="stylesheet" href="./assets/css/styles.css?v=20261205-eagler16">
+<link rel="stylesheet" href="./assets/css/quickq.css?v=20261202-matchstats9">
 <link rel="stylesheet" href="./assets/css/chat.css">
-<link rel="stylesheet" href="./assets/css/shell.css">
-<link rel="stylesheet" href="./assets/css/experience.css">
+<link rel="stylesheet" href="./assets/css/shell.css?v=20261206-browse5">
+<link rel="stylesheet" href="./assets/css/experience.css?v=20261201-modmail3">
 <script>if (!window.__CLOAKED__ && 'serviceWorker' in navigator) window.__swReg = navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => null);</script>
 </head>
 <body>
@@ -44,6 +29,7 @@ window.__flashFirebase = null;
       <button class="nav-item" data-route="games"><i data-lucide="gamepad-2"></i><span>Games</span></button>
       <button class="nav-item" data-route="quickq"><i data-lucide="swords"></i><span>QuickQ</span></button>
       <button class="nav-item" data-route="ai"><i data-lucide="sparkles"></i><span>AI</span></button>
+      <button class="nav-item" data-route="browse"><i data-lucide="compass"></i><span>Browse</span></button>
       <button class="nav-item" data-route="social"><i data-lucide="users"></i><span>Social</span></button>
       <button class="nav-item" data-route="cloud"><i data-lucide="cloud"></i><span>Cloud</span></button>
       <button class="nav-item" data-route="updates"><i data-lucide="history"></i><span>Updates</span></button>
@@ -63,6 +49,7 @@ window.__flashFirebase = null;
   <section class="view" id="gamesView" data-view="games"></section>
   <section class="view" id="quickqView" data-view="quickq"></section>
   <section class="view" id="aiView" data-view="ai"></section>
+  <section class="view" id="browseView" data-view="browse"></section>
   <section class="view" id="socialView" data-view="social"></section>
   <section class="view" id="cloudView" data-view="cloud"></section>
   <section class="view" id="updatesView" data-view="updates"></section>
@@ -178,22 +165,36 @@ window.__flashFirebase = null;
   </section>
 </div>
 <div class="player-overlay" id="playerOverlay" hidden>
-  <div class="player-shell glass">
+  <div class="player-shell">
     <button class="icon-btn player-close" id="closePlayer" aria-label="Close game"><i data-lucide="x"></i></button>
     <div class="player-gpu-badge" id="playerGpuBadge" hidden aria-live="polite"></div>
     <iframe id="gameFrame" title="Game" tabindex="0" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write"></iframe>
   </div>
 </div>
+<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore-compat.js"></script>
+<script>
+window.__flashFirebase = null;
+(() => {
+  const c = { apiKey: 'AIzaSyBprG8pYZ1WQNh2wt0kih3P7Z3nIxhnU5k', authDomain: 'mobify-5b3c9.firebaseapp.com', projectId: 'mobify-5b3c9', storageBucket: 'mobify-5b3c9.firebasestorage.app', messagingSenderId: '454093361079', appId: '1:454093361079:web:ab1e1093a91a705be3a232' };
+  if (!window.firebase) return;
+  try {
+    if (!firebase.apps.length) firebase.initializeApp(c);
+    window.__flashFirebase = { firebase, app: firebase.app(), auth: firebase.auth(), db: firebase.firestore() };
+  } catch (e) { console.error('Flash Games Firebase initialization failed:', e); }
+})();
+</script>
 <script src="./assets/js/eagler-gpu.js"></script>
-<script src="./assets/js/core.js"></script>
+<script src="./assets/js/core.js?v=20261205-eagler14"></script>
 <script src="./assets/js/admin.js"></script>
 <script src="./assets/js/auth.js"></script>
-<script src="./assets/js/extras.js"></script>
-<script src="./assets/js/quickq.js"></script>
+<script src="./assets/js/extras.js?v=20261204-eagler2"></script>
+<script src="./assets/js/quickq.js?v=20261202-matchstats9"></script>
 <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script src="./assets/js/island.js"></script>
-<script src="./assets/js/social.js"></script>
+<script src="./assets/js/social.js?v=20261202-group4"></script>
 <script src="./assets/js/heavy-core.js"></script>
-<script src="./assets/js/app.js"></script>
+<script src="./assets/js/app.js?v=20261205-eagler67"></script>
 </body>
 </html>

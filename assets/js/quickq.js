@@ -185,7 +185,7 @@
     if (!Number.isInteger(col) || col < 0 || col > 6) return fail('Choose a valid column.');
     const dropped = c4Drop(state.board, col, actor);
     if (!dropped) return fail('That column is full.');
-    const next = { ...state, board: dropped.board, winLine: c4Line(dropped.board, dropped.index, actor) };
+    const next = { ...state, board: dropped.board, winLine: c4Line(dropped.board, dropped.index, actor), last: { actor, col } };
     if (next.winLine.length >= 4) {
       next.winner = actor;
       next.turn = 0;
@@ -292,10 +292,10 @@
     if (state.phase === 'placing') {
       if (state.ready[actor]) return fail('Your fleet is already ready.');
       if (action?.type === 'redeploy') {
-        return { state: { ...state, fleets: { ...state.fleets, [actor]: bsFleet() } } };
+        return { state: { ...state, fleets: { ...state.fleets, [actor]: bsFleet() }, last: { actor, type: 'redeploy' } } };
       }
       if (action?.type !== 'ready') return fail('Ready your fleet first.');
-      const next = { ...state, ready: { ...state.ready, [actor]: true } };
+      const next = { ...state, ready: { ...state.ready, [actor]: true }, last: { actor, type: 'ready' } };
       if (next.ready[1] && next.ready[2]) { next.phase = 'battle'; next.turn = 1; }
       return { state: next };
     }
@@ -304,8 +304,8 @@
     const cell = Number(action.cell);
     if (!Number.isInteger(cell) || cell < 0 || cell > 63) return fail('Choose a valid square.');
     if (state.shots[actor].includes(cell)) return fail('That square has already been fired at.');
-    const next = { ...state, shots: { ...state.shots, [actor]: [...state.shots[actor], cell] } };
-    const fleet = next.fleets[other];
+    const fleet = state.fleets[other];
+    const next = { ...state, shots: { ...state.shots, [actor]: [...state.shots[actor], cell] }, last: { actor, cell, hit: fleet.includes(cell), type: 'shot' } };
     if (fleet.every((index) => next.shots[actor].includes(index))) {
       next.winner = actor;
       next.turn = 0;
@@ -447,7 +447,8 @@
         hands,
         color,
         drawn: false,
-        lastAction: ''
+        lastAction: '',
+        last: { actor, type: 'play', card }
       };
       next.hands[actor].splice(index, 1);
       if (!next.hands[actor].length) {
@@ -486,7 +487,8 @@
         discard: state.discard.slice(),
         hands,
         drawn: true,
-        lastAction: 'drew'
+        lastAction: 'drew',
+        last: { actor, type: 'draw' }
       };
       const drawn = unoDrawTo(next, actor, 1);
       if (!drawn.length) {
@@ -500,7 +502,7 @@
     }
     if (action?.type === 'pass') {
       if (!state.drawn) return fail('Draw a card before passing.');
-      return { state: { ...state, turn: nextActor, drawn: false, lastAction: 'passed' } };
+      return { state: { ...state, turn: nextActor, drawn: false, lastAction: 'passed', last: { actor, type: 'pass' } } };
     }
     return fail('Choose a card to play or draw.');
   }
@@ -574,7 +576,9 @@
       status: 'active',
       winner: null,
       check: false,
-      last: null
+      last: null,
+      captured: { w: [], b: [] },
+      history: []
     };
   }
 
@@ -745,6 +749,40 @@
     return false;
   }
 
+  function chessFile(index) { return 'abcdefgh'[index % 8]; }
+  function chessRank(index) { return String(8 - Math.floor(index / 8)); }
+  function chessSquare(index) { return chessSquareName(index); }
+
+  function chessMoveText(state, move) {
+    if (move.castle) return move.castle === 'k' ? 'O-O' : 'O-O-O';
+    const piece = move.piece.toLowerCase();
+    const color = chessColor(move.piece);
+    const capture = !!move.capture || !!move.ep;
+    const destination = chessSquare(move.to);
+    if (piece === 'p') {
+      let text = capture ? `${chessFile(move.from)}x${destination}` : destination;
+      if (move.promo) text += `=${String(move.promo).toUpperCase()}`;
+      return text;
+    }
+    let text = piece === 'n' ? 'N' : piece.toUpperCase();
+    const rivals = [];
+    state.board.forEach((other, index) => {
+      if (index === move.from || !other || other.toLowerCase() !== piece || chessColor(other) !== color) return;
+      if (chessMoves(state, index, true).some((candidate) => candidate.to === move.to)) rivals.push(index);
+    });
+    if (rivals.length) {
+      const sameFile = rivals.some((index) => chessFile(index) === chessFile(move.from));
+      const sameRank = rivals.some((index) => chessRank(index) === chessRank(move.from));
+      if (!sameFile) text += chessFile(move.from);
+      else if (!sameRank) text += chessRank(move.from);
+      else text += `${chessFile(move.from)}${chessRank(move.from)}`;
+    }
+    if (capture) text += 'x';
+    text += destination;
+    if (move.promo) text += `=${String(move.promo).toUpperCase()}`;
+    return text;
+  }
+
   function chessTransition(state, move) {
     const color = chessColor(move.piece);
     const board = state.board.slice();
@@ -758,7 +796,13 @@
     if (move.from === 0 || move.to === 0) castling.bq = false;
     const ep = move.piece.toLowerCase() === 'p' && Math.abs(move.to - move.from) === 16 ? (move.from + move.to) / 2 : null;
     const turn = chessOther(color);
-    const next = { ...state, board, turn, castling, ep, last: { from: move.from, to: move.to, piece: move.piece }, status: 'active', winner: null, check: false };
+    const notation = chessMoveText(state, move);
+    const captured = { w: (state.captured?.w || []).slice(), b: (state.captured?.b || []).slice() };
+    if (move.capture || move.ep) {
+      const taken = move.ep ? (color === 'w' ? 'p' : 'P') : move.capture;
+      captured[color].push(taken);
+    }
+    const next = { ...state, board, turn, castling, ep, captured, last: { from: move.from, to: move.to, piece: move.piece, san: notation }, status: 'active', winner: null, check: false };
     const king = chessFindKing(board, turn);
     next.check = king >= 0 && chessAttacked(next, king, color);
     const replies = chessAllMoves(next);
@@ -768,6 +812,9 @@
     } else if (chessInsufficient(board)) {
       next.status = 'draw';
     }
+    if (next.status === 'checkmate') next.last.san += '#';
+    else if (next.check) next.last.san += '+';
+    next.history = [...(Array.isArray(state.history) ? state.history : []), { ...next.last, turn: color }].slice(-240);
     return next;
   }
 
@@ -906,7 +953,7 @@
     const next = {
       ...state,
       board,
-      last: { from, to },
+      last: { from, to, actor },
       noCapture: move.capture == null ? state.noCapture + 1 : 0,
       chain: null
     };
@@ -1008,7 +1055,7 @@
     const board = state.board.slice();
     board[index] = actor;
     flips.forEach((cell) => { board[cell] = actor; });
-    const next = { ...state, board, last: { index, flips }, passed: false, passName: '' };
+    const next = { ...state, board, last: { actor, index, flips }, passed: false, passName: '' };
     const other = actor === 1 ? 2 : 1;
     const otherMoves = reversiMoves(next, other);
     if (otherMoves.length) {
@@ -1085,6 +1132,7 @@
       winner: 0,
       draw: false,
       drawn: false,
+      last: null,
       lastAction: ''
     };
   }
@@ -1141,6 +1189,7 @@
       const tile = next.boneyard.pop();
       if (!tile) return fail('There are no tiles left to draw.');
       next.hands[actor].push(tile);
+      next.last = { actor, type: 'draw', tile: tile.slice() };
       next.lastAction = 'drew';
       next.drawn = true;
       if (!dominoSides(next, tile).length) {
@@ -1152,6 +1201,7 @@
     if (action?.type === 'pass') {
       if (next.boneyard.length) return fail('Draw from the boneyard first.');
       if (dominoLegalMoves(next, actor).length) return fail('You still have a playable tile.');
+      next.last = { actor, type: 'pass' };
       next.lastAction = 'passed';
       next.turn = dominoOther(next, actor);
       return { state: dominoCheckBlocked(next) };
@@ -1179,6 +1229,7 @@
       oriented = tile[0] === end ? [tile[0], tile[1]] : [tile[1], tile[0]];
       next.ends.right = oriented[1];
     }
+    next.last = { actor, type: 'play', tile: oriented.slice(), side };
     next.hands[actor].splice(index, 1);
     if (side === 'left' && next.board.length) next.board.unshift(oriented);
     else next.board.push(oriented);
@@ -1373,7 +1424,6 @@
   function eightsAdvance(state) {
     state.turn = (state.turn % state.players) + 1;
     state.drawn = false;
-    state.last = null;
   }
 
   function eightsApply(state, action, actor) {
@@ -1406,6 +1456,7 @@
     if (action?.type === 'pass') {
       if (eightsMoves(next, actor).length) return fail('You still have a playable card.');
       if (next.deck.length) return fail('Draw a card first.');
+      next.last = { actor, type: 'pass' };
       eightsAdvance(next);
       return { state: next };
     }
@@ -1524,7 +1575,7 @@
     if (state.turn !== actor) return fail('It is not your turn.');
     const index = Number(action?.index);
     if (!Number.isInteger(index) || index < 0 || index > 8 || state.board[index]) return fail('Choose an empty square.');
-    const next = { ...state, board: state.board.slice() };
+    const next = { ...state, board: state.board.slice(), last: { actor, index } };
     next.board[index] = actor;
     const line = tttLine(next.board);
     if (line) { next.winner = actor; next.winLine = line; next.turn = 0; }
@@ -2527,12 +2578,17 @@
       render();
       return;
     }
-    S.match.state = result.state;
+    const nextPly = Math.max(0, Number(state.ply) || 0) + 1;
+    const progressed = { ...result.state, ply: nextPly };
+    if (state.game !== 'chess') {
+      progressed.actionLog = [...(Array.isArray(state.actionLog) ? state.actionLog : []), lastActionText(progressed)].slice(-14);
+    }
+    S.match.state = progressed;
     S.match.result = null;
     S.error = '';
     resetTurnUi();
     S.watchers = S.spectators.length;
-    broadcast({ t: 'state', state: result.state, watchers: S.watchers });
+    broadcast({ t: 'state', state: S.match.state, watchers: S.watchers });
     render();
     checkFinished();
     scheduleBot();
@@ -2759,9 +2815,483 @@
     return `<div class="qq-result"><div class="qq-result-copy"><strong>${outcome === 'win' ? 'You win' : outcome === 'loss' ? 'You lose' : 'Draw'}</strong><small>${detail}</small></div><div class="qq-result-actions">${S.mode === 'bot' ? `<button class="btn" type="button" data-qq-again>${icon('refresh-cw')} Play again</button>` : ''}<button class="btn" type="button" data-qq-leave>Back to lobby</button></div></div>`;
   }
 
+  const SIDE_START = { p: 8, n: 2, b: 2, r: 2, q: 1, k: 1 };
+  const SIDE_ORDER = ['q', 'r', 'b', 'n', 'p'];
+
+  function matchPly(state) {
+    if (!state) return 0;
+    if (state.game === 'chess' && Array.isArray(state.history)) return state.history.length;
+    const recorded = Number(state.ply);
+    if (Number.isFinite(recorded) && recorded > 0) return recorded;
+    return state.last || state.lastAction ? 1 : 0;
+  }
+
+  function sideName(actor) {
+    const name = actorName(actor);
+    return !S.isSpectator && actor === localActor() ? `${name} (you)` : name;
+  }
+
+  function actorRole(actor, state) {
+    if (state.game === 'chess') return actor === 'w' ? 'White' : 'Black';
+    if (state.game === 'connect4') return actor === 1 ? 'Violet' : 'Gold';
+    if (state.game === 'checkers') return actor === 1 ? 'Red' : 'Black';
+    if (state.game === 'reversi') return actor === 1 ? 'Violet' : 'Ivory';
+    if (state.game === 'tictactoe') return actor === 1 ? 'X' : 'O';
+    if ((state.players || 2) > 2) return `Seat ${actor}`;
+    return `Player ${actor}`;
+  }
+
+  function chessCounts(state, color) {
+    const counts = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 };
+    (state.board || []).forEach((piece) => {
+      if (piece && chessColor(piece) === color) counts[piece.toLowerCase()] += 1;
+    });
+    return counts;
+  }
+
+  function chessCaptured(state, color) {
+    const counts = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 };
+    const record = state.captured?.[color];
+    if (Array.isArray(record)) {
+      record.forEach((piece) => {
+        const key = String(piece || '').toLowerCase();
+        if (counts[key] != null) counts[key] += 1;
+      });
+      return counts;
+    }
+    const left = chessCounts(state, chessOther(color));
+    Object.keys(SIDE_START).forEach((piece) => { counts[piece] = Math.max(0, SIDE_START[piece] - (left[piece] || 0)); });
+    return counts;
+  }
+
+  function chessMaterial(state, color) {
+    const captured = chessCaptured(state, color);
+    return SIDE_ORDER.reduce((total, piece) => total + captured[piece] * (CHESS_VALUE[piece] || 0), 0);
+  }
+
+  function chessValueLabel(cents) {
+    if (!Number.isFinite(cents) || cents <= 0) return '0';
+    const pawns = cents / 100;
+    return Number.isInteger(pawns) ? String(pawns) : pawns.toFixed(1);
+  }
+
+  function chessCapturedMarkup(state, color) {
+    const captured = chessCaptured(state, color);
+    const glyphs = [];
+    SIDE_ORDER.forEach((piece) => {
+      for (let i = 0; i < captured[piece]; i += 1) {
+        glyphs.push(`<span title="${{ p: 'pawns', n: 'knights', b: 'bishops', r: 'rooks', q: 'queens' }[piece]}">${CHESS_GLYPH[color === 'w' ? piece : piece.toUpperCase()]}</span>`);
+      }
+    });
+    return glyphs.length ? glyphs.join('') : '<i class="qq-captured-none">None</i>';
+  }
+
+  function matchPlayerValue(actor, state) {
+    switch (state.game) {
+      case 'connect4': return `${(state.board || []).filter((cell) => cell === actor).length} discs`;
+      case 'battleship': return `${(state.shots?.[actor] || []).length} shots`;
+      case 'uno': return `${(state.hands?.[actor] || []).length} cards`;
+      case 'chess': {
+        const counts = chessCounts(state, actor);
+        return `${Object.values(counts).reduce((sum, count) => sum + count, 0)} pcs`;
+      }
+      case 'checkers': return `${(state.board || []).filter((piece) => checkersActor(piece) === actor).length} pcs`;
+      case 'reversi': return `${(state.board || []).filter((cell) => cell === actor).length} discs`;
+      case 'dominoes': return `${(state.hands?.[actor] || []).length} tiles`;
+      case 'blackjack': return `${bjValue(state.hands?.[actor] || [])} pts`;
+      case 'eights': return `${(state.hands?.[actor] || []).length} cards`;
+      case 'memory': return `${state.scores?.[actor] || 0} pairs`;
+      case 'tictactoe': return `${(state.board || []).filter((mark) => mark === actor).length} marks`;
+      case 'mancala': return `${state.board?.[mancalaStore(actor)] || 0} stones`;
+      case 'gofish': return `${state.books?.[actor] || 0} books`;
+      case 'dots': return `${dotsScores(state)[actor] || 0} boxes`;
+      case 'nim': return state.turn === actor ? 'to move' : 'waiting';
+      default: return '';
+    }
+  }
+
+  function matchTurnText(state) {
+    if (!state) return 'Waiting for the table.';
+    if (S.match?.aborted) return 'Match abandoned.';
+    if (isEnded(state)) return 'Match complete.';
+    if (state.game === 'battleship' && state.phase === 'placing') return 'Fleets being placed.';
+    if (!state.turn) return 'Match complete.';
+    if (state.game === 'chess') return `${state.turn === 'w' ? 'White' : 'Black'} to move.`;
+    return `${actorName(state.turn)} to move.`;
+  }
+
+  function lastActionText(state) {
+    const last = state.last;
+    const name = (actor) => actorName(actor);
+    switch (state.game) {
+      case 'connect4':
+        if (!last) return 'Choose a column to drop a disc.';
+        return `${name(last.actor)} dropped a disc in column ${Number(last.col) + 1}.`;
+      case 'battleship':
+        if (!last) return state.phase === 'placing' ? 'Deploy your fleet, then ready up.' : 'Choose a square to fire at.';
+        if (last.type === 'ready') return `${name(last.actor)} is ready for battle.`;
+        if (last.type === 'redeploy') return `${name(last.actor)} redeployed their fleet.`;
+        if (state.phase === 'placing') return state.ready?.[localActor()] ? 'Your fleet is ready. Waiting for the other fleet.' : 'Deploy your fleet, then ready up.';
+        return `${name(last.actor)} fired at ${chessSquare(last.cell)} — ${last.hit ? 'hit' : 'miss'}.`;
+      case 'uno':
+        if (!last) {
+          if (state.lastAction) return `Last action: ${state.lastAction}.`;
+          return state.turn === localActor() ? 'Choose a card to play.' : `${name(state.turn)} is choosing a card.`;
+        }
+        if (last.type === 'play') return `${name(last.actor)} played ${unoLabel(last.card)}.`;
+        if (last.type === 'draw') return `${name(last.actor)} drew a card.`;
+        if (last.type === 'pass') return `${name(last.actor)} passed.`;
+        return `${matchTurnText(state)}`;
+      case 'chess': {
+        const history = Array.isArray(state.history) ? state.history : [];
+        if (!history.length) return 'White to move.';
+        const latest = history[history.length - 1];
+        return `${latest.turn === 'w' ? 'White' : 'Black'} played ${latest.san}.`;
+      }
+      case 'checkers':
+        if (!last) return 'Choose a red piece to move.';
+        return `${name(last.actor)} moved ${chessSquare(last.from)} → ${chessSquare(last.to)}${state.chain != null ? ' and can capture again.' : '.'}`;
+      case 'reversi':
+        if (!last) return 'Choose a highlighted square.';
+        return `${name(last.actor)} played ${chessSquare(last.index)}${last.flips?.length ? ` and flipped ${last.flips.length} disc${last.flips.length === 1 ? '' : 's'}` : ''}.`;
+      case 'dominoes': {
+        const tileText = (tile) => Array.isArray(tile) ? `${tile[0]}–${tile[1]}` : '';
+        if (state.lastAction === 'blocked') {
+          return last?.type === 'play' && Array.isArray(last.tile)
+            ? `${name(last.actor)} played ${tileText(last.tile)}. The line is blocked — lowest pip count wins.`
+            : 'The line is blocked — lowest pip count wins.';
+        }
+        if (!last) return state.board.length ? 'Match a tile to either open end.' : 'Play a tile to open the line.';
+        if (last.type === 'pass') return `${name(last.actor)} passed.`;
+        if (last.type === 'draw') return `${name(last.actor)} drew a tile.`;
+        if (last.type === 'play') return `${name(last.actor)} played ${tileText(last.tile)}${last.side ? ` on the ${last.side}` : ''}.`;
+        return matchTurnText(state);
+      }
+      case 'blackjack':
+        if (!last) return state.turn === localActor() ? 'Choose hit or stand.' : `${name(state.turn)} is deciding hit or stand.`;
+        if (last.type === 'hit') return `${name(last.actor)} hit and drew ${cardName(last.card)}.`;
+        if (last.type === 'stand') return `${name(last.actor)} stood.`;
+        return 'The dealer has settled the table.';
+      case 'eights':
+        if (!last) return 'Match a suit or rank to play.';
+        if (last.type === 'play') return `${name(last.actor)} played ${cardName(last.card)}.`;
+        if (last.type === 'draw') return `${name(last.actor)} drew a card.`;
+        if (last.type === 'pass') return `${name(last.actor)} passed.`;
+        return `${matchTurnText(state)}`;
+      case 'memory':
+        if (!last) return 'Flip a card to start the hunt.';
+        return `${name(last.actor)} flipped card ${Number(last.index) + 1}.`;
+      case 'tictactoe':
+        if (!last) return 'X moves first. Choose an empty cell.';
+        return `${name(last.actor)} claimed cell ${Number(last.index) + 1}.`;
+      case 'mancala':
+        if (!last) return 'Choose one of your non-empty pits.';
+        return `${name(last.actor)} sowed pit ${Number(last.pit) + 1}.`;
+      case 'gofish':
+        if (!last) return 'Choose a rank you hold, then pick a player.';
+        if (last.got) return `${name(last.actor)} took ${last.got} × ${last.rank} from ${name(last.target)}.`;
+        return `${name(last.actor)} asked ${name(last.target)} for ${last.rank} and went fishing.`;
+      case 'dots':
+        if (!last) return 'Draw one line between two dots.';
+        return `${name(last.actor)} drew a ${last.orientation === 'h' ? 'horizontal' : 'vertical'} line${last.claimed ? ` and completed ${last.claimed} box${last.claimed === 1 ? '' : 'es'}` : ''}.`;
+      case 'nim':
+        if (!last) return 'Take one to three stones from a single pile.';
+        return `${name(last.actor)} took ${last.count} stone${last.count === 1 ? '' : 's'} from pile ${Number(last.pile) + 1}.`;
+      default:
+        return matchTurnText(state);
+    }
+  }
+
+  function leadResult(title, detail, diff, factor = 5) {
+    return { title, detail, percent: clamp(50 + Math.max(0, diff) * factor, 50, 94) };
+  }
+
+  function matchLeader(state) {
+    const local = localActor();
+    const other = opponentActor();
+    switch (state.game) {
+      case 'chess': {
+        const white = chessMaterial(state, 'w');
+        const black = chessMaterial(state, 'b');
+        const diff = white - black;
+        if (!diff) return { title: 'Material level', detail: 'No material advantage yet.', percent: 50 };
+        return leadResult(`${diff > 0 ? 'White' : 'Black'} +${chessValueLabel(Math.abs(diff))}`, `${chessValueLabel(white)} vs ${chessValueLabel(black)} in captured material.`, Math.abs(diff), 0.05);
+      }
+      case 'connect4': {
+        const one = (state.board || []).filter((cell) => cell === 1).length;
+        const two = (state.board || []).filter((cell) => cell === 2).length;
+        if (one === two) return { title: 'Discs level', detail: `${one}–${two} discs on the board.`, percent: 50 };
+        const leader = one > two ? actorName(actorFor('host')) : actorName(actorFor('guest'));
+        return leadResult(`${leader} +${Math.abs(one - two)} disc${Math.abs(one - two) === 1 ? '' : 's'}`, `${one}–${two} discs on the board.`, Math.abs(one - two), 4);
+      }
+      case 'battleship': {
+        const hits = (actor) => (state.shots?.[actor] || []).filter((cell) => (state.fleets?.[actor === 1 ? 2 : 1] || []).includes(cell)).length;
+        const one = hits(1), two = hits(2);
+        if (one === two) return { title: 'Hits level', detail: `${one}–${two} hits each.`, percent: 50 };
+        return leadResult(`${actorName(one > two ? 1 : 2)} +${Math.abs(one - two)} hit${Math.abs(one - two) === 1 ? '' : 's'}`, `${one}–${two} hits each.`, Math.abs(one - two), 5);
+      }
+      case 'uno': {
+        const actors = actorsFor(state);
+        const values = actors.map((actor) => ({ actor, value: (state.hands?.[actor] || []).length })).sort((a, b) => a.value - b.value);
+        if (values.length < 2 || values[0].value === values[1].value) return { title: 'Cards level', detail: 'The table is still tight.', percent: 50 };
+        const diff = values[1].value - values[0].value;
+        return leadResult(`${actorName(values[0].actor)} ${diff} fewer card${diff === 1 ? '' : 's'}`, `${values.map((entry) => `${actorName(entry.actor)} ${entry.value}`).join(' · ')} cards.`, diff, 5);
+      }
+      case 'checkers': {
+        const one = (state.board || []).filter((piece) => checkersActor(piece) === 1).length;
+        const two = (state.board || []).filter((piece) => checkersActor(piece) === 2).length;
+        if (one === two) return { title: 'Pieces level', detail: `${one}–${two} pieces on the board.`, percent: 50 };
+        return leadResult(`${actorName(one > two ? 1 : 2)} +${Math.abs(one - two)} piece${Math.abs(one - two) === 1 ? '' : 's'}`, `${one}–${two} pieces on the board.`, Math.abs(one - two), 4);
+      }
+      case 'reversi': {
+        const one = (state.board || []).filter((cell) => cell === 1).length;
+        const two = (state.board || []).filter((cell) => cell === 2).length;
+        if (one === two) return { title: 'Discs level', detail: `${one}–${two} discs on the board.`, percent: 50 };
+        return leadResult(`${actorName(one > two ? 1 : 2)} +${Math.abs(one - two)} disc${Math.abs(one - two) === 1 ? '' : 's'}`, `${one}–${two} discs on the board.`, Math.abs(one - two), 3);
+      }
+      case 'dominoes': {
+        const values = actorsFor(state).map((actor) => ({ actor, value: dominoHandPips(state.hands?.[actor] || []) })).sort((a, b) => a.value - b.value);
+        if (values.length < 2 || values[0].value === values[1].value) return { title: 'Pips level', detail: `${values.map((entry) => `${actorName(entry.actor)} ${entry.value}`).join(' · ')} pips.`, percent: 50 };
+        const diff = values[1].value - values[0].value;
+        return leadResult(`${actorName(values[0].actor)} ${diff} fewer pips`, `${values.map((entry) => `${actorName(entry.actor)} ${entry.value}`).join(' · ')} pips.`, diff, 2);
+      }
+      case 'blackjack': {
+        const hand = bjValue(state.hands?.[local] || []);
+        const dealer = state.dealerRevealed ? bjValue(state.dealer || []) : bjValue((state.dealer || []).slice(0, 1));
+        const result = state.results?.[local];
+        const dealerText = state.dealerRevealed ? `Dealer ${bjValue(state.dealer || [])}` : `Dealer shows ${dealer}`;
+        const you = S.isSpectator ? actorName(local) : 'You';
+        if (result === 'win') return { label: 'Table', title: `${you} beat${S.isSpectator ? 's' : ''} the house`, detail: `${dealerText} · ${you} ${hand}.`, percent: 78 };
+        if (result === 'loss') return { label: 'Table', title: 'The house takes it', detail: `${dealerText} · ${you} ${hand}.`, percent: 28 };
+        if (result === 'draw') return { label: 'Table', title: 'Push', detail: `${dealerText} · ${you} ${hand}.`, percent: 50 };
+        const entries = actorsFor(state).map((actor) => ({ actor, value: bjValue(state.hands?.[actor] || []) }));
+        const safe = entries.filter((entry) => entry.value <= 21);
+        const top = (safe.length ? safe : entries).slice().sort((a, b) => safe.length ? b.value - a.value : a.value - b.value)[0];
+        return { label: 'Table', title: `${actorName(top.actor)} ${top.value}`, detail: `${dealerText} · ${you} ${hand}.`, percent: 50 };
+      }
+      case 'eights': {
+        const values = actorsFor(state).map((actor) => ({ actor, value: (state.hands?.[actor] || []).length })).sort((a, b) => a.value - b.value);
+        if (values.length < 2 || values[0].value === values[1].value) return { title: 'Hands level', detail: `${values.map((entry) => `${actorName(entry.actor)} ${entry.value}`).join(' · ')} cards.`, percent: 50 };
+        const diff = values[1].value - values[0].value;
+        return leadResult(`${actorName(values[0].actor)} ${diff} fewer cards`, `${values.map((entry) => `${actorName(entry.actor)} ${entry.value}`).join(' · ')} cards.`, diff, 5);
+      }
+      case 'memory': {
+        const values = actorsFor(state).map((actor) => ({ actor, value: state.scores?.[actor] || 0 })).sort((a, b) => b.value - a.value);
+        if (values.length < 2 || values[0].value === values[1].value) return { title: 'Pairs level', detail: `${values.map((entry) => `${actorName(entry.actor)} ${entry.value}`).join(' · ')} pairs.`, percent: 50 };
+        const diff = values[0].value - values[1].value;
+        return leadResult(`${actorName(values[0].actor)} +${diff} pair${diff === 1 ? '' : 's'}`, `${values.map((entry) => `${actorName(entry.actor)} ${entry.value}`).join(' · ')} pairs.`, diff);
+      }
+      case 'tictactoe': {
+        const one = (state.board || []).filter((mark) => mark === 1).length;
+        const two = (state.board || []).filter((mark) => mark === 2).length;
+        return { label: 'Marks', title: state.winner ? `${actorName(state.winner)} wins` : `${one}–${two} marks`, detail: `${9 - one - two} squares still open.`, percent: state.winner ? 82 : 50 };
+      }
+      case 'mancala': {
+        const one = state.board?.[6] || 0;
+        const two = state.board?.[13] || 0;
+        if (one === two) return { title: 'Stores level', detail: `${one}–${two} stones banked.`, percent: 50 };
+        return leadResult(`${actorName(one > two ? local : other)} +${Math.abs(one - two)} stones`, `${one}–${two} stones in the stores.`, Math.abs(one - two), 3);
+      }
+      case 'gofish': {
+        const values = actorsFor(state).map((actor) => ({ actor, value: state.books?.[actor] || 0 })).sort((a, b) => b.value - a.value);
+        if (values.length < 2 || values[0].value === values[1].value) return { title: 'Books level', detail: `${values.map((entry) => `${actorName(entry.actor)} ${entry.value}`).join(' · ')} books.`, percent: 50 };
+        const diff = values[0].value - values[1].value;
+        return leadResult(`${actorName(values[0].actor)} +${diff} book${diff === 1 ? '' : 's'}`, `${values.map((entry) => `${actorName(entry.actor)} ${entry.value}`).join(' · ')} books.`, diff);
+      }
+      case 'dots': {
+        const scores = dotsScores(state);
+        const one = scores[local] || 0, two = scores[other] || 0;
+        if (one === two) return { title: 'Boxes level', detail: `${one}–${two} boxes claimed.`, percent: 50 };
+        return leadResult(`${actorName(one > two ? local : other)} +${Math.abs(one - two)} box${Math.abs(one - two) === 1 ? '' : 'es'}`, `${one}–${two} boxes claimed.`, Math.abs(one - two), 4);
+      }
+      case 'nim': {
+        const stones = (state.piles || []).reduce((sum, pile) => sum + pile, 0);
+        return { label: 'Piles', title: `${stones} stones left`, detail: `Piles ${(state.piles || []).join(' · ')}.`, percent: 50 };
+      }
+      default:
+        return { title: 'Match live', detail: 'Stats update as the table plays.', percent: 50 };
+    }
+  }
+
+  function sideMetric(label, value, note = '') {
+    return `<div class="qq-side-metric"><span>${esc(label)}</span><strong>${esc(value)}</strong>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+  }
+
+  function matchMetrics(state) {
+    const local = localActor();
+    const other = opponentActor();
+    const moved = matchPly(state);
+    let metrics = [];
+    switch (state.game) {
+      case 'connect4':
+        metrics = [
+          ['Moves', String(moved)],
+          ['Discs', String((state.board || []).filter(Boolean).length)],
+          ['Open columns', String(7 - (state.board || []).slice(0, 7).filter(Boolean).length)]
+        ];
+        break;
+      case 'battleship': {
+        const hits = (actor) => (state.shots?.[actor] || []).filter((cell) => (state.fleets?.[actor === 1 ? 2 : 1] || []).includes(cell)).length;
+        const ships = Object.values(state.fleets || {}).flat();
+        const fired = new Set([...(state.shots?.[1] || []), ...(state.shots?.[2] || [])]);
+        metrics = [
+          ['Hits', `${hits(1)}–${hits(2)}`],
+          ['Shots', `${(state.shots?.[1] || []).length}–${(state.shots?.[2] || []).length}`],
+          ['Ship cells', String(ships.filter((cell) => !fired.has(cell)).length), 'afloat'],
+          ['Phase', state.phase === 'placing' ? 'Deploying' : 'Battle']
+        ];
+        break;
+      }
+      case 'uno': {
+        const cards = Object.values(state.hands || {}).reduce((sum, hand) => sum + hand.length, 0);
+        metrics = [
+          ['Cards', String(cards)],
+          ['Draw pile', String((state.deck || []).length)],
+          ['Discard', String((state.discard || []).length)],
+          ['Colour', String({ r: 'Red', y: 'Yellow', g: 'Green', b: 'Blue' }[state.color] || state.color || '').toUpperCase()]
+        ];
+        break;
+      }
+      case 'chess': {
+        const captured = SIDE_ORDER.reduce((sum, piece) => sum + chessCaptured(state, 'w')[piece] + chessCaptured(state, 'b')[piece], 0);
+        metrics = [
+          ['Half-moves', String(moved)],
+          ['Pieces', String((state.board || []).filter(Boolean).length)],
+          ['Captured', String(captured)],
+          ['Check', state.check ? 'Yes' : 'No']
+        ];
+        break;
+      }
+      case 'checkers': {
+        const one = (state.board || []).filter((piece) => checkersActor(piece) === 1).length;
+        const two = (state.board || []).filter((piece) => checkersActor(piece) === 2).length;
+        const kings = (state.board || []).filter((piece) => checkersKing(piece)).length;
+        metrics = [['Pieces', `${one}–${two}`], ['Kings', String(kings)], ['No-capture', String(state.noCapture || 0)], ['Moves', String(moved)]];
+        break;
+      }
+      case 'reversi': {
+        const one = (state.board || []).filter((cell) => cell === 1).length;
+        const two = (state.board || []).filter((cell) => cell === 2).length;
+        metrics = [['Discs', `${one}–${two}`], ['Empty', String((state.board || []).filter((cell) => !cell).length)], ['Flipped', String(state.last?.flips?.length || 0)], ['Moves', String(moved)]];
+        break;
+      }
+      case 'dominoes':
+        metrics = [['Tiles played', String((state.board || []).length)], ['Boneyard', String((state.boneyard || []).length)], ['Open ends', `${state.ends?.left ?? '–'} / ${state.ends?.right ?? '–'}`], [S.isSpectator ? `${actorName(local)} hand` : 'Your hand', String((state.hands?.[local] || []).length)]];
+        break;
+      case 'blackjack':
+        metrics = [[S.isSpectator ? `${actorName(local)} hand` : 'Your hand', String(bjValue(state.hands?.[local] || []))], ['Dealer', state.dealerRevealed ? String(bjValue(state.dealer || [])) : 'Hidden'], ['Shoe', String((state.deck || []).length)], ['Seats', String(state.players || 2)]];
+        break;
+      case 'eights':
+        metrics = [[S.isSpectator ? `${actorName(local)} hand` : 'Your hand', String((state.hands?.[local] || []).length)], ['Draw pile', String((state.deck || []).length)], ['Table', String(state.suit || '').toUpperCase()], ['Discard', String((state.discard || []).length)]];
+        break;
+      case 'memory':
+        metrics = [[S.isSpectator ? `${actorName(local)} pairs` : 'Your pairs', String(state.scores?.[local] || 0)], ['Cards left', String((state.matched || []).filter((matched) => !matched).length)], ['Seen', String((state.seen || []).filter(Boolean).length)], ['Moves', String(moved)]];
+        break;
+      case 'tictactoe': {
+        const one = (state.board || []).filter((mark) => mark === 1).length;
+        const two = (state.board || []).filter((mark) => mark === 2).length;
+        metrics = [['Marks', `${one}–${two}`], ['Open cells', String(9 - one - two)], ['Moves', String(moved)]];
+        break;
+      }
+      case 'mancala': {
+        const pits = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12];
+        const stones = pits.reduce((sum, pit) => sum + (state.board?.[pit] || 0), 0);
+        metrics = [['Stores', `${state.board?.[6] || 0}–${state.board?.[13] || 0}`], ['Stones in pits', String(stones)], ['Pits with stones', String(pits.filter((pit) => state.board?.[pit]).length)], ['Moves', String(moved)]];
+        break;
+      }
+      case 'gofish':
+        metrics = [[S.isSpectator ? `${actorName(local)} books` : 'Your books', String(state.books?.[local] || 0)], ['Cards in hands', String(Object.values(state.hands || {}).reduce((sum, hand) => sum + hand.length, 0))], ['Deck', String((state.deck || []).length)], ['Moves', String(moved)]];
+        break;
+      case 'dots': {
+        const scores = dotsScores(state);
+        const linesLeft = (state.h || []).filter((line) => !line).length + (state.v || []).filter((line) => !line).length;
+        metrics = [['Boxes', `${scores[1] || 0}–${scores[2] || 0}`], ['Lines left', String(linesLeft)], ['Last claim', String(state.last?.claimed || 0)], ['Moves', String(moved)]];
+        break;
+      }
+      case 'nim':
+        metrics = [['Stones left', String((state.piles || []).reduce((sum, pile) => sum + pile, 0))], ['Piles', (state.piles || []).join(' · ')], ['Last take', state.last ? `${state.last.count} from ${Number(state.last.pile) + 1}` : '—'], ['Moves', String(moved)]];
+        break;
+      default:
+        metrics = [['Moves', String(moved)]];
+    }
+    return metrics.map(([label, value, note]) => sideMetric(label, value, note)).join('');
+  }
+
+  function chessSideMarkup(state) {
+    const whiteValue = chessMaterial(state, 'w');
+    const blackValue = chessMaterial(state, 'b');
+    const whiteCounts = chessCounts(state, 'w');
+    const blackCounts = chessCounts(state, 'b');
+    const history = Array.isArray(state.history) ? state.history : [];
+    const grouped = [];
+    for (let index = 0; index < history.length; index += 2) {
+      grouped.push({ number: index / 2 + 1, white: history[index], black: history[index + 1] });
+    }
+    const visible = grouped.slice(-50);
+    const moves = visible.map((row, index) => `<li class="qq-move-row${index === visible.length - 1 ? ' current' : ''}"><span>${row.number}.</span><b>${esc(row.white?.san || '')}</b><b>${esc(row.black?.san || '')}</b></li>`).join('');
+    const rows = ['k', 'p', 'n', 'b', 'r', 'q'].map((piece) => `<div class="qq-piece-row"><span>${piece.toUpperCase()}</span><b>${whiteCounts[piece]}</b><b>${blackCounts[piece]}</b></div>`).join('');
+    return `
+      <section class="qq-side-section">
+        <div class="qq-side-section-head"><span>Moves</span><small>${history.length} ply</small></div>
+        ${moves ? `<div class="qq-move-scroll"><ol class="qq-move-list" aria-label="Move list">${moves}</ol></div>` : '<p class="qq-move-empty">No moves yet. White to move.</p>'}
+      </section>
+      <section class="qq-side-section">
+        <div class="qq-side-section-head"><span>Captured</span><small>material taken</small></div>
+        <div class="qq-captured-row"><span>White</span><div class="qq-captured-pieces">${chessCapturedMarkup(state, 'w')}</div><strong>${chessValueLabel(whiteValue)}</strong></div>
+        <div class="qq-captured-row"><span>Black</span><div class="qq-captured-pieces">${chessCapturedMarkup(state, 'b')}</div><strong>${chessValueLabel(blackValue)}</strong></div>
+      </section>
+      <section class="qq-side-section">
+        <div class="qq-side-section-head"><span>On the board</span><small>White / Black</small></div>
+        <div class="qq-piece-table"><div class="qq-piece-row head"><span>Piece</span><b>W</b><b>B</b></div>${rows}</div>
+      </section>`;
+  }
+
+  function actionLogMarkup(state) {
+    const entries = Array.isArray(state.actionLog) ? state.actionLog.slice(-9) : [];
+    if (!entries.length) return `<section class="qq-side-section"><div class="qq-side-section-head"><span>Action log</span><small>No actions yet</small></div><p class="qq-move-empty">The first move will appear here.</p></section>`;
+    const total = Math.max(matchPly(state), entries.length);
+    const start = Math.max(1, total - entries.length + 1);
+    return `<section class="qq-side-section">
+      <div class="qq-side-section-head"><span>Action log</span><small>${entries.length} of ${total}</small></div>
+      <div class="qq-move-scroll"><ol class="qq-action-log" aria-label="Action log">${entries.map((entry, index) => `<li class="${index === entries.length - 1 ? 'current' : ''}"><span>${start + index}</span><b>${esc(entry)}</b></li>`).join('')}</ol></div>
+    </section>`;
+  }
+
+  function matchSideView(state) {
+    const leader = matchLeader(state);
+    const actors = actorsFor(state);
+    const local = localActor();
+    const ordered = S.isSpectator ? actors : [local, ...actors.filter((actor) => actor !== local)];
+    const players = ordered.map((actor) => {
+      const active = state.turn === actor && !isEnded(state) && !S.match?.aborted;
+      return `<div class="qq-side-player${active ? ' active' : ''}${!S.isSpectator && actor === local ? ' local' : ''}">
+        <span class="qq-avatar">${esc(initial(actorName(actor)))}</span>
+        <span class="qq-side-person"><strong class="qq-side-name">${esc(sideName(actor))}</strong><small>${esc(actorRole(actor, state))} · ${actorRating(actor)}</small></span>
+        <span class="qq-side-value">${esc(matchPlayerValue(actor, state))}</span>
+      </div>`;
+    }).join('');
+    const progress = state.game === 'chess' ? `Move ${Math.max(1, Math.ceil(matchPly(state) / 2))}` : matchPly(state) ? `Action ${matchPly(state)}` : 'Ready';
+    const badge = S.isSpectator ? 'Spectating' : S.match?.ranked ? 'Ranked' : 'Casual';
+    return `<aside class="qq-match-side" aria-label="Match statistics">
+      <div class="qq-side-head"><div><span>Match stats</span><strong>${progress}</strong></div><span class="qq-side-badge">${badge}</span></div>
+      <div class="qq-side-turn">${esc(matchTurnText(state))}</div>
+      <div class="qq-side-roster">${players}</div>
+      <div class="qq-advantage">
+        <div class="qq-advantage-head"><span>${esc(leader.label || 'Advantage')}</span><strong>${esc(leader.title)}</strong></div>
+        <div class="qq-side-bar"><span style="width:${Math.round(leader.percent)}%"></span></div>
+        <small>${esc(leader.detail)}</small>
+      </div>
+      <section class="qq-side-section">
+        <div class="qq-side-section-head"><span>At a glance</span><small>${esc(gameLabel())}</small></div>
+        <div class="qq-side-metrics">${matchMetrics(state)}</div>
+      </section>
+      ${state.game === 'chess' ? chessSideMarkup(state) : actionLogMarkup(state)}
+    </aside>`;
+  }
+
   function chessView(state) {
     const local = localActor();
-    const myMove = state.turn === local && state.status === 'active' && !S.match.aborted;
+    const myMove = state.turn === local && state.status === 'active' && !S.match.aborted && !S.isSpectator;
     const selected = S.chessFrom;
     const targets = selected != null ? chessMoves(state, selected, true) : [];
     const order = local === 'b' ? [...Array(64).keys()].reverse() : [...Array(64).keys()];
@@ -2774,12 +3304,13 @@
       return `<button type="button" class="qq-chess-sq ${light ? 'light' : 'dark'}${selected === index ? ' selected' : ''}${last ? ' last' : ''}" data-qq-square="${index}" ${(!myMove || (!piece && !target)) ? 'disabled' : ''} aria-label="${piece ? `${CHESS_GLYPH[piece]} ${chessSquareName(index)}` : chessSquareName(index)}">${piece ? `<span class="piece ${chessColor(piece) === 'w' ? 'white' : 'black'}">${CHESS_GLYPH[piece]}</span>` : ''}${target ? `<span class="target${piece ? ' capture' : ''}"></span>` : ''}</button>`;
     }).join('');
     const status = state.status === 'checkmate' ? `Checkmate · ${state.winner === 'w' ? 'White' : 'Black'} wins` : state.status === 'stalemate' ? 'Stalemate' : state.status === 'draw' ? 'Draw' : state.check ? `${state.turn === 'w' ? 'White' : 'Black'} is in check` : `${state.turn === 'w' ? 'White' : 'Black'} to move`;
-    return `<div class="qq-chess-board">${cells}</div><div class="qq-chess-status"><strong>${status}</strong><span>${local === 'w' ? 'You are White' : 'You are Black'}</span></div><p class="qq-board-help">${GAME_META.chess.help}</p>`;
+    const sideLabel = S.isSpectator ? `Spectating · ${local === 'w' ? 'White' : 'Black'} side` : local === 'w' ? 'You are White' : 'You are Black';
+    return `<div class="qq-chess-board">${cells}</div><div class="qq-chess-status"><strong>${status}</strong><span>${sideLabel}</span></div><p class="qq-board-help">${GAME_META.chess.help}</p>`;
   }
 
   function connect4View(state) {
     const local = localActor();
-    const canAct = state.turn === local && !state.winner && !state.draw && !S.match.aborted;
+    const canAct = state.turn === local && !state.winner && !state.draw && !S.match.aborted && !S.isSpectator;
     let cells = '';
     for (let row = 0; row < 6; row += 1) {
       for (let col = 0; col < 7; col += 1) {
@@ -2789,7 +3320,7 @@
         cells += `<button type="button" class="qq-c4-slot${owner ? ` p${owner}` : ''}${state.winLine.includes(index) ? ' win' : ''}" data-qq-c4="${col}" ${(!canAct || full || owner) ? 'disabled' : ''} aria-label="Column ${col + 1}"></button>`;
       }
     }
-    return `<div class="qq-c4">${cells}</div><p class="qq-board-help">You are ${local === 1 ? 'violet' : 'gold'}. ${GAME_META.connect4.help}</p>`;
+    return `<div class="qq-c4">${cells}</div><p class="qq-board-help">${S.isSpectator ? 'Spectating — both seats are read-only.' : `You are ${local === 1 ? 'violet' : 'gold'}.`} ${GAME_META.connect4.help}</p>`;
   }
 
   function battleshipGrid(state, who, enemy) {
@@ -2805,7 +3336,7 @@
         const hit = shot && fleet.includes(index);
         const miss = shot && !hit;
         const reveal = isEnded() && fleet.includes(index);
-        const canShoot = state.phase === 'battle' && state.turn === local && !state.winner && !shot && !S.match.aborted;
+        const canShoot = state.phase === 'battle' && state.turn === local && !state.winner && !shot && !S.match.aborted && !S.isSpectator;
         cells += `<button type="button" class="qq-bs-cell${hit || reveal ? ' ship' : ''}${hit ? ' hit' : ''}${miss ? ' miss' : ''}" data-qq-bs-shot="${index}" ${canShoot ? '' : 'disabled'} aria-label="${chessSquareName(index)}${hit ? ' hit' : miss ? ' miss' : ''}"></button>`;
       } else {
         const ship = fleet.includes(index);
@@ -2823,19 +3354,21 @@
     const placing = state.phase === 'placing';
     const ready = state.ready[local];
     const otherReady = state.ready[opponentActor()];
+    const watching = S.isSpectator;
+    const fleetTitle = watching ? `${esc(actorName(local))}'s fleet` : 'Your fleet';
     return `<div class="qq-fleets">
-      <section class="qq-fleet"><h4>Your fleet <small>${placing ? 'Deploy, then ready up' : 'Your waters'}</small></h4>${battleshipGrid(state, local, false)}</section>
-      ${placing ? `<section class="qq-fleet"><h4>Opponent <small>${otherReady ? 'Ready' : 'Waiting…'}</small></h4><div class="qq-empty" style="min-height:190px"><span>${icon('radar')}</span><p>Opponent waters stay hidden until the battle begins.</p></div></section>` : `<section class="qq-fleet"><h4>${esc(actorName(opponentActor()))}'s waters <small>${state.shots[local].length} shots</small></h4>${battleshipGrid(state, local, true)}</section>`}
+      <section class="qq-fleet"><h4>${fleetTitle} <small>${placing ? 'Deploy, then ready up' : watching ? 'Watched waters' : 'Your waters'}</small></h4>${battleshipGrid(state, local, false)}</section>
+      ${placing ? `<section class="qq-fleet"><h4>${watching ? 'Other fleet' : 'Opponent'} <small>${otherReady ? 'Ready' : 'Waiting…'}</small></h4><div class="qq-empty" style="min-height:190px"><span>${icon('radar')}</span><p>Opponent waters stay hidden until the battle begins.</p></div></section>` : `<section class="qq-fleet"><h4>${esc(actorName(opponentActor()))}'s waters <small>${state.shots[local].length} shots</small></h4>${battleshipGrid(state, local, true)}</section>`}
     </div>
-    ${placing ? `<div class="qq-bs-actions">${!ready ? `<button class="btn" type="button" data-qq-bs-redeploy>${icon('refresh-cw')} Redeploy</button><button class="btn primary" type="button" data-qq-bs-ready>${icon('check')} Ready</button>` : `<button class="btn" type="button" disabled>${icon('check')} Fleet ready</button>`}</div>` : ''}
-    <p class="qq-board-help">${placing ? 'Your ships are placed randomly. Redeploy if you want a different layout.' : GAME_META.battleship.help}</p>`;
+    ${placing && !watching ? `<div class="qq-bs-actions">${!ready ? `<button class="btn" type="button" data-qq-bs-redeploy>${icon('refresh-cw')} Redeploy</button><button class="btn primary" type="button" data-qq-bs-ready>${icon('check')} Ready</button>` : `<button class="btn" type="button" disabled>${icon('check')} Fleet ready</button>`}</div>` : ''}
+    <p class="qq-board-help">${placing ? (watching ? 'Fleets are being placed.' : 'Your ships are placed randomly. Redeploy if you want a different layout.') : GAME_META.battleship.help}</p>`;
   }
 
   function unoView(state) {
     const local = localActor();
     const hand = state.hands[local] || [];
     const top = state.discard[state.discard.length - 1];
-    const canAct = state.turn === local && !state.winner && !S.match.aborted;
+    const canAct = state.turn === local && !state.winner && !S.match.aborted && !S.isSpectator;
     const wildIndex = S.pendingWild;
     const opponents = actorsFor(state).filter((actor) => actor !== local).map((actor) => `<div class="qq-uno-opponent${state.turn === actor ? ' active' : ''}"><span class="qq-uno-mini-back">${state.hands[actor].length}</span><small>${esc(actorName(actor))}</small></div>`).join('');
     const colorPicker = wildIndex != null ? `<div class="qq-color-picker"><span>Choose a colour:</span>${UNO_COLORS.map((color) => `<button class="qq-color ${color}" type="button" data-qq-wild-color="${color}" aria-label="${color === 'r' ? 'Red' : color === 'y' ? 'Yellow' : color === 'g' ? 'Green' : 'Blue'}"></button>`).join('')}<button class="btn" type="button" data-qq-wild-cancel>Cancel</button></div>` : '';
@@ -2856,7 +3389,7 @@
 
   function checkersView(state) {
     const local = localActor();
-    const myMove = state.turn === local && !state.winner && !state.draw && !S.match.aborted;
+    const myMove = state.turn === local && !state.winner && !state.draw && !S.match.aborted && !S.isSpectator;
     const legal = myMove ? checkersLegalMoves(state, local) : [];
     const movable = new Set(legal.map((move) => move.from));
     const selected = S.checkersFrom;
@@ -2874,12 +3407,12 @@
     }).join('');
     const red = state.board.filter((piece) => checkersActor(piece) === 1).length;
     const black = state.board.filter((piece) => checkersActor(piece) === 2).length;
-    return `<div class="qq-checkers-board">${cells}</div><div class="qq-board-score"><span>Red ${red}</span><span>Black ${black}</span><span>${local === 1 ? 'You are Red' : 'You are Black'}</span></div><p class="qq-board-help">${GAME_META.checkers.help}</p>`;
+    return `<div class="qq-checkers-board">${cells}</div><div class="qq-board-score"><span>Red ${red}</span><span>Black ${black}</span><span>${S.isSpectator ? 'Spectating' : local === 1 ? 'You are Red' : 'You are Black'}</span></div><p class="qq-board-help">${GAME_META.checkers.help}</p>`;
   }
 
   function reversiView(state) {
     const local = localActor();
-    const myMove = state.turn === local && !state.winner && !state.draw && !S.match.aborted;
+    const myMove = state.turn === local && !state.winner && !state.draw && !S.match.aborted && !S.isSpectator;
     const moves = myMove ? reversiMoves(state, local) : [];
     const playable = new Map(moves.map((move) => [move.index, move]));
     const scores = reversiScores(state.board);
@@ -2892,7 +3425,7 @@
       return `<button type="button" class="qq-reversi-sq${owner ? ` owned p${owner}` : ''}${move ? ' playable' : ''}${last ? ' last' : ''}" data-qq-reversi-square="${index}" ${move ? '' : 'disabled'} aria-label="${owner ? (owner === 1 ? 'Violet' : 'Ivory') + ' disc' : move ? 'Play here' : 'Empty square'}">${owner ? `<span class="qq-reversi-disc p${owner}"></span>` : ''}</button>`;
     }).join('');
     const passNote = state.passed ? `<p class="qq-board-help">${esc(state.passName)} had no legal move and passes.</p>` : '';
-    return `<div class="qq-board-score"><span>You ${mine}</span><span>${esc(actorName(opponentActor()))} ${theirs}</span><span>${state.turn === 0 ? 'Final count' : `${mine + theirs} discs on the board`}</span></div>
+    return `<div class="qq-board-score"><span>${S.isSpectator ? esc(actorName(local)) : 'You'} ${mine}</span><span>${esc(actorName(opponentActor()))} ${theirs}</span><span>${state.turn === 0 ? 'Final count' : `${mine + theirs} discs on the board`}</span></div>
       <div class="qq-reversi-board">${cells}</div>${passNote}<p class="qq-board-help">${GAME_META.reversi.help}</p>`;
   }
 
@@ -2910,7 +3443,7 @@
     const hand = state.hands[local] || [];
     const moves = dominoLegalMoves(state, local);
     const playable = new Map(moves.map((move) => [move.index, move.sides]));
-    const canAct = state.turn === local && !state.winner && !state.draw && !S.match.aborted;
+    const canAct = state.turn === local && !state.winner && !state.draw && !S.match.aborted && !S.isSpectator;
     const board = state.board.length ? state.board.map((tile) => dominoTileMarkup(tile)).join('') : '<span class="qq-domino-empty">Match a tile to open the line.</span>';
     const opponents = actorsFor(state).filter((actor) => actor !== local).map((actor) => `<span class="qq-domino-opponent${state.turn === actor ? ' active' : ''}"><strong>${state.hands[actor].length}</strong><small>${esc(actorName(actor))}</small></span>`).join('');
     const pick = S.dominoPick && playable.get(S.dominoPick.index) ? S.dominoPick : null;
@@ -2950,18 +3483,20 @@
       const active = state.turn === actor && state.status !== 'done';
       const tag = state.done[actor] ? score > 21 ? 'Bust' : 'Stood' : active ? 'Playing' : 'Waiting';
       return `<section class="qq-bj-seat${actor === local ? ' local' : ''}${active ? ' active' : ''}${result ? ` ${result}` : ''}">
-        <div class="qq-bj-seat-head"><strong>${esc(actorName(actor))}${actor === local ? ' (you)' : ''}</strong><span>${score} · ${tag}${result ? ` · ${result === 'draw' ? 'push' : result}` : ''}</span></div>
+        <div class="qq-bj-seat-head"><strong>${esc(actorName(actor))}${!S.isSpectator && actor === local ? ' (you)' : ''}</strong><span>${score} · ${tag}${result ? ` · ${result === 'draw' ? 'push' : result}` : ''}</span></div>
         <div class="qq-card-row">${hand.map((card) => cardMarkup(card)).join('')}</div>
       </section>`;
     }).join('');
-    const actions = state.status === 'active' && state.turn === local
+    const actions = state.status === 'active' && state.turn === local && !S.isSpectator
       ? `<div class="qq-bj-actions"><button class="btn" type="button" data-qq-bj-hit>${icon('plus')} Hit</button><button class="btn primary" type="button" data-qq-bj-stand>${icon('check')} Stand</button></div>`
       : state.status === 'active' ? `<p class="qq-turn-note">Waiting for ${esc(actorName(state.turn))}.</p>` : '';
+    const seatName = S.isSpectator ? esc(actorName(local)) : 'You';
+    const outcomeTitle = localResult === 'win' ? `${seatName} beat${S.isSpectator ? 's' : ''} the house` : localResult === 'loss' ? (S.isSpectator ? `${seatName} lost to the house` : 'The house takes it') : S.isSpectator ? 'Push' : 'Push — your stake returns';
     return `<div class="qq-blackjack">
       <div class="qq-bj-dealer"><div class="qq-bj-dealer-label"><span>Dealer</span><strong>${reveal ? bjValue(state.dealer) : `${bjValue([state.dealer[0]])} + ?`}</strong></div><div class="qq-card-row">${dealerCards}</div></div>
       <div class="qq-bj-seats">${seats}</div>
       ${actions}
-      ${state.status === 'done' ? `<div class="qq-bj-outcome ${localResult || 'draw'}"><strong>${localResult === 'win' ? 'You beat the house' : localResult === 'loss' ? 'The house takes it' : 'Push — your stake returns'}</strong><span>Dealer ${bjValue(state.dealer)}</span></div>` : ''}
+      ${state.status === 'done' ? `<div class="qq-bj-outcome ${localResult || 'draw'}"><strong>${outcomeTitle}</strong><span>Dealer ${bjValue(state.dealer)}</span></div>` : ''}
       <p class="qq-board-help">${GAME_META.blackjack.help}</p>
     </div>`;
   }
@@ -3010,19 +3545,32 @@
   function tictactoeView(state) {
     const local = localActor();
     const canAct = myTurn() && !state.winner && !state.draw;
+    const watching = S.isSpectator;
     const marks = state.board.map((mark, index) => {
       const disabled = !canAct || !!mark;
       return `<button class="qq-ttt-cell${mark ? ` mark-${mark}` : ''}${state.winLine.includes(index) ? ' win' : ''}" type="button" data-qq-ttt="${index}" ${disabled ? 'disabled' : ''} aria-label="Cell ${index + 1}${mark ? `, ${mark === 1 ? 'X' : 'O'}` : ''}">${mark ? (mark === 1 ? 'X' : 'O') : ''}</button>`;
     }).join('');
-    return `<div class="qq-ttt"><div class="qq-ttt-board">${marks}</div><div class="qq-ttt-meta"><span>You are <strong>${local === 1 ? 'X' : 'O'}</strong></span><span>${state.winner ? `${state.winner === local ? 'You win' : 'You lose'}` : state.draw ? 'Draw' : canAct ? 'Your move' : `Waiting for ${esc(actorName(state.turn))}`}</span></div><p class="qq-board-help">${GAME_META.tictactoe.help}</p></div>`;
+    const role = watching ? 'Spectating' : `You are <strong>${local === 1 ? 'X' : 'O'}</strong>`;
+    const result = state.winner ? (watching ? `${esc(actorName(state.winner))} wins` : state.winner === local ? 'You win' : 'You lose') : state.draw ? 'Draw' : canAct ? 'Your move' : `Waiting for ${esc(actorName(state.turn))}`;
+    return `<div class="qq-ttt"><div class="qq-ttt-board">${marks}</div><div class="qq-ttt-meta"><span>${role}</span><span>${result}</span></div><p class="qq-board-help">${GAME_META.tictactoe.help}</p></div>`;
   }
 
   function mancalaView(state) {
     const local = localActor();
     const canAct = myTurn() && state.status !== 'done';
     const storeOne = state.board[6], storeTwo = state.board[13];
-    const pits = (actor) => mancalaPits(actor).map((pit) => `<button class="qq-mancala-pit${state.last?.last === pit ? ' last' : ''}" type="button" data-qq-mancala="${pit}" ${canAct && actor === local && state.board[pit] ? '' : 'disabled'} aria-label="${actor === local ? 'Your' : 'Opponent'} pit ${mancalaPits(actor).indexOf(pit) + 1}, ${state.board[pit]} stones"><b>${state.board[pit]}</b><small>${actor === local ? 'you' : actorName(actor)}</small></button>`).join('');
-    return `<div class="qq-mancala"><div class="qq-mancala-board"><div class="qq-mancala-store ${local === 2 ? 'mine' : ''}"><span>${esc(actorName(2))}</span><b>${storeTwo}</b></div><div class="qq-mancala-field"><div class="qq-mancala-row">${mancalaPits(2).slice().reverse().map((pit) => `<button class="qq-mancala-pit${state.last?.last === pit ? ' last' : ''}" type="button" data-qq-mancala="${pit}" ${canAct && local === 2 && state.board[pit] ? '' : 'disabled'} aria-label="${local === 2 ? 'Your' : 'Opponent'} pit, ${state.board[pit]} stones"><b>${state.board[pit]}</b>${local === 2 ? '<small>you</small>' : ''}</button>`).join('')}</div><div class="qq-mancala-row">${mancalaPits(1).map((pit) => `<button class="qq-mancala-pit${state.last?.last === pit ? ' last' : ''}" type="button" data-qq-mancala="${pit}" ${canAct && local === 1 && state.board[pit] ? '' : 'disabled'} aria-label="Your pit ${pit + 1}, ${state.board[pit]} stones"><b>${state.board[pit]}</b><small>${local === 1 ? 'you' : esc(actorName(1))}</small></button>`).join('')}</div></div><div class="qq-mancala-store ${local === 1 ? 'mine' : ''}"><span>${esc(actorName(1))}</span><b>${storeOne}</b></div></div><div class="qq-mancala-meta"><span>${state.status === 'done' ? state.winner ? `${state.winner === local ? 'You win' : 'You lose'} · ${storeOne}–${storeTwo}` : `Draw · ${storeOne}–${storeTwo}` : canAct ? 'Choose one of your pits.' : `Waiting for ${esc(actorName(state.turn))}.`}</span></div><p class="qq-board-help">${GAME_META.mancala.help}</p></div>`;
+    const watching = S.isSpectator;
+    const pitButton = (actor, pit, index) => {
+      const label = watching ? `${actorName(actor)} pit ${index + 1}` : `${actor === local ? 'Your' : 'Opponent'} pit ${index + 1}`;
+      const owner = watching ? actorName(actor) : actor === local ? 'you' : actorName(actor);
+      return `<button class="qq-mancala-pit${state.last?.last === pit ? ' last' : ''}" type="button" data-qq-mancala="${pit}" ${canAct && actor === local && state.board[pit] ? '' : 'disabled'} aria-label="${esc(label)}, ${state.board[pit]} stones"><b>${state.board[pit]}</b><small>${esc(owner)}</small></button>`;
+    };
+    const outcome = state.status === 'done'
+      ? state.winner
+        ? `${watching ? `${esc(actorName(state.winner))} wins` : state.winner === local ? 'You win' : 'You lose'} · ${storeOne}–${storeTwo}`
+        : `Draw · ${storeOne}–${storeTwo}`
+      : canAct ? 'Choose one of your pits.' : `Waiting for ${esc(actorName(state.turn))}.`;
+    return `<div class="qq-mancala"><div class="qq-mancala-board"><div class="qq-mancala-store ${local === 2 ? 'mine' : ''}"><span>${esc(actorName(2))}</span><b>${storeTwo}</b></div><div class="qq-mancala-field"><div class="qq-mancala-row">${mancalaPits(2).slice().reverse().map((pit, index) => pitButton(2, pit, index)).join('')}</div><div class="qq-mancala-row">${mancalaPits(1).map((pit, index) => pitButton(1, pit, index)).join('')}</div></div><div class="qq-mancala-store ${local === 1 ? 'mine' : ''}"><span>${esc(actorName(1))}</span><b>${storeOne}</b></div></div><div class="qq-mancala-meta"><span>${outcome}</span></div><p class="qq-board-help">${GAME_META.mancala.help}</p></div>`;
   }
 
   function gofishView(state) {
@@ -3038,9 +3586,9 @@
       return `<button type="button" class="qq-fish-rank${selected === rank ? ' selected' : ''}" data-qq-fish-rank="${rank}" ${canAct ? '' : 'disabled'}><b>${rank}</b><small>${count}</small></button>`;
     }).join('');
     const needTarget = selected && !target;
-    const last = state.last ? (state.last.got ? `${actorName(state.last.actor)} took ${state.last.got} ${state.last.rank}${state.last.got === 1 ? '' : 's'} from ${actorName(state.last.target)}.` : `${actorName(state.last.actor)} asked ${actorName(state.last.target)} for ${state.last.rank}${state.last.drew ? ' and went fishing.' : '.'}`) : 'Choose a rank you hold, then choose who to ask.';
+    const last = state.last ? (state.last.got ? `${actorName(state.last.actor)} took ${state.last.got} × ${state.last.rank} from ${actorName(state.last.target)}.` : `${actorName(state.last.actor)} asked ${actorName(state.last.target)} for ${state.last.rank}${state.last.drew ? ' and went fishing.' : '.'}`) : 'Choose a rank you hold, then choose who to ask.';
     return `<div class="qq-fish">
-      <div class="qq-fish-score"><span>Your books <b>${state.books[local] || 0}</b></span><span>Deck <b>${state.deck.length}</b></span><span>${canAct ? 'Your turn' : state.status === 'done' ? 'Final books' : `Waiting for ${esc(actorName(state.turn))}`}</span></div>
+      <div class="qq-fish-score"><span>${S.isSpectator ? esc(actorName(local)) : 'Your'} books <b>${state.books[local] || 0}</b></span><span>Deck <b>${state.deck.length}</b></span><span>${canAct ? 'Your turn' : state.status === 'done' ? 'Final books' : `Waiting for ${esc(actorName(state.turn))}`}</span></div>
       <div class="qq-fish-opponents">${opponents}</div>
       <div class="qq-fish-panel"><span class="qq-fish-label">Ask for a rank</span><div class="qq-fish-hand">${rankButtons || '<span class="qq-fish-none">No cards in hand.</span>'}</div></div>
       <div class="qq-fish-ask"><span>${selected ? `Ask for <strong>${selected}</strong>` : 'Pick a rank first'} ${target ? `from <strong>${esc(actorName(target))}</strong>` : needTarget ? '— now pick a player' : ''}</span><button class="btn primary" type="button" data-qq-fish-ask ${canAct && selected && target ? '' : 'disabled'}>${icon('send')} Ask</button></div>
@@ -3070,13 +3618,13 @@
           const boxRow = (row - 1) / 2;
           const boxCol = (col - 1) / 2;
           const owner = state.boxes[boxRow * DOTS_SIZE + boxCol];
-          cells.push(`<span class="qq-dots-box${owner ? ` p${owner}` : ''}" aria-hidden="true">${owner ? `<i>${owner === local ? 'you' : '•'}</i>` : ''}</span>`);
+          cells.push(`<span class="qq-dots-box${owner ? ` p${owner}` : ''}" aria-hidden="true">${owner ? `<i>${S.isSpectator ? '•' : owner === local ? 'you' : '•'}</i>` : ''}</span>`);
         }
       }
     }
     const last = state.last ? `${state.last.claimed ? `${esc(actorName(state.last.actor))} completed ${state.last.claimed} box${state.last.claimed === 1 ? '' : 'es'} and keeps the turn.` : `${esc(actorName(state.last.actor))} drew a line.`}` : 'Draw a line between two dots.';
     return `<div class="qq-dots">
-      <div class="qq-board-score"><span class="p1">You ${scores[local] || 0}</span><span class="p2">${esc(actorName(opponentActor()))} ${scores[local === 1 ? 2 : 1] || 0}</span><span>${canAct ? 'Click a line' : state.status === 'done' ? 'Final count' : `Waiting for ${esc(actorName(state.turn))}`}</span></div>
+      <div class="qq-board-score"><span class="p1">${S.isSpectator ? esc(actorName(local)) : 'You'} ${scores[local] || 0}</span><span class="p2">${esc(actorName(opponentActor()))} ${scores[local === 1 ? 2 : 1] || 0}</span><span>${canAct ? 'Click a line' : state.status === 'done' ? 'Final count' : `Waiting for ${esc(actorName(state.turn))}`}</span></div>
       <div class="qq-dots-board" style="--dots-size:${DOTS_SIZE}">${cells.join('')}</div>
       <div class="qq-dots-last">${last}</div>
       <p class="qq-board-help">${GAME_META.dots.help}</p>
@@ -3088,8 +3636,9 @@
     const canAct = myTurn() && state.status !== 'done';
     const piles = state.piles.map((stones, index) => `<section class="qq-nim-pile${state.last?.pile === index ? ' last' : ''}"><div class="qq-nim-stones">${Array.from({ length: stones }, (_, stone) => `<span class="qq-nim-stone" style="--i:${stone}"></span>`).join('') || '<span class="qq-nim-empty">empty</span>'}</div><div class="qq-nim-pile-meta"><strong>Pile ${index + 1}</strong><span>${stones} left</span></div><div class="qq-nim-actions">${[1, 2, 3].map((count) => `<button type="button" class="btn${count === 1 ? ' primary' : ''}" data-qq-nim-pile="${index}" data-qq-nim-take="${count}" ${canAct && stones >= count ? '' : 'disabled'}>−${count}</button>`).join('')}</div></section>`).join('');
     const last = state.last ? `${esc(actorName(state.last.actor))} took ${state.last.count} stone${state.last.count === 1 ? '' : 's'} from pile ${state.last.pile + 1}.` : 'Take one to three stones from a single pile.';
+    const outcome = state.status === 'done' ? (S.isSpectator ? `${esc(actorName(state.winner))} wins` : state.winner === local ? 'You win' : 'You lose') : canAct ? 'Your move' : `Waiting for ${esc(actorName(state.turn))}`;
     return `<div class="qq-nim">
-      <div class="qq-board-score"><span>Your turn: take the last stone</span><span>${canAct ? 'Your move' : state.status === 'done' ? (state.winner === local ? 'You win' : 'You lose') : `Waiting for ${esc(actorName(state.turn))}`}</span></div>
+      <div class="qq-board-score"><span>${S.isSpectator ? 'Spectating' : 'Your turn: take the last stone'}</span><span>${outcome}</span></div>
       <div class="qq-nim-piles">${piles}</div>
       <div class="qq-nim-last">${last}</div>
       <p class="qq-board-help">${GAME_META.nim.help}</p>
@@ -3115,18 +3664,23 @@
     if (state.game === 'gofish') board = gofishView(state);
     if (state.game === 'dots') board = dotsView(state);
     if (state.game === 'nim') board = nimView(state);
-    return `<div class="qq-card">
+    return `<div class="qq-card qq-match-card">
       <div class="qq-room-head">
         <div class="qq-room-id">${gameArt(state.game, 'qq-room-art')}<div><strong>${esc(roomCode() || 'Practice')}</strong><small>${esc(gameLabel())}</small></div></div>
         <div class="qq-room-tools">${S.isSpectator ? `<span class="qq-badge spectator">${icon('eye')} Spectating</span>` : `<span class="qq-badge ${S.match.ranked ? '' : 'casual'}">${S.match.ranked ? 'Ranked' : 'Casual'}</span>`}<span class="qq-badge casual">${state.players || 2} seats</span>${(S.watchers || (S.mode === 'host' ? S.spectators.length : 0)) ? `<span class="qq-badge casual">${icon('eye')} ${S.mode === 'host' ? S.spectators.length : S.watchers}</span>` : ''}${roomCode() ? `<button class="btn" type="button" data-qq-copy title="Copy room code">${icon('copy')}<span>Code</span></button>` : ''}<button class="btn" type="button" data-qq-leave>${icon('log-out')}<span>Leave</span></button></div>
       </div>
       ${playersHTML(state)}
-      <div class="qq-game-body">
-        <div class="qq-status">${statusHTML()}</div>
-        ${S.error ? `<p class="qq-error">${esc(S.error)}</p>` : ''}
-        ${resultHTML()}
-        ${board}
-        ${roomChatMarkup()}
+      <div class="qq-match-layout">
+        <div class="qq-match-main">
+          <div class="qq-game-body">
+            <div class="qq-status">${statusHTML()}</div>
+            ${S.error ? `<p class="qq-error">${esc(S.error)}</p>` : ''}
+            ${resultHTML()}
+            ${board}
+            ${roomChatMarkup()}
+          </div>
+        </div>
+        ${matchSideView(state)}
       </div>
     </div>`;
   }
@@ -3183,7 +3737,7 @@
     if (target.closest('[data-qq-again]')) { playBot(); return; }
     if (target.closest('[data-qq-voice]')) { toggleVoice(); return; }
 
-    if (S.view !== 'game' || !S.match || S.match.aborted || isEnded()) return;
+    if (S.view !== 'game' || !S.match || S.match.aborted || isEnded() || S.isSpectator) return;
     if (target.closest('[data-qq-bs-ready]')) { submitAction({ type: 'ready' }); return; }
     if (target.closest('[data-qq-bs-redeploy]')) { submitAction({ type: 'redeploy' }); return; }
     const bsShot = target.closest('[data-qq-bs-shot]');
