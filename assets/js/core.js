@@ -785,9 +785,10 @@
    *  times the pixels for no visible gain. Cap the effective ratio to a
    *  ~1.5 MP budget on HiDPI screens (1–1.5) and recompute it on resize.
    *  The floor is 1, so ordinary 1x displays stay native, and ?hd=1 opts out.
-   *  The same script is baked into offline/26.3-stable.html: keep both copies
-   *  in sync. Its own ?scale= does the same, but a cached copy plays from a
-   *  blob URL where query strings do not exist. */
+   *  The same script is baked into both 26.3 Stable pages (the parts build the
+   *  site ships and the local single-file copy): keep them in sync. Its own
+   *  ?scale= does the same, but a cached copy plays from a blob URL where
+   *  query strings do not exist. */
   function perfBootScript() {
     return '<script>(function(){try{if(/[?&]hd=1(?:&|$)/.test(location.search))return;var d=window.devicePixelRatio||1,P=1500000,R=1.5,N=1;function r(){var p=Math.max(1,window.innerWidth)*Math.max(1,window.innerHeight);return Math.min(d,R,Math.max(N,Math.sqrt(P/p)));}if(r()<d-0.01)Object.defineProperty(window,"devicePixelRatio",{configurable:true,get:r});}catch(e){}})</script>';
   }

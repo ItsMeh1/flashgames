@@ -3049,7 +3049,6 @@ return r;
 	// streaming, and the raw parts are remembered in CacheStorage so the next
 	// launch skips inflating too.
 	var FOLDER = '26.3-stable-parts/';
-	var SINGLE = '26.3-stable.html';
 	var FILES = { engine: 'engine.wasm', runtime: 'runtime.js', meta: 'meta.json', index: 'index.json', assets: 'assets.bin', objects: 'objects.bin' };
 	var GZ = { engine: 'engine.wasm.gz', runtime: 'runtime.js.gz', meta: 'meta.json.gz', index: 'index.json.gz', assets: 'assets.bin.gz', objects: 'objects.bin.gz' };
 	var TEXT = { runtime: 1, meta: 1, index: 1 };
@@ -3252,11 +3251,7 @@ return r;
 		} catch (error) {
 			shell.bootFailed(error);
 			console.error('[26.3-fast] startup failed', error);
-			try {
-				var single = new URL(SINGLE, document.baseURI || ROOT).href;
-				console.warn('[26.3-fast] trying the single-file build instead: ' + single);
-				setTimeout(function () { location.replace(single); }, 1500);
-			} catch (e) {}
+			console.warn('[26.3-fast] the client parts could not be loaded; the single-file build is not shipped with the site.');
 		}
 	}
 	boot();

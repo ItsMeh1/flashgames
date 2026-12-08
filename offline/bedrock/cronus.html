@@ -754,7 +754,14 @@ window.cronusProgram = (async () => {
     return { body: res.body, headers: res.headers };
   };
   const packageUrl = async (url, layout) => {
-    if (/^blob:/i.test(url) || typeof caches === "undefined" || q.get("pakcache") === "0") return url;
+    if (/^blob:/i.test(url)) return url;
+    if (typeof caches === "undefined" || q.get("pakcache") === "0") {
+      // The cache-free path still has to work from the shipped parts; the
+      // single-file pack is not in the repository.
+      if (!layout.parts?.length) return url;
+      ui("stage", "Downloading the game", "Downloaded the game");
+      return URL.createObjectURL(await new Response(pakStream(url, layout)).blob());
+    }
     const key = `${url.replace(/[?#].*$/s, "")}?cronus=${layout.version}`;
     const cache = await caches.open("cronus-package");
     let hit = await cache.match(key);

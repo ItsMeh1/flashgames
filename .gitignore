@@ -1,5 +1,6 @@
 # GitHub rejects files over 100 MiB, so the two biggest game payloads stay on
 # disk and out of git: Bedrock's main data pack (136 MB) and the 26.3 Stable
-# build (103 MiB). Everything else in those folders is tracked.
+# build (103 MiB). The site ships the Bedrock pack as cronus.pak.part-* and
+# 26.3 Stable as 26.3-stable-fast.html plus 26.3-stable-parts/, all tracked.
 offline/bedrock/cronus.pak
 offline/26.3-stable.html
