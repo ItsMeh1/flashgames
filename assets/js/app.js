@@ -1867,7 +1867,9 @@
     // A cloaked window is an about:blank document that inherited this origin.
     // replaceState there would rewrite its URL back to the site, which is the
     // one thing the cloak exists to avoid. Keep the route in memory instead.
-    if (!window.__CLOAKED__ && location.hash !== `#${state.route}`) history.replaceState(null, '', `${location.pathname}#${state.route}`);
+    // Keep the query string intact: links like /?classlink.com must gain the
+    // route hash without losing what they carried in.
+    if (!window.__CLOAKED__ && location.hash !== `#${state.route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${state.route}`);
     $$('.view').forEach((view) => view.classList.toggle('active', view.dataset.view === state.route)); $$('.nav-item, .dock-item').forEach((button) => button.classList.toggle('active', button.dataset.route === state.route));
     document.body.classList.toggle('frame-route', FRAME_ROUTES.has(state.route));
     syncNavCondense();
