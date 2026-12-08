@@ -56,7 +56,7 @@
       "id": "26.3-stable",
       "name": "26.3 Stable",
       "version": "26.3",
-      "file": "./offline/26.3-stable.html",
+      "file": "./offline/26.3-stable-fast.html",
       "image": "./offline/official/versions/mc-26.3.jpg",
       "description": "The latest Minecraft version in a fast & stable client.",
       "tags": [
