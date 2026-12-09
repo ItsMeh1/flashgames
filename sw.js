@@ -2,8 +2,8 @@
  * A cache-name bump is the release. When a new worker installs, it streams
  * real download progress to open pages, takes over, and reports ready so the
  * app can show its forced update screen and reload. */
-const RELEASE = { version: '5.4.9', build: '11' };
-const CACHE_NAME = 'flashgames-v83';
+const RELEASE = { version: '5.5.0', build: '1' };
+const CACHE_NAME = 'flashgames-v84';
 const APP_SHELL = [
   './', './index.html', './assets/css/styles.css', './assets/css/quickq.css', './assets/css/chat.css', './assets/css/shell.css', './assets/css/experience.css',
   './assets/js/eagler-gpu.js', './assets/js/core.js', './assets/js/app.js', './assets/js/admin.js', './assets/js/auth.js', './assets/js/extras.js', './assets/js/quickq.js', './assets/js/social.js', './assets/js/island.js', './assets/js/heavy-core.js', './assets/js/heavy-worker.js',
@@ -98,6 +98,13 @@ self.addEventListener('message', (e) => {
  * the page with COOP/COEP and the packs with ranges sliced from a cached
  * copy, so Bedrock works from any plain static host, including a sub-path
  * deployment (everything below is derived from the worker scope). */
+// Speed Edition builds stream their payloads from a sibling `*-parts/`
+// folder. Those files are the game, not the shell: they live in their own
+// cache so a shell release does not throw away a 50 MB part, and a second
+// launch reads them from disk instead of the network.
+const PARTS_CACHE = 'flash-parts';
+const PARTS_PATH = /\/offline\/[^/]+-parts\//;
+
 const BEDROCK_CACHE = 'bedrock-paks';
 const BEDROCK_BASE = new URL('offline/bedrock/', self.registration.scope).pathname;
 const BEDROCK_ENTRY = `${BEDROCK_BASE}cronus.html`;
@@ -167,6 +174,25 @@ self.addEventListener('fetch', (e) => {
   if (u.origin !== self.location.origin) return;
   e.respondWith((async () => {
     const c = await caches.open(CACHE_NAME);
+    if (PARTS_PATH.test(u.pathname)) {
+      const parts = await caches.open(PARTS_CACHE);
+      const hit = await parts.match(u.href).catch(() => null);
+      if (hit) return hit;
+      try {
+        const net = await fetch(r, { cache: 'no-store' });
+        if (net.ok) {
+          parts.put(u.href, net.clone()).catch(() => {});
+          // A rebuild changes ?v=, so drop the older copy of the same part
+          // instead of keeping every version on the device.
+          parts.keys().then((keys) => keys.forEach((key) => {
+            try { if (key.url !== u.href && new URL(key.url).pathname === u.pathname) parts.delete(key); } catch {}
+          })).catch(() => {});
+        }
+        return net;
+      } catch (_) {
+        return new Response('Offline', { status: 503 });
+      }
+    }
     if (u.pathname === BEDROCK_ENTRY) return bedrockPage(r);
     if (BEDROCK_PAKS.test(u.pathname)) {
       if (r.headers.has('range')) return bedrockPak(r, u);

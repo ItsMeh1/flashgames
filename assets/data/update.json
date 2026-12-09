@@ -1,7 +1,31 @@
 {
-  "version": "5.4.9",
-  "build": "11",
+  "version": "5.5.0",
+  "build": "1",
   "releases": [
+    {
+      "version": "5.5.0",
+      "build": "1",
+      "date": "December 9, 2026",
+      "description": "Build 1 brings the about:blank cloak back to the front, adds Speed Edition builds for 26.2, 1.21, 1.20 and 1.19 with a new SE Versions sort, and makes the AI page start on a fresh Chrome.",
+      "changes": [
+        {
+          "type": "add",
+          "text": "The about:blank cloak has its doors again: a startup prompt, a ghost button in the top bar, and a row in Settings. The whole app runs in the blank window, and AI, Browse and Social load there too."
+        },
+        {
+          "type": "add",
+          "text": "SE Versions is a new sort in the Eaglercraft library, beside Popular, Vanilla and Modded. It lists only the Speed Edition builds."
+        },
+        {
+          "type": "add",
+          "text": "Speed Edition builds for 26.2, 1.21, 1.20 and 1.19. Each one is a small page that streams its payloads from a sibling parts folder, so it starts sooner and holds far less memory. 26.3 SE now streams its assets too, which takes its page from 9.9 MB to under half a megabyte."
+        },
+        {
+          "type": "edit",
+          "text": "The AI page now treats a model that is still downloading as usable, starts the download from your click, and says the real reason when Chrome cannot run its model on this device."
+        }
+      ]
+    },
     {
       "version": "5.4.9",
       "build": "11",

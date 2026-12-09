@@ -27,19 +27,20 @@
       "version": "26.3",
       "file": "./offline/26.3-fast.html",
       "image": "./offline/official/versions/mc-26.3.jpg",
-      "description": "The latest Minecraft version, as a Speed Edition build: the runtime streams in parts, so it starts sooner and holds far less memory than the single file. It still runs on ArchMC.",
+      "description": "The latest Minecraft version, as a Speed Edition build: every payload streams in from a sibling folder, so the page itself is a few hundred kilobytes and the browser holds one part at a time instead of the whole game. It still runs on ArchMC.",
       "tags": [
         "WASM",
         "ArchMC 26.2",
         "Vulkan"
       ],
       "featured": true,
+      "se": true,
       "group": "group-26-3",
       "groupName": "26.3"
     },
     {
       "id": "1.21",
-      "name": "1.21.11",
+      "name": "1.21",
       "version": "1.21.11",
       "file": "./offline/1.21.html",
       "image": "./offline/official/versions/mc-1.21.jpg",
@@ -69,6 +70,75 @@
       "perf": true,
       "group": "group-26-3",
       "groupName": "26.3"
+    },
+    {
+      "id": "26.2-se",
+      "name": "26.2 SE",
+      "version": "26.2",
+      "file": "./offline/26.2-fast.html",
+      "image": "./offline/official/versions/mc-26.2.jpg",
+      "description": "26.2 as a Speed Edition build: the game streams in parts, so the page stays small, it starts sooner and it holds far less memory. Made for low-end devices.",
+      "tags": [
+        "WASM",
+        "26.2",
+        "Speed Edition"
+      ],
+      "featured": true,
+      "se": true,
+      "perf": true,
+      "group": "group-26-2",
+      "groupName": "26.2"
+    },
+    {
+      "id": "1.21-se",
+      "name": "1.21 SE",
+      "version": "1.21",
+      "file": "./offline/1.21-fast.html",
+      "image": "./offline/official/versions/mc-1.21.jpg",
+      "description": "1.21 as a Speed Edition build: the whole asset pack loads from a sibling part, so the page parses in a moment and the browser holds one small file at a time.",
+      "tags": [
+        "1.21",
+        "Speed Edition"
+      ],
+      "featured": false,
+      "se": true,
+      "perf": true,
+      "group": "group-1-21",
+      "groupName": "1.21"
+    },
+    {
+      "id": "1.20-se",
+      "name": "1.20 SE",
+      "version": "1.20",
+      "file": "./offline/1.20-fast.html",
+      "image": "./offline/official/versions/mc-1.20.jpg",
+      "description": "1.20 as a Speed Edition build: the asset packs sit beside the page, so it starts sooner and keeps the memory footprint of a low-end device.",
+      "tags": [
+        "1.20",
+        "Speed Edition"
+      ],
+      "featured": false,
+      "se": true,
+      "perf": true,
+      "group": "group-1-20",
+      "groupName": "1.20"
+    },
+    {
+      "id": "1.19-se",
+      "name": "1.19 SE",
+      "version": "1.19",
+      "file": "./offline/1.19-fast.html",
+      "image": "./offline/official/versions/mc-1.19.jpg",
+      "description": "1.19 as a Speed Edition build: the asset pack loads from a sibling part instead of one giant page, which is the difference on a low-end device.",
+      "tags": [
+        "1.19",
+        "Speed Edition"
+      ],
+      "featured": false,
+      "se": true,
+      "perf": true,
+      "group": "group-1-19",
+      "groupName": "1.19"
     },
     {
       "id": "pixelclient-112",

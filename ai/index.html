@@ -1537,28 +1537,95 @@
   };
 
   const PROMPT_LANGUAGES = ["en"];
-  const nativeApi = () => window.LanguageModel || (window.ai && (window.ai.languageModel || window.ai.LanguageModel)) || null;
+  // Chrome exposes the Prompt API as `LanguageModel` and, in older builds and
+  // some channels, as `ai.languageModel`. A build without the API, and a policy
+  // that locks it, can make these reads throw, so every read is guarded.
+  const nativeApi = () => {
+    try {
+      return window.LanguageModel
+        || (window.chrome && window.chrome.ai && window.chrome.ai.languageModel)
+        || (window.chrome && window.chrome.ai && window.chrome.ai.LanguageModel)
+        || (window.ai && (window.ai.languageModel || window.ai.LanguageModel))
+        || null;
+    } catch (_) {
+      return null;
+    }
+  };
+
+  // The first create() downloads Chrome's model (~4 GB). `downloadprogress`
+  // reports how far it got, and the banner shows that number.
+  const nativeDownload = { pct: 0, active: false, changedAt: 0 };
+  function nativeReady() {
+    nativeDownload.pct = 100;
+    nativeDownload.active = false;
+    if (local.native !== "available") local.native = "available";
+  }
+
+  const isMobileChrome = () => {
+    try {
+      if (navigator.userAgentData && typeof navigator.userAgentData.mobile === "boolean") return navigator.userAgentData.mobile;
+    } catch (_) { /* fall through to the user agent string */ }
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  };
+
+  // The real gate, in the browser's own terms. A generic "not available" sent
+  // people to look for a missing feature that their browser simply lacks.
+  function nativeGateReason() {
+    if (!nativeApi()) {
+      if (isMobileChrome()) {
+        return "Chrome's built-in model is desktop-only. Android and iPhone have no Prompt API yet, so this page needs a computer.";
+      }
+      return "This browser has no Prompt API. It needs Google Chrome 148 or newer on a desktop — Chromium, Edge, Brave, Safari and Firefox ship without the model.";
+    }
+    if (/CrOS/i.test(navigator.userAgent || "")) {
+      return "Chrome's built-in model is off. ChromeOS needs a Chromebook Plus, and a managed browser can also switch the model off. Check chrome://on-device-internals.";
+    }
+    return "Chrome's built-in model is off on this device. It needs Chrome 148 or newer, 22 GB of free disk, and a GPU with more than 4 GB of VRAM (or 16 GB of RAM and 4 cores). A managed browser, a private window or a profile that a policy locks can also switch it off — check chrome://on-device-internals.";
+  }
+
+  // A promise that answers `fallback` when the API simply never answers.
+  // Measured on a real Chrome: availability() can stay pending forever (a
+  // model service that is not up yet, a managed profile, a virtual machine).
+  // Waiting on it left the page with no banner and no working send button.
+  const withTimeout = (promise, ms, fallback) => Promise.race([
+    Promise.resolve(promise),
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms))
+  ]);
 
   async function nativeAvailability(model) {
-    try {
-      if (typeof model.availability === "function") {
-        try {
-          return await model.availability({
-            expectedInputs: [{ type: "text", languages: PROMPT_LANGUAGES }],
-            expectedOutputs: [{ type: "text", languages: PROMPT_LANGUAGES }]
-          });
-        } catch (_) {
-          // Older builds may not accept the language declaration; ask plainly
-          // rather than reporting the model as unavailable.
-          return await model.availability();
-        }
+    if (!model) return "missing";
+    const ask = async (options) => {
+      try {
+        const answer = options === undefined ? model.availability() : model.availability(options);
+        return await withTimeout(answer, 2600, "unknown");
+      } catch (_) {
+        return "unknown";
       }
-      if (typeof model.capabilities === "function") {
-        const caps = await model.capabilities();
-        return caps && (caps.available || caps.available === undefined) ? "available" : "unavailable";
+    };
+    if (typeof model.availability === "function") {
+      const declared = await ask({
+        expectedInputs: [{ type: "text", languages: PROMPT_LANGUAGES }],
+        expectedOutputs: [{ type: "text", languages: PROMPT_LANGUAGES }]
+      });
+      if (declared !== "unknown") return declared;
+      // Older builds may not accept the language declaration; ask plainly
+      // rather than reporting the model as unavailable.
+      const plain = await ask(undefined);
+      if (plain !== "unknown") return plain;
+      // Neither call answered. Not the same as "unavailable": the API is
+      // there, so a click may still start it.
+      return "unknown";
+    }
+    if (typeof model.capabilities === "function") {
+      try {
+        const caps = await withTimeout(model.capabilities(), 2600, null);
+        if (!caps) return "unknown";
+        return caps.available || caps.available === undefined ? "available" : "unavailable";
+      } catch (_) {
+        return "unknown";
       }
-    } catch (_) { /* treat as unavailable */ }
-    return "unavailable";
+    }
+    return "unknown";
   }
 
   // Chrome's Prompt API takes image and audio input (text out). Availability is
@@ -1578,10 +1645,11 @@
     }
     const ask = async (type) => {
       try {
-        const state = await model.availability({
+        const answer = model.availability({
           expectedInputs: [{ type: "text", languages: PROMPT_LANGUAGES }, { type }],
           expectedOutputs: [{ type: "text", languages: PROMPT_LANGUAGES }]
         });
+        const state = await withTimeout(answer, 2600, "unavailable");
         return typeof state === "string" ? state : "unavailable";
       } catch (_) {
         // A build that rejects the modality options is not a build that takes
@@ -1699,11 +1767,14 @@
     // which shows up as ERR_ACCESS_DENIED in a console the person cannot act on.
     const nativeState = native ? await nativeAvailability(native) : "missing";
     local.native = nativeState;
-    if (nativeState === "available") {
+    // `downloadable` is what a fresh Chrome reports, and `downloading` is what
+    // it reports while the model arrives. Both are usable: the first Send holds
+    // the click that Chrome needs to start the download.
+    if (nativeState === "available" || nativeState === "downloadable" || nativeState === "downloading" || nativeState === "unknown") {
       restoreProfileModels();
       local.mode = "prompt";
       probeMedia();
-      return "available";
+      return nativeState;
     }
     // A file:// page has no reliable route to 127.0.0.1: Chrome can reject the
     // request with ERR_ACCESS_DENIED, which only pollutes the console. The
@@ -1724,7 +1795,7 @@
     }
     local.mode = "none";
     probeMedia();
-    return nativeState === "downloadable" || nativeState === "downloading" ? nativeState : "unavailable";
+    return "unavailable";
   }
 
   async function availability() {
@@ -1990,9 +2061,46 @@
     // NotSupportedError instead of using it.
     opts.expectedInputs = [{ type: "text", languages }].concat(media.map((type) => ({ type })));
     opts.expectedOutputs = [{ type: "text", languages }];
+    // The first create() downloads the model, and only this event says how far
+    // it got. A build that rejects `monitor` fails into the retry below.
+    opts.monitor = (monitor) => {
+      try {
+        monitor.addEventListener("downloadprogress", (event) => {
+          const loaded = Math.max(0, Math.min(1, Number(event && event.loaded) || 0));
+          nativeDownload.pct = Math.round(loaded * 100);
+          nativeDownload.active = nativeDownload.pct < 100;
+          nativeDownload.changedAt = Date.now();
+          if (state.viewMode === "chat") renderBanners();
+        });
+      } catch (_) { /* a monitor that cannot subscribe is harmless */ }
+    };
+    // A first create() waits for the model download, which is fine. A create()
+    // with no download progress for 25 s is a hang, and the turn must say so.
+    async function createNative(options) {
+      nativeDownload.changedAt = Date.now();
+      let settled = false;
+      const watchdog = new Promise((_, reject) => {
+        const check = setInterval(() => {
+          if (settled) { clearInterval(check); return; }
+          if (Date.now() - nativeDownload.changedAt <= 25000) return;
+          clearInterval(check);
+          reject(Object.assign(new Error("Chrome did not answer. " + nativeGateReason()), { name: "TimeoutError" }));
+        }, 2500);
+      });
+      try {
+        return await Promise.race([model.create(options), watchdog]);
+      } finally {
+        settled = true;
+      }
+    }
     try {
-      return await model.create(opts);
+      const session = await createNative(opts);
+      nativeReady();
+      return session;
     } catch (error) {
+      // Chrome starts the download only from a click, and a retry in the same
+      // turn cannot bring that activation back: pass the refusal on as it is.
+      if (error && error.name === "NotAllowedError") throw error;
       // Some builds only accept plain string content. Keep the language
       // declaration on that retry; only drop the modality options for a build
       // that rejects the option set outright.
@@ -2000,12 +2108,17 @@
         ...opts,
         initialPrompts: turns.map((turn) => ({ role: turn.role, content: String(turn.content) }))
       };
+      delete plain.monitor;
       try {
-        return await model.create(plain);
+        const session = await createNative(plain);
+        nativeReady();
+        return session;
       } catch (_) {
         delete plain.expectedInputs;
         delete plain.expectedOutputs;
-        return await model.create(plain);
+        const session = await createNative(plain);
+        nativeReady();
+        return session;
       }
     }
   }
@@ -3217,18 +3330,21 @@
       }
     };
     if (text === "unavailable") {
-      make(
-        "<b>No model available.</b> Chrome's Prompt API is gated on this page, and Flash Inference is not answering on 127.0.0.1:9931. Start the Flash Inference app, or open this page in Chrome with the Prompt API enabled.",
-        true,
-        checkAgain
-      );
+      make("<b>No model available.</b> " + nativeGateReason() + " Flash Inference is not answering on 127.0.0.1:9931 either.", true, checkAgain);
+    } else if (text === "unknown") {
+      // The API exists but its check did not answer. Sending still tries it.
+      make("<b>Chrome did not answer the model check.</b> The first message will try the model directly. If it fails, open chrome://on-device-internals to see the model state.", false, checkAgain);
     } else if (text === "downloadable" || text === "downloading") {
+      const pct = nativeDownload.pct;
+      const downloading = text === "downloading" || nativeDownload.active || pct > 0;
       make(
-        text === "downloadable"
-          ? "<b>Chrome downloads its built-in model on first use.</b> Keep this tab open while it fetches. Flash Inference is not answering either — start the app to use it now."
-          : "<b>Chrome is downloading its model.</b> The first answer may wait for it. Flash Inference is not answering on 127.0.0.1:9931 — start the app to use it now.",
+        downloading
+          ? "<b>Chrome is downloading its model" + (pct > 0 ? " — " + pct + "%" : "") + ".</b> It needs about 22 GB free, so the first download can take a while. Keep this tab open, then press Send again."
+          : "<b>Chrome downloads its built-in model on first use.</b> It needs about 22 GB free, so the first download takes a while. Send a message, or press Download now, to start it.",
         false,
-        checkAgain
+        // A click is exactly what Chrome needs to start the download, and this
+        // button is one. Once the model is there, the chat warms in the same turn.
+        { label: "Download now", run: () => { mainSession().catch((error) => toast(readableError(error), 4200)); } }
       );
     }
   }
@@ -3717,6 +3833,12 @@
     const text = String(rawText || "").trim();
     const media = (attachments || takePendingMedia()).filter((item) => item && item.blob);
     if ((!text && !media.length) || state.busy) return;
+    // Chrome starts its model download from the first create(), and only a click
+    // can do that. Open the session here, before any await, so the click that
+    // sent this message still counts.
+    if (local.mode === "prompt" && nativeApi() && state.availability !== "available") {
+      try { mainSession(media).catch(() => {}); } catch (_) { /* the turn reports it */ }
+    }
     if (media.length) {
       // A refused send must not eat the attachment: put it back on the
       // composer so the message can be sent as text, or the model changed.
@@ -4064,8 +4186,11 @@
     if (local.mode === "local" && /failed to fetch|networkerror|load failed|fetch/i.test(text)) {
       return "Flash Inference stopped answering on 127.0.0.1:9931. Start the app and try again.";
     }
+    if ((error && error.name === "NotAllowedError") || /NotAllowedError|user gesture|transient activation/i.test(text)) {
+      return "Chrome starts its model download only from a click. Press Send again — the download starts, and the answer follows when it finishes.";
+    }
     if (/not available|LanguageModel/i.test(text)) {
-      return "Chrome's built-in model isn't available yet. Open this page in Chrome with the Prompt API enabled, then try again.";
+      return nativeGateReason();
     }
     if (/download|fetch/i.test(text)) {
       return "Chrome is still downloading its on-device model. It will finish in the background; try again in a moment.";

@@ -56,7 +56,10 @@
     function start() {
       if (worker || broken) return worker;
       try {
-        const here = document.currentScript?.src || new URL('./assets/js/app.js', location.href).href;
+        // document.baseURI, not location.href: the cloak runs this code with
+        // eval in an about:blank window, where currentScript is null and
+        // location.href cannot resolve a relative URL.
+        const here = document.currentScript?.src || new URL('./assets/js/app.js', document.baseURI || location.href).href;
         worker = new Worker(new URL('heavy-worker.js', here));
       } catch { broken = true; return null; }
       worker.onmessage = (event) => {
@@ -879,17 +882,69 @@
 
   // The sections that are a whole app in a frame rather than a painted page.
   const FRAME_ROUTES = new Set(['ai', 'browse', 'social']);
-  function renderFrame(target, src, title) {
+  function renderFrame(target, src, title, allow) {
     if (!target) return;
     if (target.dataset.shell === '1') return;
     target.dataset.shell = '1';
-    target.innerHTML = `<div class="app-frame"><iframe src="${src}" title="${title}" loading="eager" referrerpolicy="no-referrer"></iframe></div>`;
+    const allowAttr = allow ? ` allow="${esc(allow)}"` : '';
+    target.innerHTML = `<div class="app-frame"><iframe src="${src}" title="${title}" loading="eager"${allowAttr} referrerpolicy="no-referrer"></iframe></div>`;
   }
 
-  function renderAI() { renderFrame($('#aiView'), './ai/index.html', 'AI'); }
+  // Chrome delegates the built-in Prompt API to a same-origin frame by default;
+  // the attribute keeps that true if this page is ever served from another origin.
+  function renderAI() { renderFrame($('#aiView'), './ai/index.html', 'AI', 'language-model'); }
 
   // Browse is the browser shell kept beside this app, framed like AI.
   function renderBrowse() { renderFrame($('#browseView'), './browse/flashnext.html', 'Browse'); }
+
+  /* ---------- about:blank entry points ----------
+   * The cloak is only useful if it can be reached. Three doors lead to it:
+   * this startup prompt, the ghost button in the top bar, and Settings.
+   * A cloaked window is the whole app in one about:blank document, the way
+   * every Eaglercraft build opens in about:blank, so the address bar never
+   * names the site.
+   */
+  // Returns true when the question is settled (shown, answered or not
+  // applicable) and false when another dialog is in the way, so the caller
+  // can try again instead of losing the prompt for the whole session.
+  function noticeCloak() {
+    if (window.__CLOAKED__ || !window.FlashCloak) return true;
+    let answer = '';
+    try { answer = localStorage.getItem('flashgames.cloak.auto') || ''; } catch {}
+    if (answer === '0') return true;
+    if (document.getElementById('cloakAskBackdrop')) return true;
+    // Never stack this on the terms gate, a game or another dialog.
+    const gate = document.getElementById('consentGate');
+    if (gate && !gate.hidden) return false;
+    if (document.body.classList.contains('player-open')) return false;
+    if (document.querySelector('.modal-backdrop:not([hidden])')) return false;
+    const backdrop = document.createElement('div');
+    backdrop.id = 'cloakAskBackdrop';
+    backdrop.className = 'modal-backdrop';
+    backdrop.innerHTML =
+      `<section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cloakAskTitle">` +
+      `<div class="panel-head"><div><span class="eyebrow">ABOUT:BLANK</span><h2 id="cloakAskTitle">Open this site in a blank window?</h2></div>` +
+      `<button class="icon-btn" data-cloak-later aria-label="Close">${icon('x')}</button></div>` +
+      `<p class="panel-note">The whole app moves into one about:blank document, the way every Eaglercraft build runs here: no site address in the window, and the library, games, AI and updates keep working. This tab stays open.</p>` +
+      `<label class="cloak-ask-toggle"><input type="checkbox" id="cloakDontAsk"><span><strong>Don't ask again</strong><small>Stops this prompt at startup. The ghost button in the top bar still opens a blank window.</small></span></label>` +
+      `<div class="dialog-actions"><button class="btn" id="cloakLater" type="button">Not now</button>` +
+      `<button class="btn primary" id="cloakYes" type="button">${icon('ghost')} Open about:blank</button></div></section>`;
+    document.body.appendChild(backdrop);
+    refreshIcons(backdrop);
+    const close = () => backdrop.remove();
+    backdrop.addEventListener('click', (event) => { if (event.target === backdrop || event.target.closest('[data-cloak-later]')) close(); });
+    const decide = (launch) => {
+      if (backdrop.querySelector('#cloakDontAsk')?.checked) {
+        try { localStorage.setItem('flashgames.cloak.auto', '0'); } catch {}
+      }
+      close();
+      if (launch) { try { window.FlashCloak.launch(); } catch {} }
+    };
+    backdrop.querySelector('#cloakLater')?.addEventListener('click', () => decide(false));
+    backdrop.querySelector('#cloakYes')?.addEventListener('click', () => decide(true));
+    return true;
+  }
+  window.noticeCloak = noticeCloak;
 
   function changeIcon(type) { if (type === 'add') return `<span class="change-icon log-add">${icon('plus')}</span>`; if (type === 'remove') return `<span class="change-icon log-remove">${icon('x')}</span>`; return `<span class="change-icon log-edit">${icon('hammer')}</span>`; }
 
@@ -1004,6 +1059,7 @@
       settingsToggleRow('toggle-motion', 'sparkles', 'Motion', 'Enable smooth interface animations.'),
       settingsToggleRow('toggle-performance', 'gauge', 'Performance mode', 'Reduce interface effects while playing.'),
       `<button class="setting-action optimizer-open" type="button"><span>${icon('sliders-horizontal')}<span><strong>Setup Optimizer</strong><small>Run guided device tests, pick a target FPS, and auto-tune to reach it.</small></span></span>${icon('chevron-right')}</button>`,
+      `<button class="setting-action cloak-open" type="button"><span>${icon('ghost')}<span><strong>Run in a blank window</strong><small>Opens the whole site as about:blank, like the Eaglercraft builds.</small></span></span>${icon('chevron-right')}</button>`,
       `<button class="setting-action gamemode-open" type="button"><span>${icon('gamepad-2')}<span><strong>Game mode</strong><small>Preview and build your own in-game HUD — custom widgets, placement, and a shortcut.</small></span></span>${icon('chevron-right')}</button>`
     ], 'Reduced effects help low-end machines.');
     const storage = settingsGroup('Storage', 'THIS DEVICE', [
@@ -1103,7 +1159,7 @@
   const egPick = new Map(EG_PICKS.map((id, index) => [egPickKey(id), index]));
   const egNova = { query: '', sort: (() => {
     const saved = egPref('flashgames.eagler.sort', 'popular');
-    return saved === 'vanilla' || saved === 'modded' ? saved : 'popular';
+    return ['vanilla', 'modded', 'se'].includes(saved) ? saved : 'popular';
   })(), selected: '', picks: {}, clients: [] };
   let eg2SearchTimer = 0;
   function egPickRank(client) {
@@ -1267,7 +1323,15 @@
     });
   }
 
+  // A Speed Edition build streams its payloads from a sibling parts folder,
+  // so it opens fast and stays small on a low-end device. The sheet marks
+  // one with `se`; the file name covers a build the sheet forgot to mark.
+  function egSe(client) {
+    if (client.se === true) return true;
+    return /[-.]fast\.html?(?:$|[?#])/i.test(String(client.file || client.url || ''));
+  }
   function egBucket(sort, list) {
+    if (sort === 'se') return list.filter((client) => egSe(client));
     return sort === 'modded' ? list.filter((client) => egModded(client)) : list.filter((client) => !egModded(client));
   }
   // One search haystack for the panel, family title included, so a search can
@@ -1277,13 +1341,13 @@
   }
   // A search can miss the current bucket while matching another one: find the
   // bucket that does have the results, so the empty state is not a dead end.
-  const EG_SORT_LABELS = { popular: 'Popular', vanilla: 'Vanilla', modded: 'Modded' };
+  const EG_SORT_LABELS = { popular: 'Popular', vanilla: 'Vanilla', modded: 'Modded', se: 'SE Versions' };
   function egOtherBucket() {
     const query = egNova.query.trim().toLowerCase();
     if (!query) return '';
     const hits = egNova.clients.filter((client) => egMatchText(client).includes(query));
     if (!hits.length) return '';
-    return ['modded', 'vanilla', 'popular'].find((sort) => sort !== egNova.sort && egBucket(sort, hits).length) || '';
+    return ['se', 'modded', 'vanilla', 'popular'].find((sort) => sort !== egNova.sort && egBucket(sort, hits).length) || '';
   }
   function egBucketEmptyHtml() {
     const other = egOtherBucket();
@@ -1301,6 +1365,8 @@
     const byRank = (a, b) => egPickRank(a) - egPickRank(b);
     // Modded: the custom clients and modpacks, the curated ones first.
     if (egNova.sort === 'modded') return egBucket('modded', list).sort((a, b) => byRank(a, b) || byName(a, b));
+    // SE Versions: only the Speed Edition builds, newest version first.
+    if (egNova.sort === 'se') return egBucket('se', list).sort((a, b) => egCompareVersions(a, b) || byRank(a, b) || byName(a, b));
     const vanilla = egBucket('vanilla', list);
     // Vanilla: the whole plain archive, newest version first.
     if (egNova.sort === 'vanilla') return vanilla.sort((a, b) => egCompareVersions(a, b) || byRank(a, b) || byName(a, b));
@@ -3562,6 +3628,7 @@
     $$('.toggle-motion').forEach((row) => row.addEventListener('click', () => { state.motion = !state.motion; localStorage.setItem('flashgames.motion', state.motion ? '1' : '0'); applyPreferences(); }));
     $$('.toggle-performance').forEach((row) => row.addEventListener('click', () => { state.performance = !state.performance; localStorage.setItem('flashgames.performance', state.performance ? '1' : '0'); applyPreferences(); }));
     $$('.optimizer-open').forEach((row) => row.addEventListener('click', () => openOptimizer()));
+    $$('.cloak-open').forEach((row) => row.addEventListener('click', () => { try { window.FlashCloak?.launch?.(); } catch {} }));
     $$('.clear-library').forEach((row) => row.addEventListener('click', () => confirmDialog('Clear library?', 'All locally installed game files will be removed.', async () => { await FlashGamesStore.clearGameCache(); await loadInstalled(); renderProfile(); toast('Library cleared', 'Your installed games were removed.', 'success'); setRoute('games'); }, true)));
   }
 
@@ -5141,19 +5208,44 @@
           'return b||o;};' +
           'try{window.flashCloakUrlCheck()}catch(e){}' +
           'addEventListener("hashchange",function(){try{window.flashCloakUrlCheck()}catch(e){}});';
-        // A same-origin iframe would frame the site inside the blank
-        // window, so it is replaced with a note. Games live on
-        // blob:/about:/data:, and a game's own srcdoc is generated in
-        // memory, so those pass untouched.
+        // A same-origin frame would put a site URL inside the blank window,
+        // so the page is read here and runs from srcdoc instead: about:srcdoc
+        // inherits this origin, so the panel keeps its storage, workers and
+        // the built-in model API, and no address anywhere names the site.
+        // Games live on blob:/about:/data: and pass untouched.
         const note = '<!doctype html>' +
-          blankPageHtml('This panel opens a page on the Flash Games site, so it stays off in a blank-window session. Open Flash Games in a normal tab to use it.');
+          blankPageHtml('This panel could not be read into the blank window. Check the connection and open it again.');
+        const loading = '<!doctype html>' +
+          blankPageHtml('Loading this panel into the blank window\u2026');
         const guardCode =
           '(function(){var d=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,"src");' +
-          'if(!d||!d.set)return;var B=' + JSON.stringify(site) + ',O=' + JSON.stringify(siteOrigin) + ',N=' + JSON.stringify(note) + ';' +
+          'if(!d||!d.set)return;var B=' + JSON.stringify(site) + ',O=' + JSON.stringify(siteOrigin) +
+          ',N=' + JSON.stringify(note) + ',L=' + JSON.stringify(loading) + ',C=Object.create(null);' +
           'var same=function(v){var u;try{u=new URL(String(v),B)}catch(e){return null}' +
-          'if(u.protocol==="blob:"||u.protocol==="about:"||u.protocol==="data:")return null;return u.origin===O?u:null};' +
+          'if(u.protocol==="blob:"||u.protocol==="about:"||u.protocol==="data:"||u.protocol==="flash:")return null;' +
+          'return u.origin===O?u:null};' +
+          'var dir=function(u){var s=u.href;return s.slice(0,s.lastIndexOf("/")+1)};' +
+          'var load=function(frame,u){var key=u.href;' +
+          'if(C[key]){frame.setAttribute("srcdoc",C[key]);return}' +
+          'frame.setAttribute("srcdoc",L);' +
+          'var x=new XMLHttpRequest();x.open("GET",key);x.responseType="text";' +
+          'x.onload=function(){if(x.status<200||x.status>=300){frame.setAttribute("srcdoc",N);return}' +
+          'var t=String(x.response||""),b=\'<base href="\'+dir(u)+\'">\';' +
+          'var html=/<head[^>]*>/i.test(t)?t.replace(/<head([^>]*)>/i,function(m,a){return "<head"+a+">"+b}):"<!doctype html>"+b+t;' +
+          'C[key]=html;frame.setAttribute("srcdoc",html);};' +
+          'x.onerror=function(){frame.setAttribute("srcdoc",N)};x.send();};' +
+          'var fix=function(frame){if(frame.getAttribute("data-cloak-frame")==="1")return;' +
+          'var v=frame.getAttribute("src");if(!v)return;var u=same(v);if(!u)return;' +
+          'frame.setAttribute("data-cloak-frame","1");frame.removeAttribute("src");load(frame,u);};' +
           'Object.defineProperty(HTMLIFrameElement.prototype,"src",{configurable:true,enumerable:true,get:d.get,' +
-          'set:function(v){if(same(v)){this.setAttribute("srcdoc",N);return}d.set.call(this,v)}});})();';
+          'set:function(v){var u=same(v);if(u){this.removeAttribute("src");load(this,u);return}d.set.call(this,v)}});' +
+          'var scan=function(root){if(!root||!root.querySelectorAll)return;var list=root.querySelectorAll("iframe[src]");for(var i=0;i<list.length;i++)fix(list[i])};' +
+          'try{new MutationObserver(function(recs){for(var i=0;i<recs.length;i++){var r=recs[i];' +
+          'if(r.type==="attributes"){if(r.target.tagName==="IFRAME")fix(r.target)}' +
+          'else{for(var j=0;j<r.addedNodes.length;j++){var n=r.addedNodes[j];if(!n||n.nodeType!==1)continue;' +
+          'if(n.tagName==="IFRAME")fix(n);else scan(n)}}}}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["src"]})}catch(e){}' +
+          'try{scan(document)}catch(e){}' +
+          '})();';
         // The app resets avatars and its onerror fallback to the site's
         // logo at runtime, and profile markup can carry the same URL. Only
         // the shell's own pictures are in this map, so those become the
@@ -5293,26 +5385,53 @@
             // is injected as it is and the interface still lays itself out
             // the same way (measured against the real page).
             doc.documentElement.innerHTML = html.replace(/^<!doctype[^>]*>/i, '');
-            // innerHTML leaves inert scripts behind; swap each for a live
-            // one in source order so the shell boots exactly as it does here.
+            // innerHTML leaves inert scripts behind, and a swapped-in copy can
+            // still be dropped while the blank window finishes its first
+            // navigation (measured: a shell with no app). Run each script's
+            // text in the window's own realm instead: same globals, same
+            // document, in source order, and it cannot be skipped.
             const scripts = [...doc.querySelectorAll('script')];
             for (const source of scripts) {
-              if (!source.parentNode) continue;
-              const live = doc.createElement('script');
-              for (const attr of source.attributes) live.setAttribute(attr.name, attr.value);
-              live.textContent = source.textContent;
-              source.replaceWith(live);
+              const type = String(source.getAttribute('type') || '').toLowerCase();
+              const code = source.textContent || '';
+              source.remove();
+              if (!code.trim()) continue;
+              // Payload scripts (application/octet-stream) are data, not code.
+              if (type && !/^(?:text|application)\/(?:javascript|ecmascript)$/.test(type)) continue;
+              try { win.eval(code); } catch (error) {
+                try { (win.__cloakErr = win.__cloakErr || []).push(String((error && error.message) || error)); } catch {}
+                console.error('[Flash Cloak] a script failed:', (error && error.message) || error);
+              }
               // The inlined code runs on this same thread (fp.js alone is
-              // 2.3 MB). A macrotask between scripts keeps this window
-              // answering while the cloaked page boots.
-              await new Promise((resolve) => setTimeout(resolve, 0));
+              // 2.3 MB). Yield only after a big script: a macrotask after
+              // every one of the 23 scripts costs a second each in a
+              // background tab and turns the launch into a 25 s wait.
+              if (code.length > 150000) await new Promise((resolve) => setTimeout(resolve, 0));
             }
             doc.title = '';
             // The scripts above ran after this document had finished loading,
             // so DOMContentLoaded is already gone. Replay it, or the app
-            // never starts and the window stays a dead shell.
-            doc.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
-            try { win.dispatchEvent(new Event('load')); } catch {}
+            // never starts and the window stays a dead shell. A big script can
+            // still be compiling when the first replay lands, so keep replaying
+            // until the app has mounted (dlDock is the last node init() adds),
+            // then stop. Without this the window could stay an empty shell.
+            const bootDeadline = Date.now() + 8000;
+            try {
+              win.onerror = (msg, src, line, col, err) => {
+                try { (win.__cloakErr = win.__cloakErr || []).push('boot: ' + ((err && err.stack) || msg)); } catch {}
+                return true;
+              };
+              win.addEventListener('unhandledrejection', (event) => {
+                try { (win.__cloakErr = win.__cloakErr || []).push('reject: ' + ((event.reason && (event.reason.stack || event.reason.message)) || event.reason)); } catch {}
+              });
+            } catch {}
+            const replay = () => {
+              try { doc.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })); } catch {}
+              try { win.dispatchEvent(new Event('load')); } catch {}
+              if (doc.getElementById('dlDock') || Date.now() > bootDeadline) return;
+              setTimeout(replay, 250);
+            };
+            replay();
             try { win.focus(); } catch {}
             try { win.opener = null; } catch {}
             if (!doc.getElementById('app')) {
@@ -5337,6 +5456,8 @@
         }
       });
     } catch {}
+    // The top bar's ghost button is the always-there door to the cloak.
+    document.getElementById('openCloak')?.addEventListener('click', () => { try { window.FlashCloak?.launch?.(); } catch {} });
 
     const dlDock = document.createElement('div');
     dlDock.id = 'dlDock'; dlDock.className = 'dl-dock'; dlDock.hidden = true;
@@ -5367,6 +5488,14 @@
     renderMermaid();
     setTimeout(noticeOptimizer, 2400);
     setTimeout(() => openShellTour(false), 1500);
+    // The first seconds belong to the terms gate, the tour and announcements.
+    // Retry until the question is settled, so a busy start never hides it.
+    let cloakTries = 0;
+    const cloakTick = () => {
+      if (noticeCloak() || ++cloakTries > 30) return;
+      setTimeout(cloakTick, 15000);
+    };
+    setTimeout(cloakTick, 12000);
     ensureEaglerClients().catch(() => {});
     try {
       await loadInstalled(); state.favourites = FlashGamesStore.getFavourites();
