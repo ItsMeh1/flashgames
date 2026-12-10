@@ -775,7 +775,7 @@
   // read the cache instead of downloading the page again. Bump this when the
   // SE page changes in a way a cached copy must pick up. The parts keep their
   // own VERSION, so a page-only repair does not re-download the asset pack.
-  const SE_PAGE_VERSION = '20261209-se2';
+  const SE_PAGE_VERSION = '20261209-se3';
   const SE_PAGE_RE = /\/offline\/[^/]+-fast\.html(?:$|[?#])/i;
   const isSePage = (url) => SE_PAGE_RE.test(clean(url));
 

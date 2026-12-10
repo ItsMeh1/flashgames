@@ -36,6 +36,53 @@ import sys
 # first, so a renamed or rebuilt payload must never come from an older copy.
 PART_VERSION = "20261209-se1"
 
+# The 1.21 client reads joinServer but stays on the menu. After the player
+# finishes the username screen, open Multiplayer, pass the caution screen,
+# select the named server and join it.
+AUTO_JOIN = b"""<script>
+(function(){
+  var join = window.eaglercraftXOpts && window.eaglercraftXOpts.joinServer;
+  if (!join || typeof join !== 'string') return;
+  var canvas = null, armed = false, started = false;
+  function point(el, nx, ny) { var r = el.getBoundingClientRect(); return { x: r.left + r.width * nx, y: r.top + r.height * ny }; }
+  function click(el, nx, ny) {
+    var p = point(el, nx, ny);
+    var base = { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y, button: 0 };
+    el.dispatchEvent(new MouseEvent('mousedown', Object.assign({ buttons: 1 }, base)));
+    el.dispatchEvent(new MouseEvent('mouseup', Object.assign({ buttons: 0 }, base)));
+    el.dispatchEvent(new MouseEvent('click', base));
+  }
+  function inside(e, el, x1, x2, y1, y2) {
+    var r = el.getBoundingClientRect();
+    var nx = (e.clientX - r.left) / r.width, ny = (e.clientY - r.top) / r.height;
+    return nx >= x1 && nx <= x2 && ny >= y1 && ny <= y2;
+  }
+  function arm() {
+    if (armed) return;
+    armed = true;
+    canvas.addEventListener('mousedown', function(e){
+      if (started) return;
+      if (inside(e, canvas, .38, .61, .55, .63)) {
+        setTimeout(function(){ click(canvas, .49, .528); }, 700);
+        setTimeout(function(){ click(canvas, .49, .443); }, 1500);
+        return;
+      }
+      if (inside(e, canvas, .38, .61, .42, .47)) {
+        started = true;
+        setTimeout(function(){ click(canvas, .397, .627); }, 1200);
+        setTimeout(function(){ click(canvas, .397, .213); }, 2400);
+        setTimeout(function(){ click(canvas, .357, .901); }, 2900);
+      }
+    }, true);
+  }
+  var timer = setInterval(function(){
+    canvas = document.querySelector('#game_frame canvas') || document.querySelector('canvas');
+    if (canvas) { arm(); clearInterval(timer); }
+  }, 400);
+  setTimeout(function(){ clearInterval(timer); }, 180000);
+})();
+</script>"""
+
 PAYLOAD_RE = re.compile(
     rb'<script type="application/octet-stream" id="(eag-inline-[a-z0-9-]+)"'
     rb' data-size="(\d+)">(.*?)</script>',
@@ -296,6 +343,8 @@ def pack_assets_uri(src_path, out_path, fallback):
         page,
         count=1,
     )
+    if b'</body>' in page:
+        page = page.replace(b'</body>', AUTO_JOIN + b'</body>', 1)
     with open(out_path, "wb") as handle:
         handle.write(page)
     return os.path.getsize(out_path), parts_dir, written, 1

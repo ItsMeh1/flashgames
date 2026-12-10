@@ -87,4 +87,46 @@ b.src=a;document.head.appendChild(b)}}}}}else b='window.eaglercraftXOpts.contain
 </div>
 
 
-</body></html>
+<script>
+(function(){
+  var join = window.eaglercraftXOpts && window.eaglercraftXOpts.joinServer;
+  if (!join || typeof join !== 'string') return;
+  var canvas = null, armed = false, started = false;
+  function point(el, nx, ny) { var r = el.getBoundingClientRect(); return { x: r.left + r.width * nx, y: r.top + r.height * ny }; }
+  function click(el, nx, ny) {
+    var p = point(el, nx, ny);
+    var base = { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y, button: 0 };
+    el.dispatchEvent(new MouseEvent('mousedown', Object.assign({ buttons: 1 }, base)));
+    el.dispatchEvent(new MouseEvent('mouseup', Object.assign({ buttons: 0 }, base)));
+    el.dispatchEvent(new MouseEvent('click', base));
+  }
+  function inside(e, el, x1, x2, y1, y2) {
+    var r = el.getBoundingClientRect();
+    var nx = (e.clientX - r.left) / r.width, ny = (e.clientY - r.top) / r.height;
+    return nx >= x1 && nx <= x2 && ny >= y1 && ny <= y2;
+  }
+  function arm() {
+    if (armed) return;
+    armed = true;
+    canvas.addEventListener('mousedown', function(e){
+      if (started) return;
+      if (inside(e, canvas, .38, .61, .55, .63)) {
+        setTimeout(function(){ click(canvas, .49, .528); }, 700);
+        setTimeout(function(){ click(canvas, .49, .443); }, 1500);
+        return;
+      }
+      if (inside(e, canvas, .38, .61, .42, .47)) {
+        started = true;
+        setTimeout(function(){ click(canvas, .397, .627); }, 1200);
+        setTimeout(function(){ click(canvas, .397, .213); }, 2400);
+        setTimeout(function(){ click(canvas, .357, .901); }, 2900);
+      }
+    }, true);
+  }
+  var timer = setInterval(function(){
+    canvas = document.querySelector('#game_frame canvas') || document.querySelector('canvas');
+    if (canvas) { arm(); clearInterval(timer); }
+  }, 400);
+  setTimeout(function(){ clearInterval(timer); }, 180000);
+})();
+</script></body></html>

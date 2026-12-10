@@ -5076,6 +5076,22 @@
   async function initUpdateFlow() {
     if (!('serviceWorker' in navigator) || window.__CLOAKED__) return;
     hadControllerAtBoot = !!navigator.serviceWorker.controller;
+    // The app's worker adds the isolation headers, but a page that loaded
+    // before the worker has none. Reload once after it takes control, so the
+    // player frame can run Horizon, whose threads need shared memory.
+    if (!window.crossOriginIsolated) {
+      const key = 'flashgames.isolating';
+      if (sessionStorage.getItem(key)) return;
+      const isolate = () => {
+        if (window.crossOriginIsolated) return;
+        try { sessionStorage.setItem(key, '1'); } catch {}
+        location.reload();
+      };
+      if (navigator.serviceWorker.controller) isolate();
+      else navigator.serviceWorker.addEventListener('controllerchange', isolate, { once: true });
+      return;
+    }
+    try { sessionStorage.removeItem('flashgames.isolating'); } catch {}
     let registration = null;
     try { registration = await (window.__swReg || navigator.serviceWorker.getRegistration()); } catch {}
     if (!registration) return;
