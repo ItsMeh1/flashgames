@@ -5080,18 +5080,24 @@
     // before the worker has none. Reload once after it takes control, so the
     // player frame can run Horizon, whose threads need shared memory.
     if (!window.crossOriginIsolated) {
-      const key = 'flashgames.isolating';
-      if (sessionStorage.getItem(key)) return;
+      const key = 'flashgames.isolating', triesKey = 'flashgames.isolating.tries';
+      const at = Number(sessionStorage.getItem(key)) || 0;
+      const tries = Number(sessionStorage.getItem(triesKey)) || 0;
+      // Two tries; a slow first reload must not lock the app out of isolation.
+      if (tries >= 2 || (at > 1e12 && Date.now() - at < 15000)) return;
       const isolate = () => {
         if (window.crossOriginIsolated) return;
-        try { sessionStorage.setItem(key, '1'); } catch {}
+        try {
+          sessionStorage.setItem(key, String(Date.now()));
+          sessionStorage.setItem(triesKey, String(tries + 1));
+        } catch {}
         location.reload();
       };
       if (navigator.serviceWorker.controller) isolate();
       else navigator.serviceWorker.addEventListener('controllerchange', isolate, { once: true });
       return;
     }
-    try { sessionStorage.removeItem('flashgames.isolating'); } catch {}
+    try { sessionStorage.removeItem('flashgames.isolating'); sessionStorage.removeItem('flashgames.isolating.tries'); } catch {}
     let registration = null;
     try { registration = await (window.__swReg || navigator.serviceWorker.getRegistration()); } catch {}
     if (!registration) return;
