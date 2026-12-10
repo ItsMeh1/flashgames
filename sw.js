@@ -104,6 +104,14 @@ self.addEventListener('message', (e) => {
 // launch reads them from disk instead of the network.
 const PARTS_CACHE = 'flash-parts';
 const PARTS_PATH = /\/offline\/[^/]+-parts\//;
+// Horizon ships its 68 MB WebAssembly gzipped, because the host has no way to
+// compress it. The worker expands the gzip stream, so the browser sees a
+// normal application/wasm response. Its boot archive and manifest are
+// content-hashed and live in the same cache.
+const HORIZON_WASM = /\/offline\/horizon\/pkg\/horizon-client_bg\.wasm$/;
+// Only the big, content-hashed payload. The page, build.json and main.js
+// keep the normal rules, so a rebuild is picked up and the page is isolated.
+const HORIZON_PATH = /\/offline\/horizon\/(?:pkg|fs)\//;
 
 const BEDROCK_CACHE = 'bedrock-paks';
 const BEDROCK_BASE = new URL('offline/bedrock/', self.registration.scope).pathname;
@@ -174,6 +182,42 @@ self.addEventListener('fetch', (e) => {
   if (u.origin !== self.location.origin) return;
   e.respondWith((async () => {
     const c = await caches.open(CACHE_NAME);
+    if (HORIZON_WASM.test(u.pathname)) {
+      const parts = await caches.open(PARTS_CACHE);
+      const key = u.origin + u.pathname + '.gz';
+      let hit = await parts.match(key).catch(() => null);
+      if (!hit) {
+        const net = await fetch(key, { cache: 'no-store' }).catch(() => null);
+        if (!net || !net.ok) return new Response('Offline', { status: 503 });
+        hit = net;
+        parts.put(key, net.clone()).catch(() => {});
+      }
+      const headers = new Headers(hit.headers);
+      headers.set('Content-Type', 'application/wasm');
+      // A Response built here is not decoded by the browser, so the gzip
+      // stream has to be expanded before it is handed over. The header is
+      // dropped for the same reason: the body below is plain wasm.
+      headers.delete('Content-Encoding');
+      headers.delete('Content-Length');
+      const bytes = new Uint8Array(await hit.arrayBuffer());
+      const gzipped = bytes[0] === 0x1f && bytes[1] === 0x8b;
+      const body = gzipped
+        ? new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+        : new Blob([bytes]).stream();
+      return new Response(body, { status: 200, headers });
+    }
+    if (HORIZON_PATH.test(u.pathname)) {
+      const parts = await caches.open(PARTS_CACHE);
+      const hit = await parts.match(u.href).catch(() => null);
+      if (hit) return hit;
+      try {
+        const net = await fetch(r, { cache: 'no-store' });
+        if (net.ok) parts.put(u.href, net.clone()).catch(() => {});
+        return net;
+      } catch (_) {
+        return new Response('Offline', { status: 503 });
+      }
+    }
     if (PARTS_PATH.test(u.pathname)) {
       const parts = await caches.open(PARTS_CACHE);
       const hit = await parts.match(u.href).catch(() => null);

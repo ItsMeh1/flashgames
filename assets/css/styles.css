@@ -1558,6 +1558,15 @@ html[data-ui="v2"] .settings-group { border-radius: 20px; }
 .eg2-sort .eg2-caret { position: absolute; right: 16px; }
 .eg2-caret { width: 7px; height: 7px; border-right: 2px solid var(--eg2-muted); border-bottom: 2px solid var(--eg2-muted); transform: rotate(45deg) translateY(-2px); pointer-events: none; }
 
+.eg2-bayside { display: flex; align-items: center; gap: 12px; margin: 0 2px 18px; padding: 11px 13px; border: 1px solid rgba(140, 226, 122, .18); border-radius: 16px; background: linear-gradient(135deg, #2b3a22, #1d2418); }
+.eg2-bayside-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 11px; background: var(--eg2-green-deep); color: var(--eg2-bright); }
+.eg2-bayside-icon svg { width: 19px; height: 19px; }
+.eg2-bayside-copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.eg2-bayside-copy b { color: var(--eg2-ink); font-size: 15px; font-weight: 600; }
+.eg2-bayside-copy small { overflow: hidden; color: var(--eg2-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.eg2-bayside-join { flex: none; height: 38px; padding: 0 18px; border: 0; border-radius: 11px; background: var(--eg2-green); color: #eefbe6; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; transition: filter .14s ease; }
+.eg2-bayside-join:hover { filter: brightness(1.08); }
+.eg2-bayside-join:active { transform: translateY(1px); }
 .eg2-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 16px; }
 .eg2-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; content-visibility: auto; contain-intrinsic-size: 243px 372px; }
 .eg2-cover { position: relative; display: block; aspect-ratio: 3 / 4; padding: 0; overflow: hidden; border-radius: 18px; background: #0a0a07; contain: paint; transition: box-shadow .15s ease, transform .15s ease; }
@@ -1586,7 +1595,10 @@ html[data-ui="v2"] .settings-group { border-radius: 20px; }
 .eg2-play:hover { background: var(--eg2-green); transform: scale(1.07); }
 .eg2-play:active { transform: scale(.95); }
 
-.eg2-feature { position: sticky; top: 120px; min-width: 0; }
+/* The launch panel stays in one place at every width. It gets its own scroll
+   when the card is taller than the screen, so the launch button is always
+   reachable and the version grid never pushes the panel away. */
+.eg2-feature { position: sticky; top: 120px; min-width: 0; max-height: calc(100dvh - 140px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .eg2-hero { display: flex; flex-direction: column; padding: 12px; border-radius: 24px; background: var(--eg2-panel); }
 .eg2-hero-art { position: relative; aspect-ratio: 16 / 10.5; overflow: hidden; border-radius: 16px; background: #0a0a07; }
 .eg2-hero-art::before { content: ""; position: absolute; inset: -14%; z-index: 0; background: var(--art) center / cover no-repeat; filter: blur(22px) brightness(.7) saturate(1.1); transform: scale(1.16); }
@@ -1645,13 +1657,15 @@ html[data-ui="v2"] .settings-group { border-radius: 20px; }
 .eg2-empty { grid-column: 1 / -1; min-height: 220px; }
 @media (max-width: 1120px) {
   .eg2-body { grid-template-columns: 1fr; }
-  .eg2-feature { position: static; order: -1; }
+  .eg2-feature { position: sticky; top: 8px; order: -1; z-index: 4; max-height: calc(100dvh - 16px); }
   .eg2-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .eg2-hero-art { aspect-ratio: 16 / 8; }
 }
 @media (max-width: 640px) {
   .eg2 { padding: 12px; border-radius: 20px; }
   .eg2-tools { flex-wrap: wrap; margin-bottom: 14px; }
+  .eg2-bayside { flex-wrap: wrap; }
+  .eg2-bayside-join { width: 100%; }
   .eg2-search { flex-basis: 100%; height: 44px; }
   .eg2-sort { height: 44px; }
   .eg2-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 10px; }

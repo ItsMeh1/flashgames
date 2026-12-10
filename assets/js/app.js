@@ -50,39 +50,69 @@
   // fall back to the same functions inline if the worker cannot start.
   const backgroundWork = (() => {
     let worker = null;
+    let starting = null;
     let broken = false;
     let seq = 0;
     const jobs = new Map();
-    function start() {
-      if (worker || broken) return worker;
-      try {
-        // document.baseURI, not location.href: the cloak runs this code with
-        // eval in an about:blank window, where currentScript is null and
-        // location.href cannot resolve a relative URL.
-        const here = document.currentScript?.src || new URL('./assets/js/app.js', document.baseURI || location.href).href;
-        worker = new Worker(new URL('heavy-worker.js', here));
-      } catch { broken = true; return null; }
-      worker.onmessage = (event) => {
+    function attach(w) {
+      w.onmessage = (event) => {
         const job = jobs.get(event.data?.id);
         if (!job) return;
         jobs.delete(event.data.id);
         if (event.data.ok) job.resolve(event.data.result);
         else job.reject(new Error(event.data.error || 'Background task failed'));
       };
-      worker.onerror = () => {
+      w.onerror = () => {
         broken = true;
         worker = null;
+        starting = null;
         jobs.forEach((job) => job.reject(new Error('Background worker unavailable')));
         jobs.clear();
       };
-      return worker;
+      return w;
+    }
+    function start() {
+      if (worker) return Promise.resolve(worker);
+      if (broken) return Promise.reject(new Error('Background worker unavailable'));
+      if (starting) return starting;
+      // document.baseURI, not location.href: the cloak runs this code with
+      // eval in an about:blank window, where currentScript is null and
+      // location.href cannot resolve a relative URL.
+      const here = document.currentScript?.src || new URL('./assets/js/app.js', document.baseURI || location.href).href;
+      const workerUrl = new URL('heavy-worker.js', here);
+      const coreUrl = new URL('heavy-core.js', here);
+      starting = (async () => {
+        try {
+          // A worker script that comes back through the service worker is
+          // refused on a cross-origin isolated page. Combining the two files
+          // into a blob worker keeps the same code and starts everywhere.
+          const [core, body] = await Promise.all([
+            fetch(coreUrl, { cache: 'force-cache' }).then((r) => r.ok ? r.text() : Promise.reject(new Error('core'))),
+            fetch(workerUrl, { cache: 'force-cache' }).then((r) => r.ok ? r.text() : Promise.reject(new Error('worker')))
+          ]);
+          const source = `${core}\n${body.replace(/^importScripts\(['"]heavy-core\.js['"]\);?\s*$/m, '')}`;
+          const blobUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+          worker = attach(new Worker(blobUrl));
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+        } catch {
+          worker = attach(new Worker(workerUrl));
+        }
+        return worker;
+      })().catch((error) => {
+        broken = true;
+        starting = null;
+        throw error;
+      });
+      return starting;
     }
     return {
-      run(task, payload, transfer) {
-        const w = start();
-        if (!w) return Promise.reject(new Error('Background worker unavailable'));
+      async run(task, payload, transfer) {
+        const w = await start();
         const id = ++seq;
         return new Promise((resolve, reject) => {
+          // The worker can fail between start() and this line; reject instead
+          // of waiting for a reply that will never come.
+          if (broken || !worker) { reject(new Error('Background worker unavailable')); return; }
           jobs.set(id, { resolve, reject });
           try { w.postMessage({ id, task, payload }, transfer || []); }
           catch (error) { jobs.delete(id); reject(error); }
@@ -90,6 +120,9 @@
       }
     };
   })();
+
+  // The tunnel and the file readers use this for their large decodes.
+  window.FlashBackgroundWork = backgroundWork;
 
   function loadStats() {
     try { const v = JSON.parse(localStorage.getItem('flashgames.stats') || '{}'); return { played: Number(v.played || 0), time: Number(v.time || 0), installs: Number(v.installs || 0), cloud: Number(v.cloud || 0) }; }
@@ -1157,6 +1190,7 @@
     return String(value || '').toLowerCase().replace(/^eagler-/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   }
   const egPick = new Map(EG_PICKS.map((id, index) => [egPickKey(id), index]));
+  const BAYSIDE_SERVER = 'bayside.mcsh.gg';
   const egNova = { query: '', sort: (() => {
     const saved = egPref('flashgames.eagler.sort', 'popular');
     return ['vanilla', 'modded', 'se'].includes(saved) ? saved : 'popular';
@@ -1672,6 +1706,15 @@
       eg2SearchTimer = setTimeout(() => { egNova.query = value; eg2Paint(); }, 140);
     });
     target.querySelector('#egSort')?.addEventListener('change', (event) => { egNova.sort = event.target.value; egSavePref('flashgames.eagler.sort', egNova.sort); eg2Paint(); });
+    target.querySelector('[data-bayside-join]')?.addEventListener('click', () => {
+      // Bayside speaks 1.12.2 (protocol 340), so the shortcut always opens
+      // the 1.21 SE build and asks it to join the server on boot. The server
+      // is a TCP Minecraft server: the client reaches it through its relay,
+      // so the address is the host, not a wss:// URL (that path returns 404).
+      const client = egNova.clients.find((item) => /\/offline\/1\.21-fast\.html(?:$|[?#])/i.test(item.url || item.file || ''));
+      if (!client) { toast('1.21 SE not found', 'The 1.21 SE build is not in the catalogue.', 'error'); return; }
+      playGame(client, { runtime: 'player', server: BAYSIDE_SERVER });
+    });
     const grid = target.querySelector('#egList');
     grid?.addEventListener('click', (event) => {
       const jump = event.target.closest('[data-eg-empty-sort]');
@@ -1743,6 +1786,7 @@
       `<div class="eg2-body"><div class="eg2-main">` +
       `<div class="eg2-tools"><label class="eg2-search">${icon('search')}<input id="egSearch" type="search" placeholder="Search versions..." autocomplete="off" spellcheck="false" aria-label="Search versions" value="${esc(egNova.query)}"></label>` +
       `<label class="eg2-sort">${icon('arrow-up-down')}<select id="egSort" aria-label="Sort builds">${Object.entries(EG_SORT_LABELS).map(([value, label]) => `<option value="${value}"${egNova.sort === value ? ' selected' : ''}>${label}</option>`).join('')}</select><i class="eg2-caret" aria-hidden="true"></i></label></div>` +
+      `<div class="eg2-bayside"><span class="eg2-bayside-icon">${icon('server')}</span><span class="eg2-bayside-copy"><b>Join the Bayside SMP!</b><small>1.21 SE \u00b7 ${BAYSIDE_SERVER}</small></span><button class="eg2-bayside-join" type="button" data-bayside-join>Join</button></div>` +
       `<div class="eg2-grid" id="egList" aria-label="Eaglercraft builds"></div></div>` +
       `<aside class="eg2-feature" id="egDetail"></aside></div></div>`;
     refreshIcons(target);
@@ -2496,6 +2540,14 @@
       return;
     }
     if (options.runtime === 'window') {
+      // Horizon is a full page that registers the service worker and fetches
+      // its wasm through it. A blank window is not controlled by the worker,
+      // so open the page itself.
+      const horizonUrl = game.file || game.url;
+      if (game.id === 'horizon-26-3' || game.id === 'eagler-horizon-26-3' || /\/horizon\/index\.html(?:[?#]|$)/.test(horizonUrl || '')) {
+        window.open(horizonUrl, '_blank', 'noopener');
+        return;
+      }
       // A real about:blank window, filled here so the address bar never
       // exposes the build and a cross-origin file still runs.
       const blank = egBlankWindow();
@@ -2542,6 +2594,14 @@
       }
       return;
     }
+    // Horizon is a full page that registers the service worker and fetches
+    // its wasm through it. A blob URL is not controlled by the worker, so
+    // open the page from its own URL instead.
+    const horizonUrl = game.file || game.url;
+    if (game.id === 'horizon-26-3' || game.id === 'eagler-horizon-26-3' || /\/horizon\/index\.html(?:[?#]|$)/.test(horizonUrl || '')) {
+      openPlayer(horizonUrl, game);
+      return;
+    }
     if (game.zone === 'LUMIN') return playOnlineGame(game);
     try {
       // Cached files are keyed by URL, not by the Eaglercraft client id, so
@@ -2565,7 +2625,7 @@
       const target = installed ? { ...installed, perf: game.perf === true } : game;
       // The player has always framed memory blobs, and every client plays from
       // one.
-      const doc = await FlashGamesStore.prepare(target);
+      const doc = await FlashGamesStore.prepare(target, options.server ? { server: options.server } : undefined);
       const url = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
       openPlayer(url, game);
     } catch (error) {

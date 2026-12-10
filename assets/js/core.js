@@ -538,6 +538,20 @@
     return flashProxyLoader;
   }
 
+  // Large bodies are decoded in the shared worker; small ones inline. The
+  // worker is optional, so a browser without it keeps the old path.
+  async function decodeTextBytes(bytes) {
+    const work = window.FlashBackgroundWork;
+    if (work && bytes && bytes.length >= 262144) {
+      try {
+        const copy = bytes.slice();
+        const text = await work.run('text', { bytes: copy.buffer }, [copy.buffer]);
+        if (typeof text === 'string') return text;
+      } catch {}
+    }
+    return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+  }
+
   async function flashProxyFetchText(url, timeoutMs = 35000) {
     const Flash = await loadFlashProxy();
     await Promise.race([
@@ -550,7 +564,7 @@
     ]);
     if (!res || !res.ok) throw new Error(`fp.js request failed (${res?.status || 'no response'}).`);
     const bytes = res.body instanceof Uint8Array ? res.body : new Uint8Array(res.body || []);
-    const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    const text = await decodeTextBytes(bytes);
     if (!text) throw new Error('fp.js returned an empty response.');
     return text;
   }
@@ -609,10 +623,11 @@
     const on = (typeof opts === 'function' ? opts : (opts && opts.onProgress) || (() => {}));
     const source = clean(url);
     if (!source) throw new Error('This game has no source URL.');
-    // Fast path: already installed → climb straight out of the cache.
+    // Fast path: already installed → climb straight out of the cache. A
+    // `refresh` call skips it, so a repaired page replaces an older copy.
     try {
       const cache = await cacheHandle();
-      const hit = await cache.match(source).catch(() => null);
+      const hit = opts && opts.refresh === true ? null : await cache.match(source).catch(() => null);
       if (hit) {
         on({ loaded: 1, total: 1, pct: 100, cached: true });
         return validateGameHtml(await hit.text());
@@ -754,10 +769,23 @@
     return match ? readByUrl(match.rawUrl || match.url).catch(() => null) : null;
   }
 
+  // Speed Edition pages are small (the parts are separate files), so a fresh
+  // copy is cheap. A cached copy is only stale when it was stored before the
+  // current page version: stamp the record after a refresh, and later launches
+  // read the cache instead of downloading the page again. Bump this when the
+  // SE page changes in a way a cached copy must pick up. The parts keep their
+  // own VERSION, so a page-only repair does not re-download the asset pack.
+  const SE_PAGE_VERSION = '20261209-se2';
+  const SE_PAGE_RE = /\/offline\/[^/]+-fast\.html(?:$|[?#])/i;
+  const isSePage = (url) => SE_PAGE_RE.test(clean(url));
+
   async function installGame(game, opts) {
     const url = clean(game?.rawUrl || game?.url);
     if (!url) throw new Error('This game has no source URL.');
-    return putRecord(game, await downloadHtml(url, opts));
+    // A fresh install already holds the current page, so stamp it and let
+    // prepareGame skip the repair download on the first launch.
+    const sePage = isSePage(url);
+    return putRecord({ ...game, ...(sePage ? { seVersion: SE_PAGE_VERSION } : {}) }, await downloadHtml(url, opts));
   }
 
   async function installCustom(payload, opts) {
@@ -809,12 +837,15 @@
     return '<script>(function(){try{if(localStorage.getItem("flashgames.eagler.music")!=="off")return;var mute=function(el){try{el.muted=true;el.volume=0;}catch(e){}};var play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){mute(this);return play.apply(this,arguments);};document.addEventListener("DOMContentLoaded",function(){var list=document.querySelectorAll("audio");for(var i=0;i<list.length;i++)mute(list[i]);},{once:true});new MutationObserver(function(records){records.forEach(function(record){var nodes=record.addedNodes;for(var i=0;i<nodes.length;i++){var node=nodes[i];if(node&&node.nodeType===1&&String(node.tagName).toUpperCase()==="AUDIO")mute(node);}});}).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}})</script>';
   }
 
-  function gameDocumentHtml(html, source, game) {
+  function gameDocumentHtml(html, source, game, opts) {
     let doc = String(html || '');
     if (!doc) return doc;
     let base = '';
     try { base = new URL(String(source || ''), location.href).href; } catch {}
     const boot = [];
+    // A launch can name a server to join. The build reads this before its own
+    // options object is built, so the address is in place when it boots.
+    if (opts && opts.server) boot.push(`<script>window.__flashJoinServer=${JSON.stringify(String(opts.server)).replace(/</g, '\\u003c')};</script>`);
     if (base && !/<base\b/i.test(doc)) boot.push(`<base href="${base.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`);
     // A build that ships its own relative <base href="./"> resolves it against
     // about:blank in a blank tab, which breaks every relative asset. Make it
@@ -875,20 +906,38 @@
     return doc;
   }
 
+  const seRefreshed = new Set();
+
   async function prepareGame(game, opts) {
     const source = clean(game?.rawUrl || game?.url || game?.id);
     if (!source) throw new Error('This game has no source URL.');
     // The caller often already holds the record it just read; re-reading a
     // 100 MB body only to rebuild the same blob doubles peak memory and adds
     // a cache round-trip. The URL is the actual cache key, so try it first.
+    const sePage = isSePage(source);
     const cached = game?.html ? game
       : (await getCachedGame(source).catch(() => null))
         || (game?.id ? await getCachedGame(game.id).catch(() => null) : null);
-    const record = cached?.html ? cached : await (async () => {
-      const html = await downloadHtml(source, opts);
-      return putRecord({ ...(game || {}), rawUrl: source, url: source }, html);
+    // Only a page cached before the current version is refreshed, and only
+    // once per session even if the record write fails.
+    const refresh = sePage && navigator.onLine !== false
+      && cached?.seVersion !== SE_PAGE_VERSION
+      && !seRefreshed.has(source);
+    if (refresh) seRefreshed.add(source);
+    const record = cached?.html && !refresh ? cached : await (async () => {
+      const fetchOpts = refresh
+        ? (typeof opts === 'function' ? { onProgress: opts, refresh: true } : { ...(opts || {}), refresh: true })
+        : opts;
+      try {
+        const html = await downloadHtml(source, fetchOpts);
+        return putRecord({ ...(game || {}), rawUrl: source, url: source, ...(sePage ? { seVersion: SE_PAGE_VERSION } : {}) }, html);
+      } catch (error) {
+        // A refresh is an upgrade, not a requirement: a cached copy still plays.
+        if (cached?.html) return cached;
+        throw error;
+      }
     })();
-    return gameDocumentHtml(record.html, record.rawUrl || source, game);
+    return gameDocumentHtml(record.html, record.rawUrl || source, game, opts);
   }
 
   async function launchGame(game, opts) {
@@ -898,7 +947,7 @@
   window.FlashGamesStore = {
     // The prepared document (base href, music boot, perf boot) for callers that
     // open a build top-level in a blank tab instead of the player frame.
-    documentHtml: (html, source, game) => gameDocumentHtml(html, source, game),
+    documentHtml: (html, source, game, opts) => gameDocumentHtml(html, source, game, opts),
     prepare: prepareGame,
     getAllCachedGames, getCachedGame,
     install: installGame, installCustom,
@@ -1082,10 +1131,10 @@
       const buf = new Uint8Array(total);
       let offset = 0;
       for (const c of chunks) { buf.set(c, offset); offset += c.length; }
-      return new TextDecoder().decode(buf);
+      return decodeTextBytes(buf);
     }
-    if (typeof res.arrayBuffer === 'function') return new TextDecoder().decode(await res.arrayBuffer());
-    if (res.data instanceof Uint8Array) return new TextDecoder().decode(res.data);
+    if (typeof res.arrayBuffer === 'function') return decodeTextBytes(new Uint8Array(await res.arrayBuffer()));
+    if (res.data instanceof Uint8Array) return decodeTextBytes(res.data);
     if (typeof res.data === 'string') return res.data;
     if (typeof res === 'string') return res;
     throw new Error('Unreadable response.');

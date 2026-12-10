@@ -284,7 +284,31 @@
     return scored.slice(0, 48).map((entry) => entry.id);
   }
 
-  const api = { inspect, binaryInfo, search, fuzzyScore, zoneOk };
+  /* ───────────────────────── stream decoding ───────────────────────── */
+
+  // gzip/deflate bodies from the tunnel and UTF-8 decoding of large files are
+  // the two jobs that used to freeze the page for a moment. Both are pure, so
+  // the worker runs them and the page keeps painting.
+  async function decodeBody(bytes, encoding) {
+    const enc = String(encoding || '').toLowerCase().trim();
+    if (!enc || enc === 'identity' || !bytes || !bytes.length) return { bytes, decoded: false };
+    if (typeof DecompressionStream !== 'function' || typeof Blob !== 'function') return { bytes, decoded: false };
+    const formats = enc === 'gzip' ? ['gzip'] : enc === 'deflate' ? ['deflate', 'deflate-raw'] : [];
+    for (const fmt of formats) {
+      try {
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(fmt));
+        const buf = await new Response(stream).arrayBuffer();
+        return { bytes: new Uint8Array(buf), decoded: true };
+      } catch (e) {}
+    }
+    return { bytes, decoded: false };
+  }
+
+  function decodeText(bytes) {
+    return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+  }
+
+  const api = { inspect, binaryInfo, search, fuzzyScore, zoneOk, decodeBody, decodeText };
   if (typeof window !== 'undefined') window.FlashHeavyCore = api;
   else self.FlashHeavyCore = api;
 })();

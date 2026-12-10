@@ -832,6 +832,17 @@ const FLASH_ACCEPT_ENCODING = (() => {
 async function flashDecodeBody(u8, encoding) {
   const enc = String(encoding || "").toLowerCase().trim();
   if (!enc || enc === "identity" || !u8 || !u8.length) return { bytes: u8, decoded: false };
+  // A compressed body can be many megabytes. Hand the big ones to the shared
+  // worker so the page keeps painting; small ones stay inline because the
+  // message round-trip would cost more than the decode.
+  const work = window.FlashBackgroundWork;
+  if (work && u8.length >= 262144) {
+    try {
+      const copy = u8.slice();
+      const out = await work.run("decode", { bytes: copy.buffer, encoding: enc }, [copy.buffer]);
+      if (out && out.bytes) return { bytes: out.bytes instanceof Uint8Array ? out.bytes : new Uint8Array(out.bytes), decoded: !!out.decoded };
+    } catch (e) {}
+  }
   if (typeof DecompressionStream !== "function" || typeof Blob !== "function") return { bytes: u8, decoded: false };
   const formats = enc === "gzip" ? ["gzip"] : enc === "deflate" ? ["deflate", "deflate-raw"] : [];
   for (const fmt of formats) {

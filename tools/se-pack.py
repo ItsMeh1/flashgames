@@ -285,6 +285,17 @@ def pack_assets_uri(src_path, out_path, fallback):
         f' document.baseURI).href'
     ).encode()
     page = src[:match.start()] + replacement + src[match.end():]
+    # The 1.21 SE page can join a server named by the launcher. The app
+    # injects window.__flashJoinServer; a direct ?server= also works.
+    page = re.sub(
+        rb'window\.eaglercraftXOpts = \{\s*container: "game_frame",\s*worldsDB: "worlds",\s*relays: \[',
+        b'window.eaglercraftXOpts = { container: "game_frame", worldsDB: "worlds", '
+        b'servers: [{ addr: "bayside.mcsh.gg", name: "Bayside SMP" }], '
+        b'joinServer: (function(){try{var s=new URLSearchParams(location.search).get("server");'
+        b'if(s)return s;}catch(e){}return window.__flashJoinServer||undefined;})(), relays: [',
+        page,
+        count=1,
+    )
     with open(out_path, "wb") as handle:
         handle.write(page)
     return os.path.getsize(out_path), parts_dir, written, 1

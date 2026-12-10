@@ -72,6 +72,23 @@
       "groupName": "26.3"
     },
     {
+      "id": "horizon-26-3",
+      "name": "Horizon 26.3",
+      "version": "26.3",
+      "file": "./offline/horizon/index.html",
+      "image": "./offline/official/versions/mc-26.3.jpg",
+      "description": "Horizon: a 26.3 build with its own WebGPU renderer. It needs a browser with WebGPU, and it keeps your worlds in this browser.",
+      "tags": [
+        "WASM",
+        "WebGPU",
+        "26.3",
+        "Beta"
+      ],
+      "featured": true,
+      "group": "group-26-3",
+      "groupName": "26.3"
+    },
+    {
       "id": "26.2-se",
       "name": "26.2 SE",
       "version": "26.2",
