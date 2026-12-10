@@ -184,13 +184,21 @@ self.addEventListener('fetch', (e) => {
     const c = await caches.open(CACHE_NAME);
     if (HORIZON_WASM.test(u.pathname)) {
       const parts = await caches.open(PARTS_CACHE);
-      const key = u.origin + u.pathname + '.gz';
+      // The wasm's ?v= is its content hash. Keep it in the gzip's cache key,
+      // so a rebuilt wasm is not paired with the older gzip.
+      const gz = new URL(u.pathname + '.gz', u.origin);
+      gz.search = u.search;
+      const key = gz.href;
       let hit = await parts.match(key).catch(() => null);
       if (!hit) {
         const net = await fetch(key, { cache: 'no-store' }).catch(() => null);
         if (!net || !net.ok) return new Response('Offline', { status: 503 });
         hit = net;
         parts.put(key, net.clone()).catch(() => {});
+        // Drop the older gzip of the same wasm instead of keeping every build.
+        parts.keys().then((keys) => keys.forEach((k) => {
+          try { if (k.url !== key && new URL(k.url).pathname === gz.pathname) parts.delete(k); } catch {}
+        })).catch(() => {});
       }
       const headers = new Headers(hit.headers);
       headers.set('Content-Type', 'application/wasm');
@@ -212,7 +220,13 @@ self.addEventListener('fetch', (e) => {
       if (hit) return hit;
       try {
         const net = await fetch(r, { cache: 'no-store' });
-        if (net.ok) parts.put(u.href, net.clone()).catch(() => {});
+        if (net.ok) {
+          parts.put(u.href, net.clone()).catch(() => {});
+          // A rebuild changes ?v=, so drop the older copy of the same file.
+          parts.keys().then((keys) => keys.forEach((k) => {
+            try { if (k.url !== u.href && new URL(k.url).pathname === u.pathname) parts.delete(k); } catch {}
+          })).catch(() => {});
+        }
         return net;
       } catch (_) {
         return new Response('Offline', { status: 503 });

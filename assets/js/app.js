@@ -2545,7 +2545,8 @@
       // so open the page itself.
       const horizonUrl = game.file || game.url;
       if (game.id === 'horizon-26-3' || game.id === 'eagler-horizon-26-3' || /\/horizon\/index\.html(?:[?#]|$)/.test(horizonUrl || '')) {
-        window.open(horizonUrl, '_blank', 'noopener');
+        const win = window.open(horizonUrl, '_blank');
+        if (!win) toast('Popup blocked', 'Allow popups for this site to open Horizon in its own tab.', 'error');
         return;
       }
       // A real about:blank window, filled here so the address bar never
@@ -2599,6 +2600,15 @@
     // open the page from its own URL instead.
     const horizonUrl = game.file || game.url;
     if (game.id === 'horizon-26-3' || game.id === 'eagler-horizon-26-3' || /\/horizon\/index\.html(?:[?#]|$)/.test(horizonUrl || '')) {
+      // A frame inside a page that is not cross-origin isolated can never be
+      // isolated itself. On a first visit the shell loads before its worker,
+      // so open the page top-level: there it can reload through the worker
+      // and get the headers its threads need.
+      if (!window.crossOriginIsolated) {
+        const win = window.open(horizonUrl, '_blank');
+        if (!win) toast('Popup blocked', 'Allow popups for this site to open Horizon in its own tab.', 'error');
+        return;
+      }
       openPlayer(horizonUrl, game);
       return;
     }

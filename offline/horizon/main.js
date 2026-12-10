@@ -50,9 +50,12 @@ async function cacheWorker() {
     }
     if (!window.crossOriginIsolated) {
         // The page's own script may already have started the reload through
-        // the worker. Wait for it instead of showing the isolation error.
+        // the worker. Give it a moment; if it does not arrive, say why.
         if (sessionStorage.getItem("horizon-isolating")) {
-            await new Promise(() => {});
+            await wait(8000);
+            if (!window.crossOriginIsolated) {
+                throw new Error("the page can't share memory with the game's threads");
+            }
         }
         if (active) {
             sessionStorage.setItem("horizon-isolating", "1");
