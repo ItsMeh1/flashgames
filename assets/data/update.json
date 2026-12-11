@@ -1,7 +1,31 @@
 {
-  "version": "5.5.2",
+  "version": "5.5.3",
   "build": "1",
   "releases": [
+    {
+      "version": "5.5.3",
+      "build": "1",
+      "date": "December 11, 2026",
+      "description": "Build 1 removes a player isolation mark that gave every game temporary storage, so Eaglercraft settings, worlds and other game saves stay on this device again.",
+      "changes": [
+        {
+          "type": "edit",
+          "text": "Games no longer run as credentialless frames. That mark gave the game a separate, temporary origin, so settings and saves could disappear when the player closed. Games use this site's local storage again, as they did before."
+        },
+        {
+          "type": "edit",
+          "text": "The player frame clears that mark on every launch, so a frame marked by an earlier version recovers the next time you open a game."
+        },
+        {
+          "type": "edit",
+          "text": "Games now open inside the player page instead of a separate blob frame. Their settings and saves use this site's storage, and the game document still loads when the site is cross-origin isolated."
+        },
+        {
+          "type": "edit",
+          "text": "Eaglercraft clients can read their saved username, options and worlds from this device again. Existing game data is not uploaded or deleted."
+        }
+      ]
+    },
     {
       "version": "5.5.2",
       "build": "1",

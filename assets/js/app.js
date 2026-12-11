@@ -2295,27 +2295,42 @@
     ].slice(0, 12)));
   }
 
-  function openPlayer(url, game) {
+  function openPlayer(url, game, doc = '') {
     const frame = $('#gameFrame');
     const overlay = $('#playerOverlay');
-    if (!frame || !overlay || !url) return;
+    if (!frame || !overlay || (!url && !doc)) return;
     try { window.FlashBridge?.reset?.(); } catch {}
     // Same-origin free playback, minus any way out of the app: no popups,
     // no top-level navigation. Games keep scripts, storage, forms, modals.
     frame.setAttribute('allow', 'fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; cross-origin-isolated');
+    // A credentialless frame gets a temporary storage partition, so every
+    // game setting and save written inside it vanished when the player
+    // closed. The game page is same-origin; clear any mark left by an
+    // earlier third-party frame before the new document loads.
+    frame.removeAttribute('credentialless');
     if (game?.standalone) frame.removeAttribute('sandbox');
     else frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-pointer-lock');
-    frame.removeAttribute('srcdoc');
     if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
-    state.objectUrl = url.startsWith('blob:') ? url : null;
+    state.objectUrl = url && url.startsWith('blob:') ? url : null;
     rememberPlay(game);
     state.playerGame = game || null;
-    state.playerUrl = url;
+    // A prepared page is written as srcdoc: about:srcdoc keeps this origin
+    // and its local storage, and it still loads when the shell is cross-origin
+    // isolated. A blob: subframe gets a temporary storage partition and can be
+    // blocked by that isolation.
+    state.playerUrl = url || game?.rawUrl || game?.url || '';
     const eagler = isEaglerGame(game);
     document.body.classList.toggle('eagler-playing', eagler);
-    ghBeginGame(game, url);
-    frame.src = url;
-    frame.setAttribute('data-last-src', url);
+    ghBeginGame(game, state.playerUrl);
+    if (doc) {
+      frame.removeAttribute('src');
+      frame.srcdoc = doc;
+      frame.setAttribute('data-last-src', state.playerUrl);
+    } else {
+      frame.removeAttribute('srcdoc');
+      frame.src = url;
+      frame.setAttribute('data-last-src', url);
+    }
     ghEnsure();
     ghSync();
     overlay.hidden = false;
@@ -2343,7 +2358,7 @@
         .catch(() => null)
         || await FlashGamesStore.getCachedGame(`online-${game.luminId}`).catch(() => null);
       if (cached?.html) {
-        openPlayer(await FlashGamesStore.launch(cached), game);
+        openPlayer(cached.rawUrl || game.rawUrl || game.url || '', game, await FlashGamesStore.prepare(cached));
         return;
       }
       const value = await window.Lumin.getGameUrl(game.luminId);
@@ -2356,7 +2371,7 @@
       const stored = await FlashGamesStore.getCachedGame(game.id).catch(() => null)
         || await FlashGamesStore.getCachedGame(`online-${game.luminId}`).catch(() => null)
         || { ...game, rawUrl: remote, url: remote };
-      openPlayer(await FlashGamesStore.launch(stored), game);
+      openPlayer(stored.rawUrl || game.rawUrl || game.url || '', game, await FlashGamesStore.prepare(stored));
     } catch (error) {
       toast('Could not play online game', error.message || 'The game could not be cached for local playback.', 'error');
     }
@@ -2369,12 +2384,17 @@
   function egCredentiallessFrames() {
     const mark = (frame) => {
       try {
-        if (!frame || frame.hasAttribute('credentialless')) return;
+        if (!frame) return;
         const src = frame.getAttribute('src') || '';
         if (!src) return;
         const url = new URL(src, document.baseURI);
-        if (url.origin === location.origin) return;
-        frame.setAttribute('credentialless', '');
+        // Blob and data documents inherit this origin, and their URL.origin
+        // can read as "null", so never call them third-party. The player
+        // frame is a same-origin blob and must keep local storage.
+        const local = ['blob:', 'data:', 'about:'].includes(url.protocol)
+          || url.origin === location.origin;
+        if (local) { frame.removeAttribute('credentialless'); return; }
+        if (!frame.hasAttribute('credentialless')) frame.setAttribute('credentialless', '');
       } catch {}
     };
     try {
@@ -2605,11 +2625,8 @@
       // A cached record is keyed by URL and does not carry the manifest's perf
       // profile, so carry it over from the catalogue entry being launched.
       const target = installed ? { ...installed, perf: game.perf === true } : game;
-      // The player has always framed memory blobs, and every client plays from
-      // one.
       const doc = await FlashGamesStore.prepare(target, options.server ? { server: options.server } : undefined);
-      const url = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
-      openPlayer(url, game);
+      openPlayer(target.rawUrl || target.url || game.rawUrl || game.url || '', game, doc);
     } catch (error) {
       toast('Could not open game', error.message || 'The game could not be downloaded.', 'error');
     }
