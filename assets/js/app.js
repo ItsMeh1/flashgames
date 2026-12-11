@@ -4811,7 +4811,10 @@
         let tries = 0;
         const showUpdateNote = () => {
           const player = document.getElementById('playerOverlay');
+          const terms = document.getElementById('consentGate');
+          const gate = document.getElementById('flashGate');
           if ([...document.querySelectorAll('.modal-backdrop')].some((node) => !node.hidden)
+            || (terms && !terms.hidden) || (gate && !gate.hidden)
             || (player && !player.hidden)) {
             // A first visit keeps the Setup Optimizer open for a while. Wait
             // for it (and for a game) instead of dropping the note after a
