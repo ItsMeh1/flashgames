@@ -39,7 +39,7 @@
     customBg: /^#[0-9a-f]{6}$/i.test(localStorage.getItem('flashgames.bg') || '') ? localStorage.getItem('flashgames.bg') : '',
     settingsSection: 'appearance',
     updatesView: 'whatsnew', socialView: 'confer',
-    objectUrl: null, gameStartedAt: 0, searchTimer: null, playerGame: null, playerUrl: '', ghGameId: '', ghBaseline: null, ghExpanded: new Set(), ghIdbCache: null,
+    objectUrl: null, gameStartedAt: 0, searchTimer: null, playerGame: null, playerUrl: '', playerDoc: '', playerSrc: '', ghGameId: '', ghBaseline: null, ghExpanded: new Set(), ghIdbCache: null,
     searchList: [], searchListKey: '', searchToken: 0
   };
 
@@ -1194,7 +1194,9 @@
   const egNova = { query: '', sort: (() => {
     const saved = egPref('flashgames.eagler.sort', 'popular');
     return ['vanilla', 'modded', 'se'].includes(saved) ? saved : 'popular';
-  })(), selected: '', picks: {}, clients: [] };
+  })(), runtime: egPref('flashgames.eagler.runtime', 'player') === 'window' ? 'window' : 'player',
+    music: egPref('flashgames.eagler.music', 'on') === 'off' ? 'off' : 'on',
+    selected: '', picks: {}, clients: [] };
   let eg2SearchTimer = 0;
   function egPickRank(client) {
     const key = egPickKey(client.id);
@@ -2295,6 +2297,10 @@
     ].slice(0, 12)));
   }
 
+  // A srcdoc attribute carries the whole page, so keep it for normal builds.
+  // The 1.21 / 26.2 clients are 50–76 MB; those stay on a blob.
+  const SRCDOC_LIMIT = 8 * 1024 * 1024;
+
   function openPlayer(url, game, doc = '') {
     const frame = $('#gameFrame');
     const overlay = $('#playerOverlay');
@@ -2311,26 +2317,42 @@
     if (game?.standalone) frame.removeAttribute('sandbox');
     else frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-pointer-lock');
     if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
-    state.objectUrl = url && url.startsWith('blob:') ? url : null;
+    state.objectUrl = null;
+    state.playerDoc = '';
+    state.playerSrc = '';
     rememberPlay(game);
     state.playerGame = game || null;
     // A prepared page is written as srcdoc: about:srcdoc keeps this origin
     // and its local storage, and it still loads when the shell is cross-origin
-    // isolated. A blob: subframe gets a temporary storage partition and can be
-    // blocked by that isolation.
+    // isolated. Very large clients stay on a blob so a huge attribute cannot
+    // stall the browser.
     state.playerUrl = url || game?.rawUrl || game?.url || '';
+    let loadUrl = url || '';
+    if (doc) {
+      if (doc.length <= SRCDOC_LIMIT) {
+        state.playerDoc = doc;
+      } else {
+        loadUrl = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
+        state.objectUrl = loadUrl;
+        state.playerSrc = loadUrl;
+      }
+    } else if (loadUrl.startsWith('blob:')) {
+      state.objectUrl = loadUrl;
+      state.playerSrc = loadUrl;
+    } else {
+      state.playerSrc = loadUrl;
+    }
     const eagler = isEaglerGame(game);
     document.body.classList.toggle('eagler-playing', eagler);
     ghBeginGame(game, state.playerUrl);
-    if (doc) {
+    if (state.playerDoc) {
       frame.removeAttribute('src');
-      frame.srcdoc = doc;
-      frame.setAttribute('data-last-src', state.playerUrl);
+      frame.srcdoc = state.playerDoc;
     } else {
       frame.removeAttribute('srcdoc');
-      frame.src = url;
-      frame.setAttribute('data-last-src', url);
+      frame.src = loadUrl;
     }
+    frame.setAttribute('data-last-src', state.playerUrl);
     ghEnsure();
     ghSync();
     overlay.hidden = false;
@@ -2344,6 +2366,25 @@
     saveStats();
     refreshIcons(overlay);
   }
+
+  // Restart and Game DevTools reload the prepared document, not the source
+  // file: a srcdoc player has no usable data-last-src URL.
+  function reloadPlayer() {
+    const frame = document.getElementById('gameFrame');
+    if (!frame || !state.playerGame) return false;
+    if (state.playerDoc) {
+      frame.removeAttribute('srcdoc');
+      frame.srcdoc = state.playerDoc + '\n<!--' + Date.now() + '-->';
+      return true;
+    }
+    if (state.playerSrc) {
+      frame.removeAttribute('srcdoc');
+      frame.src = state.playerSrc;
+      return true;
+    }
+    return false;
+  }
+  window.FlashPlayerReload = reloadPlayer;
 
   // Online (Lumin) games are NEVER streamed directly. They are downloaded
   // through the install pipeline, cached locally, and played from the
@@ -2644,7 +2685,7 @@
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     if (state.objectUrl) { URL.revokeObjectURL(state.objectUrl); state.objectUrl = null; }
     stopLiveAccessWatch();
-    ghEndGame(); state.playerGame = null; state.playerUrl = ''; ghSync();
+    ghEndGame(); state.playerGame = null; state.playerUrl = ''; state.playerDoc = ''; state.playerSrc = ''; ghSync();
 
   }
 
@@ -3173,9 +3214,14 @@
   function ghRefresh() { state.ghIdbCache = null; ghHideDetail(); ghAttribute(); ghRender(); }
   function ghReload() {
     const frame = document.getElementById('gameFrame');
-    const src = frame?.getAttribute('data-last-src') || frame?.src;
-    if (!frame || !src) return;
+    if (!frame) return;
     toast('Reloading game', 'Applying your storage changes…');
+    if (typeof window.FlashPlayerReload === 'function' && window.FlashPlayerReload()) {
+      setTimeout(ghRefresh, 450);
+      return;
+    }
+    const src = frame.getAttribute('data-last-src') || frame.src;
+    if (!src) return;
     try {
       frame.src = 'about:blank';
       setTimeout(() => { try { frame.src = src; setTimeout(ghRefresh, 450); } catch {} }, 60);
@@ -3296,7 +3342,7 @@
     const panel = ghPanel();
     const controls = document.querySelector('.player-controls');
     if (btn && controls && btn.parentElement !== controls) controls.insertBefore(btn, controls.querySelector('[data-player-action="close"]'));
-    const available = isUltraUser() && /^blob:/i.test(String(state.playerUrl || ''));
+    const available = isUltraUser() && !!(state.playerDoc || state.playerSrc);
     if (btn) btn.hidden = !available;
     if (!available && panel) {
       panel.hidden = true;

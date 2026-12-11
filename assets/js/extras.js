@@ -75,6 +75,11 @@
           else (shell.requestFullscreen || frame.requestFullscreen)?.call(shell).catch?.(() => frame.requestFullscreen?.().catch(() => {}));
         }
         if (btn.dataset.playerAction === 'restart') {
+          const reload = window.FlashPlayerReload;
+          if (typeof reload === 'function' && reload()) {
+            toast('Restarting', 'The game is reloading.');
+            return;
+          }
           const was = frame.getAttribute('data-last-src') || frame.src || '';
           if (!was || was === 'about:blank') { toast('Nothing to restart', 'Load a game first.'); return; }
           btn.classList.add('busy');
