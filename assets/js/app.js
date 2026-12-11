@@ -4800,7 +4800,10 @@
       const latestArticle = state.articles?.[0]?.id || '';
 
       if (currentVersion !== lastSeenUpdate) {
-        localStorage.setItem('flashgames.lastSeenUpdate', currentVersion);
+        // Mark the release seen only after the note has had a chance to show.
+        // A forced update reloads the page moments after this runs, and
+        // setting the key first would swallow the note for good.
+        const markSeen = () => { try { localStorage.setItem('flashgames.lastSeenUpdate', currentVersion); } catch {} };
         // 5.5.2 is the release that removed the sign-in wall. Its one-time
         // note says where game data lives. Later releases keep the normal
         // update dialog, and this note never covers the Terms or a game.
@@ -4816,10 +4819,12 @@
               ? `Version ${esc(currentVersion)} is ready. The sign-in wall is gone, and signing in is optional. Saves, worlds and installed games stay on this device; the update does not upload or delete them. Old look settings found on this device were put back.`
               : `Version ${esc(currentVersion)} is now available.`,
             () => {
+              markSeen();
               setRoute('updates');
               state.updatesView = 'whatsnew';
               renderUpdates();
             }, false);
+          setTimeout(markSeen, 20000);
         };
         setTimeout(showUpdateNote, 800);
       }
