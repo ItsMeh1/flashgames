@@ -1,7 +1,31 @@
 {
-  "version": "5.5.0",
+  "version": "5.5.1",
   "build": "1",
   "releases": [
+    {
+      "version": "5.5.1",
+      "build": "1",
+      "date": "December 10, 2026",
+      "description": "Build 1 makes the Speed Edition builds launch inside the about:blank cloak, keeps an open game's save safe during an update, and takes the GPU badge out of the player.",
+      "changes": [
+        {
+          "type": "edit",
+          "text": "Speed Edition builds now launch in the cloak. 1.21 no longer shows \"Failed to download EPW file\", and the 26.x builds no longer stay on the splash. The page reads its build address from the real site instead of about:blank."
+        },
+        {
+          "type": "edit",
+          "text": "An update or a reload into isolation now waits until you close the running game. The game page is no longer replaced before it can write its save."
+        },
+        {
+          "type": "add",
+          "text": "The site now asks the browser to keep its storage, so saves, worlds and installed games are less likely to be removed when the device runs low on space."
+        },
+        {
+          "type": "remove",
+          "text": "The GPU/WebGL badge is gone from the player, with its device probe. Eaglercraft keeps full control of its renderer."
+        }
+      ]
+    },
     {
       "version": "5.5.0",
       "build": "1",
