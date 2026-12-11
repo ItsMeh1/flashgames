@@ -126,6 +126,9 @@ def loader_script(parts_dir, fallback):
 		}};
 		var VERSION = "{PART_VERSION}";
 		var FALLBACK = "{fallback}";
+		// The launcher injects the build's absolute URL. document.baseURI is the
+		// fallback for a page opened directly, or one with no <base> tag.
+		var BASE = window.__flashGameBase || document.baseURI;
 		var raw = Object.create(null);
 		var requests = Object.create(null);
 		var total = 0, done = 0;
@@ -159,7 +162,7 @@ def loader_script(parts_dir, fallback):
 		}}
 		function load(name) {{
 			if (requests[name]) return requests[name];
-			var url = new URL("{parts_dir}/" + name + "?v=" + VERSION, document.baseURI).href;
+			var url = new URL("{parts_dir}/" + name + "?v=" + VERSION, BASE).href;
 			requests[name] = request(url, name).then(function (buffer) {{
 				if (name.slice(-3) !== ".gz") return buffer;
 				if (typeof DecompressionStream !== "function") throw new Error("no DecompressionStream");
@@ -178,7 +181,7 @@ def loader_script(parts_dir, fallback):
 		for (var id in PARTS) warm.push(load(PARTS[id]));
 		window.__eagFastParts.ready = Promise.all(warm).catch(function (error) {{
 			try {{ console.error("[shell] SE parts unavailable; opening " + FALLBACK + ": " + error); }} catch (x) {{}}
-			location.replace(new URL(FALLBACK, document.baseURI).href);
+			location.replace(new URL(FALLBACK, BASE).href);
 			return new Promise(function () {{}});
 		}});
 	}})();
@@ -329,7 +332,7 @@ def pack_assets_uri(src_path, out_path, fallback):
     # plain part path is what the loader already knows how to read.
     replacement = (
         f'window.eaglercraftXOpts.assetsURI = new URL("{os.path.basename(parts_dir)}/assets.epk?v={PART_VERSION}",'
-        f' document.baseURI).href'
+        f' window.__flashGameBase || document.baseURI).href'
     ).encode()
     page = src[:match.start()] + replacement + src[match.end():]
     # The 1.21 SE page can join a server named by the launcher. The app

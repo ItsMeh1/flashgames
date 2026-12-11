@@ -775,7 +775,7 @@
   // read the cache instead of downloading the page again. Bump this when the
   // SE page changes in a way a cached copy must pick up. The parts keep their
   // own VERSION, so a page-only repair does not re-download the asset pack.
-  const SE_PAGE_VERSION = '20261209-se3';
+  const SE_PAGE_VERSION = '20261210-se4';
   const SE_PAGE_RE = /\/offline\/[^/]+-fast\.html(?:$|[?#])/i;
   const isSePage = (url) => SE_PAGE_RE.test(clean(url));
 
@@ -841,12 +841,20 @@
     let doc = String(html || '');
     if (!doc) return doc;
     let base = '';
-    try { base = new URL(String(source || ''), location.href).href; } catch {}
+    // document.baseURI first: the cloak runs the app in an about:blank window
+    // whose own <base> points at the real site, and location.href (about:blank)
+    // cannot resolve a relative source. Without this the injected <base> was
+    // missing and a blob SE page looked for its parts under blob: (1.21 showed
+    // "Failed to download EPW file", the 26.x builds stayed on the splash).
+    try { base = new URL(String(source || ''), document.baseURI || location.href).href; } catch {}
     const boot = [];
     // A launch can name a server to join. The build reads this before its own
     // options object is built, so the address is in place when it boots.
     if (opts && opts.server) boot.push(`<script>window.__flashJoinServer=${JSON.stringify(String(opts.server)).replace(/</g, '\\u003c')};</script>`);
     if (base && !/<base\b/i.test(doc)) boot.push(`<base href="${base.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`);
+    // The SE loaders resolve their part files against document.baseURI. Give
+    // them the same absolute build URL even if a <base> is ever stripped.
+    if (base) boot.push(`<script>window.__flashGameBase=${JSON.stringify(base).replace(/</g, '\\u003c')};</script>`);
     // A build that ships its own relative <base href="./"> resolves it against
     // about:blank in a blank tab, which breaks every relative asset. Make it
     // absolute against the build's own URL.

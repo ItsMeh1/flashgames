@@ -2271,33 +2271,6 @@
       || /\/offline\/(?:1\.21|26\.2|26\.3)\.html?(?:$|[?#])/i.test(`${game.rawUrl || game.url || ''}`));
   }
 
-  function paintPlayerGpu(eagler) {
-    const badge = $('#playerGpuBadge');
-    if (!badge) return;
-    if (!eagler) { badge.hidden = true; badge.textContent = ''; return; }
-    badge.hidden = false;
-    badge.classList.remove('is-warn');
-    badge.innerHTML = `${icon('monitor')}<span>GPU</span>`;
-    badge.title = 'Checking graphics support…';
-    refreshIcons(badge);
-    const apply = (profile) => {
-      if (!badge.isConnected || !document.body.classList.contains('eagler-playing')) return;
-      const software = !!profile?.software;
-      const unavailable = !profile || !profile.webgl;
-      const label = unavailable ? 'GPU unavailable' : software ? 'Software GPU' : profile.webgl2 ? 'GPU · WebGL 2' : 'GPU';
-      badge.classList.toggle('is-warn', unavailable || software);
-      badge.innerHTML = `${icon('monitor')}<span>${label}</span>`;
-      badge.title = unavailable
-        ? 'This browser did not expose WebGL for the game.'
-        : `${profile.webgl2 ? 'WebGL 2' : 'WebGL 1'} using ${profile.renderer}. ${software ? 'Your browser appears to be using software rendering.' : 'Hardware rendering detected. The game keeps its own renderer settings.'}`;
-      refreshIcons(badge);
-    };
-    const known = window.FlashEaglerGPU?.cached?.();
-    if (known) apply(known);
-    else if (window.FlashEaglerGPU?.detect) window.FlashEaglerGPU.detect().then(apply).catch(() => apply(null));
-    else apply(null);
-  }
-
   function focusPlayerFrame() {
     const frame = $('#gameFrame');
     const overlay = $('#playerOverlay');
@@ -2340,7 +2313,6 @@
     state.playerUrl = url;
     const eagler = isEaglerGame(game);
     document.body.classList.toggle('eagler-playing', eagler);
-    paintPlayerGpu(eagler);
     ghBeginGame(game, url);
     frame.src = url;
     frame.setAttribute('data-last-src', url);
@@ -2651,7 +2623,6 @@
     if (overlay) overlay.hidden = true;
     document.body.classList.remove('player-open');
     document.body.classList.remove('eagler-playing');
-    paintPlayerGpu(false);
     const conferWin = document.getElementById('conferWindow'); if (conferWin) conferWin.remove();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     if (state.objectUrl) { URL.revokeObjectURL(state.objectUrl); state.objectUrl = null; }
@@ -5031,6 +5002,15 @@
     }
   }
 
+  // A game writes its save when it pauses or exits. Reloading the shell while
+  // the player is open kills that game page before it can write, so every
+  // update waits for the player to close first.
+  function runWhenPlayerClosed(run) {
+    if (typeof run !== 'function') return;
+    if (!document.body.classList.contains('player-open')) { run(); return; }
+    setTimeout(() => runWhenPlayerClosed(run), 3000);
+  }
+
   // Single shot: progress, ready and controllerchange all land here, and only
   // the first call arms the timer. Nothing can reload this page twice.
   function reloadIntoUpdate(delay, label) {
@@ -5040,11 +5020,27 @@
     clearTimeout(updateFlow.reloadTimer);
     updateFlow.reloadTimer = setTimeout(() => {
       updateFlow.reloadTimer = 0;
-      // Only a known new label can latch. An unknown one means the next page
-      // is allowed to show the update again rather than silently skip it.
-      try { sessionStorage.setItem(UPDATE_LATCH, JSON.stringify({ label: updateFlow.installedLabel || null, at: Date.now() })); } catch {}
-      location.reload();
+      runWhenPlayerClosed(() => {
+        // Only a known new label can latch. An unknown one means the next page
+        // is allowed to show the update again rather than silently skip it.
+        try { sessionStorage.setItem(UPDATE_LATCH, JSON.stringify({ label: updateFlow.installedLabel || null, at: Date.now() })); } catch {}
+        location.reload();
+      });
     }, Math.max(400, delay));
+  }
+
+  // Keep the site's saves, worlds and installed games on this device. Under
+  // storage pressure the browser may evict an origin's data; asking for
+  // persistent storage removes it from that eviction pool.
+  function persistStorage() {
+    try {
+      const storage = navigator.storage;
+      if (!storage || typeof storage.persist !== 'function') return;
+      const ask = () => { try { storage.persist().catch(() => {}); } catch {} };
+      if (typeof storage.persisted === 'function') {
+        storage.persisted().then((yes) => { if (!yes) ask(); }).catch(ask);
+      } else ask();
+    } catch {}
   }
 
   // Recorded once, at startup. A first install claims this page after it has
@@ -5058,6 +5054,25 @@
     if (!navigator.serviceWorker.controller) return;
     if (updateFlow.active || updateFlow.reloading) return;
     if (justInstalledThisBuild()) return;              // tail of the update we just took
+    // The update screen covers the player (z-index above it), and a reload
+    // during play loses whatever the game has not saved yet. Hold the whole
+    // update until the player closes, then restart with the installed build.
+    if (document.body.classList.contains('player-open')) {
+      updateFlow.deferred = true;
+      if (!updateFlow.deferredTimer) {
+        updateFlow.deferredTimer = setInterval(() => {
+          if (document.body.classList.contains('player-open')) return;
+          clearInterval(updateFlow.deferredTimer);
+          updateFlow.deferredTimer = 0;
+          if (!updateFlow.deferred) return;
+          updateFlow.deferred = false;
+          // Only restart for a finished install. If the download is still
+          // running, the READY message will start the normal update flow.
+          if (updateFlow.deferredReady) reloadIntoUpdate(300);
+        }, 3000);
+      }
+      return;
+    }
     updateFlow.active = true;
     updateFlow.startedAt = Date.now();
     paintUpdateScreen({
@@ -5084,20 +5099,26 @@
       const at = Number(sessionStorage.getItem(key)) || 0;
       const tries = Number(sessionStorage.getItem(triesKey)) || 0;
       // Two tries; a slow first reload must not lock the app out of isolation.
-      if (tries >= 2 || (at > 1e12 && Date.now() - at < 15000)) return;
-      const isolate = () => {
-        if (window.crossOriginIsolated) return;
-        try {
-          sessionStorage.setItem(key, String(Date.now()));
-          sessionStorage.setItem(triesKey, String(tries + 1));
-        } catch {}
-        location.reload();
-      };
-      if (navigator.serviceWorker.controller) isolate();
-      else navigator.serviceWorker.addEventListener('controllerchange', isolate, { once: true });
-      return;
+      if (tries < 2 && !(at > 1e12 && Date.now() - at < 15000)) {
+        const isolate = () => {
+          if (window.crossOriginIsolated) return;
+          try {
+            sessionStorage.setItem(key, String(Date.now()));
+            sessionStorage.setItem(triesKey, String(tries + 1));
+          } catch {}
+          location.reload();
+        };
+        const isolateWhenIdle = () => runWhenPlayerClosed(isolate);
+        if (navigator.serviceWorker.controller) isolateWhenIdle();
+        else navigator.serviceWorker.addEventListener('controllerchange', isolateWhenIdle, { once: true });
+        return;
+      }
+      // Isolation is unavailable after two tries (an old browser or a proxy).
+      // Keep the update flow running instead of leaving the page unreachable
+      // for every future release.
+    } else {
+      try { sessionStorage.removeItem('flashgames.isolating'); sessionStorage.removeItem('flashgames.isolating.tries'); } catch {}
     }
-    try { sessionStorage.removeItem('flashgames.isolating'); sessionStorage.removeItem('flashgames.isolating.tries'); } catch {}
     let registration = null;
     try { registration = await (window.__swReg || navigator.serviceWorker.getRegistration()); } catch {}
     if (!registration) return;
@@ -5119,6 +5140,7 @@
         return;
       }
       if (data.type === 'FLASH_UPDATE_READY') {
+        updateFlow.deferredReady = true;
         if (!updateFlow.active) beginForcedUpdate(null);
         // A page that just booted out of an update gets this broadcast too. It
         // must not paint anything: that is how an old overlay used to come
@@ -5150,6 +5172,7 @@
 
   async function init() {
     initLegal();
+    persistStorage();
     autoLightMode();
     egCredentiallessFrames();
     // Popup shield: games never spawn tabs. The one exception is the user-

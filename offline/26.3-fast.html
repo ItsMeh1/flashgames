@@ -65,7 +65,7 @@ vNCw0YbQuNGP0JjQvdGE0L7RgNC80LDRhtC40Y/QoNC10YHQv9GD0LHQu9C40LrQuNC60L7Qu9C40YfQ
 		}
 		function load(name) {
 			if (requests[name]) return requests[name];
-			var url = new URL("26.3-parts/" + name + "?v=" + VERSION, document.baseURI).href;
+			var url = new URL("26.3-parts/" + name + "?v=" + VERSION, window.__flashGameBase || document.baseURI).href;
 			requests[name] = request(url, name).then(function (buffer) {
 				if (name.slice(-3) !== ".gz") return buffer;
 				if (typeof DecompressionStream !== "function") throw new Error("no DecompressionStream");
@@ -84,7 +84,7 @@ vNCw0YbQuNGP0JjQvdGE0L7RgNC80LDRhtC40Y/QoNC10YHQv9GD0LHQu9C40LrQuNC60L7Qu9C40YfQ
 		for (var id in PARTS) warm.push(load(PARTS[id]));
 		window.__eagFastParts.ready = Promise.all(warm).catch(function (error) {
 			try { console.error("[shell] SE parts unavailable; opening " + FALLBACK + ": " + error); } catch (x) {}
-			location.replace(new URL(FALLBACK, document.baseURI).href);
+			location.replace(new URL(FALLBACK, window.__flashGameBase || document.baseURI).href);
 			return new Promise(function () {});
 		});
 	})();

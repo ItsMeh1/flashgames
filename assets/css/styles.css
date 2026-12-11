@@ -364,10 +364,6 @@ body.excluded .desktop-nav, body.excluded .top-actions, body.excluded .bottom-do
 .player-shell { position: relative; width: min(1120px, 100%); height: min(84vh, 780px); border-radius: 20px; overflow: hidden; background: #000; border: 1px solid var(--line-strong); box-shadow: var(--shadow); }
 .player-shell iframe { width: 100%; height: 100%; border: 0; background: #000; outline: 0; }
 .player-close { position: absolute; top: 14px; right: 14px; z-index: 6; background: rgba(0, 0, 0, .62); color: #fff; border-color: rgba(255,255,255,.16); }
-.player-gpu-badge { position: absolute; top: 14px; left: 14px; z-index: 6; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100vw - 100px); padding: 7px 10px; border: 1px solid rgba(94, 224, 160, .3); border-radius: 8px; background: rgba(5, 14, 10, .74); color: #8ff0c0; font-size: 10px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; pointer-events: none; }
-.player-gpu-badge svg { width: 12px; height: 12px; flex: none; }
-.player-gpu-badge span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.player-gpu-badge.is-warn { border-color: rgba(242, 184, 75, .38); background: rgba(20, 15, 5, .78); color: #ffd166; }
 /* Ultra Game DevTools — Confer-style floating inspector */
 .gh-window { width: min(780px, 92vw); height: min(720px, 86vh); }
 .gh-window[hidden] { display: none; }
@@ -1007,7 +1003,7 @@ input.color-picker::-webkit-color-swatch { border-radius: 7px; border: none; }
 .player-control.active { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent-ink); }
 .player-control.close:hover { background: color-mix(in srgb, var(--bad) 22%, transparent); border-color: color-mix(in srgb, var(--bad) 40%, transparent); color: var(--bad); }
 .player-control.busy svg { animation: spin .8s linear infinite; }
-@media (max-width: 640px) { .player-controls { flex-wrap: wrap; max-width: min(92vw, 420px); justify-content: center; } .player-control { padding: 8px 9px; font-size: 11.5px; } .player-gpu-badge { top: 60px; max-width: calc(100vw - 28px); } }
+@media (max-width: 640px) { .player-controls { flex-wrap: wrap; max-width: min(92vw, 420px); justify-content: center; } .player-control { padding: 8px 9px; font-size: 11.5px; } }
 body.player-open .player-controls, body.player-open .player-notch { animation: none !important; }
 
 /* Confer side window (draggable, fullscreenable) */
