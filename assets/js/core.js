@@ -387,6 +387,34 @@
     return new Set(list);
   }
 
+  /* ---------- one-time recovery from the earlier shells ---------- */
+
+  // The old interface kept look settings under its own keys. Those values
+  // are still on devices that used it. Bring them forward once, and never
+  // overwrite a choice made in the current shell. (Its favourites were index
+  // ids that no longer name a game, so only settings are safe to carry.)
+  function recoverOldData() {
+    try {
+      if (localStorage.getItem('flashgames.recovery.v1') === '1') return;
+    } catch { return; }
+    const carry = (key, legacy, valid) => {
+      try {
+        if (localStorage.getItem(key) !== null) return;
+        const value = localStorage.getItem(legacy);
+        if (value && (!valid || valid(value))) localStorage.setItem(key, value);
+      } catch {}
+    };
+    carry('flashgames.theme', 'flash.v2.theme', (v) => ['dark', 'light', 'system'].includes(v));
+    carry('flashgames.accent', 'flash.v2.accent', (v) => /^#[0-9a-f]{6}$/i.test(v));
+    carry('flashgames.blur', 'flash.v2.blur', (v) => /^\d{1,3}$/.test(v));
+    try {
+      if (localStorage.getItem('flashgames.motion') === null && localStorage.getItem('flash.v2.reduceMotion') === '1') {
+        localStorage.setItem('flashgames.motion', '0');
+      }
+    } catch {}
+    try { localStorage.setItem('flashgames.recovery.v1', '1'); } catch {}
+  }
+
   /* ---------- game library (Cache Storage) ---------- */
 
   let cachePromise = null;
@@ -1722,4 +1750,6 @@
     defaults: () => EAGLER_BUNDLED.map(normalizeEaglerClient).filter(Boolean),
     normalize: normalizeEaglerClient
   });
+
+  recoverOldData();
 })();

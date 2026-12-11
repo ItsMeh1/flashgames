@@ -310,17 +310,11 @@
   window.FlashGate = Object.freeze({ show: showGate, hide: hideGate });
 
   function bootGate() {
-    const auth = window.__flashFirebase?.auth;
-    if (gateUnlocked(auth?.currentUser)) return; // session or dev code already unlocks
-    // Offline: skip account setup entirely. Games run fully without auth,
-    // so opening Firebase on a dead network would only raise auth/net errors.
-    if (!navigator.onLine || !auth) { notify('Offline mode', 'Games run fully without internet — account setup resumes next time you connect.', 'warn'); return; }
-    showGate();
-    if (!auth) return;
-    auth.onAuthStateChanged((user) => {
-      if (gateUnlocked(user)) hideGate();
-      else showGate();
-    });
+    // Accounts are optional. The app must never open on a sign-in wall: local
+    // saves, worlds and installed games belong to the device, and an account
+    // form also covered the Terms screen. Sign-in lives in the profile panel;
+    // FlashGate.show() is still there for an explicit lock flow.
+    hideGate();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootGate, { once: true });
   else bootGate();

@@ -4801,13 +4801,27 @@
 
       if (currentVersion !== lastSeenUpdate) {
         localStorage.setItem('flashgames.lastSeenUpdate', currentVersion);
-        setTimeout(() => {
-          confirmDialog('New Update!', `Version ${esc(currentVersion)} is now available.`, () => {
-            setRoute('updates');
-            state.updatesView = 'whatsnew';
-            renderUpdates();
-          }, false, 'View Update');
-        }, 800);
+        // 5.5.2 is the release that removed the sign-in wall. Its one-time
+        // note says where game data lives. Later releases keep the normal
+        // update dialog, and this note never covers the Terms or a game.
+        const dataNote = currentVersion === '5.5.2';
+        let tries = 0;
+        const showUpdateNote = () => {
+          if ([...document.querySelectorAll('.modal-backdrop')].some((node) => !node.hidden)) {
+            if (++tries < 40) setTimeout(showUpdateNote, 1600);
+            return;
+          }
+          confirmDialog(dataNote ? 'Your games are still here' : 'New Update!',
+            dataNote
+              ? `Version ${esc(currentVersion)} is ready. The sign-in wall is gone, and signing in is optional. Saves, worlds and installed games stay on this device; the update does not upload or delete them. Old look settings found on this device were put back.`
+              : `Version ${esc(currentVersion)} is now available.`,
+            () => {
+              setRoute('updates');
+              state.updatesView = 'whatsnew';
+              renderUpdates();
+            }, false);
+        };
+        setTimeout(showUpdateNote, 800);
       }
 
       if (latestArticle && latestArticle !== lastSeenArticle) {

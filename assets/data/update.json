@@ -1,7 +1,31 @@
 {
-  "version": "5.5.1",
+  "version": "5.5.2",
   "build": "1",
   "releases": [
+    {
+      "version": "5.5.2",
+      "build": "1",
+      "date": "December 11, 2026",
+      "description": "Build 1 removes the sign-in wall, puts back old look settings found on the device, and says where game saves live.",
+      "changes": [
+        {
+          "type": "remove",
+          "text": "The restricted-area sign-in wall is gone. Signing in is optional and lives in the profile panel, so every game opens without an account and the Terms screen is no longer covered."
+        },
+        {
+          "type": "add",
+          "text": "A one-time recovery puts back look settings from the earlier interface when they are still on this device. A value you already chose in this shell is never overwritten."
+        },
+        {
+          "type": "edit",
+          "text": "Your saves, worlds and installed games live on this device; the update does not upload or delete them. The site asks the browser to keep them, and an update waits for an open game to close before it reloads the page."
+        },
+        {
+          "type": "add",
+          "text": "A one-time note explains where your game data lives. The update does not upload or delete game data on this device."
+        }
+      ]
+    },
     {
       "version": "5.5.1",
       "build": "1",
