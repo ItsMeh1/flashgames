@@ -4810,8 +4810,13 @@
         const dataNote = currentVersion === '5.5.2';
         let tries = 0;
         const showUpdateNote = () => {
-          if ([...document.querySelectorAll('.modal-backdrop')].some((node) => !node.hidden)) {
-            if (++tries < 40) setTimeout(showUpdateNote, 1600);
+          const player = document.getElementById('playerOverlay');
+          if ([...document.querySelectorAll('.modal-backdrop')].some((node) => !node.hidden)
+            || (player && !player.hidden)) {
+            // A first visit keeps the Setup Optimizer open for a while. Wait
+            // for it (and for a game) instead of dropping the note after a
+            // minute; the next load retries if the wait runs out.
+            if (++tries < 600) setTimeout(showUpdateNote, 1600);
             return;
           }
           confirmDialog(dataNote ? 'Your games are still here' : 'New Update!',
