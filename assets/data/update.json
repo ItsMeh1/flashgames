@@ -1,7 +1,19 @@
 {
-  "version": "5.5.4",
+  "version": "5.5.5",
   "build": "1",
   "releases": [
+    {
+      "version": "5.5.5",
+      "build": "1",
+      "date": "December 12, 2026",
+      "description": "Build 1 lowers the memory that a large Eaglercraft client keeps while it plays.",
+      "changes": [
+        {
+          "type": "edit",
+          "text": "The player keeps the game page as one blob instead of a second copy of its text. Restart makes a new blob address straight away, so the 49-74 MB clients do not copy the whole page again and keep less memory."
+        }
+      ]
+    },
     {
       "version": "5.5.4",
       "build": "1",

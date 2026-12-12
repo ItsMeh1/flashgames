@@ -39,7 +39,7 @@
     customBg: /^#[0-9a-f]{6}$/i.test(localStorage.getItem('flashgames.bg') || '') ? localStorage.getItem('flashgames.bg') : '',
     settingsSection: 'appearance',
     updatesView: 'whatsnew', socialView: 'confer',
-    objectUrl: null, gameStartedAt: 0, searchTimer: null, playerGame: null, playerUrl: '', playerDoc: '', playerSrc: '', ghGameId: '', ghBaseline: null, ghExpanded: new Set(), ghIdbCache: null,
+    objectUrl: null, reloadTimer: 0, gameStartedAt: 0, searchTimer: null, playerGame: null, playerUrl: '', playerBlob: null, playerSrc: '', ghGameId: '', ghBaseline: null, ghExpanded: new Set(), ghIdbCache: null,
     searchList: [], searchListKey: '', searchToken: 0
   };
 
@@ -2297,9 +2297,9 @@
     ].slice(0, 12)));
   }
 
-  // Every prepared page runs from a blob URL, as it did before 5.5.3. The page
-  // text stays in memory so Restart can build the same page again: setting the
-  // same blob URL a second time does not reload.
+  // Every prepared page runs from a blob URL, as it did before 5.5.3. The Blob
+  // itself stays, because setting the same blob URL a second time does not
+  // reload: Restart only needs a fresh URL for the same bytes.
   function openPlayer(url, game, doc = '') {
     const frame = $('#gameFrame');
     const overlay = $('#playerOverlay');
@@ -2315,20 +2315,22 @@
     frame.removeAttribute('credentialless');
     if (game?.standalone) frame.removeAttribute('sandbox');
     else frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-pointer-lock');
+    if (state.reloadTimer) { window.clearTimeout(state.reloadTimer); state.reloadTimer = 0; }
     if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
     state.objectUrl = null;
-    state.playerDoc = '';
+    state.playerBlob = null;
     state.playerSrc = '';
     rememberPlay(game);
     state.playerGame = game || null;
     // A prepared page loads as a blob, which keeps this origin and its local
     // storage. The full 1.21 / 26.2 / 26.3 clients are 49–74 MB; a blob holds
-    // them. state.playerDoc keeps the text for the next Restart.
+    // them. state.playerBlob keeps the bytes for the next Restart.
     state.playerUrl = url || game?.rawUrl || game?.url || '';
     let loadUrl = url || '';
     if (doc) {
-      state.playerDoc = doc;
-      loadUrl = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
+      // Keep the Blob, not the page text: a restart only needs a new URL.
+      state.playerBlob = new Blob([doc], { type: 'text/html' });
+      loadUrl = URL.createObjectURL(state.playerBlob);
       state.objectUrl = loadUrl;
       state.playerSrc = loadUrl;
     } else if (loadUrl.startsWith('blob:')) {
@@ -2360,18 +2362,21 @@
 
   // Restart and Game DevTools reload the game page, not the source file.
   // A prepared page runs from a blob URL, and setting that same URL again does
-  // nothing. Build a new blob from the saved page text and load that instead.
+  // nothing. Make a new URL for the saved Blob and load that instead.
   function reloadPlayer() {
     const frame = document.getElementById('gameFrame');
     if (!frame || !state.playerGame) return false;
     // A full client (49–74 MB) parses for a long time, so a restart would look
     // dead without feedback. The frame's load event hides this loader again.
     const loader = frame.closest('.player-shell')?.querySelector('[data-game-loader]');
-    if (loader) loader.hidden = false;
-    if (state.playerDoc) {
+    if (state.playerBlob) {
       let next = '';
-      try { next = URL.createObjectURL(new Blob([state.playerDoc], { type: 'text/html' })); } catch {}
-      if (!next) return false;
+      try { next = URL.createObjectURL(state.playerBlob); } catch {}
+      if (!next) {
+        if (loader) loader.hidden = true;
+        return false;
+      }
+      if (loader) loader.hidden = false;
       const old = state.objectUrl;
       state.objectUrl = next;
       state.playerSrc = next;
@@ -2383,10 +2388,16 @@
     }
     if (state.playerSrc) {
       // A plain URL needs two steps: setting the same address is no reload.
+      // about:blank fires load at once, so reveal the loader just before the
+      // real page starts. Keep the timer so closing the player cancels it.
       const src = state.playerSrc;
       frame.removeAttribute('srcdoc');
       frame.src = 'about:blank';
-      window.setTimeout(() => { frame.src = src; }, 60);
+      state.reloadTimer = window.setTimeout(() => {
+        state.reloadTimer = 0;
+        if (loader) loader.hidden = false;
+        frame.src = src;
+      }, 60);
       return true;
     }
     return false;
@@ -2690,9 +2701,10 @@
     document.body.classList.remove('eagler-playing');
     const conferWin = document.getElementById('conferWindow'); if (conferWin) conferWin.remove();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (state.reloadTimer) { window.clearTimeout(state.reloadTimer); state.reloadTimer = 0; }
     if (state.objectUrl) { URL.revokeObjectURL(state.objectUrl); state.objectUrl = null; }
     stopLiveAccessWatch();
-    ghEndGame(); state.playerGame = null; state.playerUrl = ''; state.playerDoc = ''; state.playerSrc = ''; ghSync();
+    ghEndGame(); state.playerGame = null; state.playerUrl = ''; state.playerBlob = null; state.playerSrc = ''; ghSync();
 
   }
 
@@ -3349,7 +3361,7 @@
     const panel = ghPanel();
     const controls = document.querySelector('.player-controls');
     if (btn && controls && btn.parentElement !== controls) controls.insertBefore(btn, controls.querySelector('[data-player-action="close"]'));
-    const available = isUltraUser() && !!(state.playerDoc || state.playerSrc);
+    const available = isUltraUser() && !!(state.playerBlob || state.playerSrc);
     if (btn) btn.hidden = !available;
     if (!available && panel) {
       panel.hidden = true;
