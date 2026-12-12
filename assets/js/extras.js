@@ -88,8 +88,7 @@
           toast('Restarting', 'The game is reloading from the cached copy.');
         }
         if (btn.dataset.playerAction === 'social') {
-          openConferWindow();
-          toast('Confer window', 'Drag the header to move it. Fullscreen from the header.');
+          openSocialWindow();
         }
         if (btn.dataset.playerAction === 'gm') {
           window.GameMode?.toggle?.(); // Game Mode syncs the button's active state itself
@@ -110,33 +109,338 @@
     return true;
   }
 
-  /* ---------- Confer side window (draggable w/ inertia, resizable) ---------- */
+  /* ---------- Social side window (draggable w/ inertia, resizable) ----------
+   * The Social app already lives in #socialView, so the window moves that live
+   * view over the game instead of loading a second copy in an iframe. Calls
+   * and messages keep their state while the player is open. */
 
-  window.FlashConfer = { open: () => openConferWindow() }; // used by Game Mode's Confer widget
-  window.FlashFloatWindow = { wire: wireConferWindow }; // shared Confer-style floating window
+  window.FlashConfer = { open: () => openSocialWindow() }; // older Game Mode widget name
+  window.FlashSocialWindow = { open: () => openSocialWindow(), close: () => closeSocialWindow() };
+  window.FlashSocialOverlay = { sync: () => updateCallOverlay() }; // keep the call bar in step with the player
+  window.FlashFloatWindow = { wire: wireConferWindow }; // shared floating window wiring
 
-  function openConferWindow() {
-    let win = document.getElementById('conferWindow');
-    if (!win) {
-      win = document.createElement('div');
-      win.id = 'conferWindow';
-      win.className = 'confer-window';
-      const resizers = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map((d) => `<div class="resizer" data-dir="${d}"></div>`).join('');
-      win.innerHTML =
-        resizers +
-        `<div class="confer-window-bar" data-drag-handle>` +
-        `<span class="confer-window-title">${icon('users')}<span>Confer</span></span>` +
-        `<div class="confer-window-actions">` +
-        `<button class="confer-window-btn" data-win-action="full" aria-label="Fullscreen">${icon('maximize-2')}</button>` +
-        `<button class="confer-window-btn" data-win-action="close" aria-label="Close">${icon('x')}</button></div></div>` +
-        `<div class="confer-window-body"><iframe src="./pages/confer.html" title="Confer" allow="camera; microphone; display-capture; fullscreen" referrerpolicy="no-referrer"></iframe></div>` +
-        `<span class="confer-window-grip" aria-hidden="true">${icon('grip-horizontal')}</span>`;
-      document.body.appendChild(win);
-      icons(win);
-      wireConferWindow(win);
+  function socialUser() { return window.__flashFirebase?.auth?.currentUser || null; }
+
+  function openSocialWindow() {
+    const view = document.getElementById('socialView');
+    if (!view) return;
+    let win = document.getElementById('socialWindow');
+    if (win) {
+      win.hidden = false;
+      window.FlashSocial?.mount?.(view);
+      document.querySelector('[data-player-action="social"]')?.classList.add('active');
+      updateCallOverlay();
+      return;
     }
-    win.hidden = false;
+    win = document.createElement('div');
+    win.id = 'socialWindow';
+    win.className = 'confer-window social-window';
+    win.setAttribute('role', 'dialog');
+    win.setAttribute('aria-label', 'Social');
+    const resizers = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map((d) => `<div class="resizer" data-dir="${d}"></div>`).join('');
+    win.innerHTML =
+      resizers +
+      `<div class="confer-window-bar" data-drag-handle>` +
+      `<span class="social-window-head">${icon('users')}<span>Social</span><em data-social-who></em></span>` +
+      `<div class="confer-window-actions">` +
+      `<button class="confer-window-btn" data-win-action="full" aria-label="Fullscreen">${icon('maximize-2')}</button>` +
+      `<button class="confer-window-btn" data-win-action="close" aria-label="Close Social">${icon('x')}</button></div></div>` +
+      `<div class="confer-window-body"></div>` +
+      `<span class="confer-window-grip" aria-hidden="true">${icon('grip-horizontal')}</span>`;
+    // A fullscreen shell hides everything outside it, so the window joins the
+    // fullscreen element. A fullscreen game iframe cannot hold children, so
+    // that fullscreen is left first.
+    const full = document.fullscreenElement;
+    if (full && full.tagName === 'IFRAME') document.exitFullscreen?.().catch?.(() => {});
+    const host = full && full.tagName !== 'IFRAME' && full !== document.documentElement ? full : document.body;
+    host.appendChild(win);
+    window.FlashSocial?.mount?.(view);
+    win.querySelector('.confer-window-body').appendChild(view);
+    // The gate lives inside the window. Its sign-in button closes the game so
+    // the profile form is visible instead of opening behind the player.
+    win.addEventListener('click', (event) => {
+      if (!event.target.closest('[data-social-signin]')) return;
+      closeSocialWindow();
+      document.getElementById('closePlayer')?.click();
+      window.FlashRoutes?.go?.('profile');
+    });
+    const who = win.querySelector('[data-social-who]');
+    const profile = window.FlashSocial?.state?.().profile || {};
+    const user = socialUser();
+    const name = String(profile.name || profile.displayName || profile.username || user?.displayName || (user?.email || '').split('@')[0] || '').trim();
+    if (who && name) who.textContent = name;
+    icons(win);
+    wireConferWindow(win, { width: 760, height: 700, top: 72, minWidth: 320, minHeight: 300, onClose: () => closeSocialWindow() });
+    watchSocialWidth(win);
+    document.querySelector('[data-player-action="social"]')?.classList.add('active');
+    updateCallOverlay();
   }
+
+  // Below 620px the rail stacks on top of the conversation, the same shape the
+  // Social tab uses on a phone. The app stays readable when the window is
+  // dragged small on a desktop.
+  function watchSocialWidth(win) {
+    const body = win.querySelector('.confer-window-body');
+    if (!body || typeof ResizeObserver === 'undefined') return;
+    const apply = () => win.classList.toggle('is-narrow', body.clientWidth < 620);
+    win.__socialResizeObserver = new ResizeObserver(apply);
+    win.__socialResizeObserver.observe(body);
+    apply();
+  }
+
+  /* ---------- in-game call bar (Discord-style call overlay) ----------
+   * The Social window does not need to stay open during a call. While a call
+   * runs and that window is shut, this small bar floats over the game and
+   * mirrors the real call controls. It is draggable and lives inside the
+   * player shell, so fullscreen keeps it visible. */
+
+  const CALL_BAR_GAP = 8;
+  let callBarTimer = 0;
+
+  function callBarState() {
+    const S = window.FlashSocial?.state?.();
+    if (!S) return null;
+    // A ring while playing uses the same bar, so calls can be answered without
+    // opening Social. The island behind the player cannot be reached.
+    if (S.ringing && S.ringingData) {
+      const ring = S.ringingData;
+      const name = String(ring.fromName || '').trim() || 'Someone';
+      const kind = ring.kind === 'video' ? 'video' : 'audio';
+      return {
+        S, incoming: true,
+        call: { kind, title: `${name} is calling` },
+        people: [{ name, photo: String(ring.fromPhoto || '') }],
+        connected: 0
+      };
+    }
+    if (!S.call) return null;
+    const me = window.__flashFirebase?.auth?.currentUser?.uid || '';
+    const people = Object.entries(S.call.participants || {}).map(([uid, entry]) => ({
+      uid,
+      name: String(entry?.name || '').trim() || (uid === me ? 'You' : 'Guest'),
+      photo: String(entry?.photo || '')
+    }));
+    return { S, call: S.call, people, connected: S.remoteStreams?.size || 0 };
+  }
+
+  function callBarHost() {
+    const overlay = document.getElementById('playerOverlay');
+    if (!overlay || overlay.hidden || !document.body.classList.contains('player-open')) return null;
+    return overlay.querySelector('.player-shell');
+  }
+
+  function callClock(since) {
+    const total = Math.max(0, Math.floor((Date.now() - (Number(since) || Date.now())) / 1000));
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  }
+
+  function callInitials(name) {
+    const words = String(name || '').replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
+    return (words.slice(0, 2).map((word) => word[0]).join('') || '?').toUpperCase();
+  }
+
+  function callBarMeta(state) {
+    if (state.incoming) return `Incoming ${state.call.kind === 'video' ? 'video' : 'voice'} call`;
+    const kind = state.call.kind === 'video' ? 'Video' : 'Voice';
+    return `${state.connected ? kind : 'Connecting…'} · ${callClock(state.call.startedAt || state.call.at)}`;
+  }
+
+  function callBarSig(state) {
+    if (!state) return '';
+    if (state.incoming) return `in:${state.S.ringing}:${state.call.title}`;
+    const { S, call, people, connected } = state;
+    return `out:${call.id}:${call.title || ''}:${call.kind || ''}:${people.length}:${connected}:${S.muted ? 1 : 0}:${S.cameraOff ? 1 : 0}`;
+  }
+
+  function clampCallBar() {
+    const el = document.getElementById('socialCallOverlay');
+    const shell = callBarHost();
+    if (!el || !shell) return;
+    // Phones use the full-width bottom sheet style; drop any drag offsets.
+    if (window.innerWidth <= 640) {
+      el.style.left = ''; el.style.top = ''; el.style.right = ''; el.style.bottom = '';
+      return;
+    }
+    if (!el.style.left && !el.style.top) return;
+    const x = Math.min(Math.max(parseFloat(el.style.left) || 0, CALL_BAR_GAP), Math.max(CALL_BAR_GAP, shell.clientWidth - el.offsetWidth - CALL_BAR_GAP));
+    const y = Math.min(Math.max(parseFloat(el.style.top) || 0, CALL_BAR_GAP), Math.max(CALL_BAR_GAP, shell.clientHeight - el.offsetHeight - CALL_BAR_GAP));
+    el.style.left = `${Math.round(x)}px`;
+    el.style.top = `${Math.round(y)}px`;
+  }
+
+  function updateCallOverlay() {
+    const shell = callBarHost();
+    const state = shell ? callBarState() : null;
+    let el = document.getElementById('socialCallOverlay');
+    if (!state || document.getElementById('socialWindow')) {
+      el?.remove();
+      if (callBarTimer) { window.clearInterval(callBarTimer); callBarTimer = 0; }
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'socialCallOverlay';
+      el.className = 'call-overlay';
+      el.setAttribute('role', 'group');
+      el.setAttribute('aria-label', 'Call controls');
+      el.innerHTML =
+        `<button class="call-overlay-main" type="button" data-call-bar="open" title="Open Social">` +
+          `<span class="call-overlay-people" data-call-bar-people></span>` +
+          `<span class="call-overlay-copy"><strong data-call-bar-title></strong><small><span class="call-overlay-dot" aria-hidden="true"></span><span data-call-bar-meta></span></small></span>` +
+        `</button>` +
+        `<span class="call-overlay-actions">` +
+          `<button type="button" data-call-bar="mute" aria-label="Mute"><i data-lucide="mic"></i></button>` +
+          `<button type="button" data-call-bar="camera" aria-label="Turn camera off"><i data-lucide="video"></i></button>` +
+          `<button type="button" class="hangup" data-call-bar="hangup" aria-label="Leave call"><i data-lucide="phone-off"></i></button>` +
+          `<button type="button" class="decline" data-call-bar="decline" aria-label="Decline call" hidden><i data-lucide="phone-off"></i></button>` +
+          `<button type="button" class="accept" data-call-bar="accept" aria-label="Accept call" hidden><i data-lucide="phone"></i></button>` +
+        `</span>`;
+      shell.appendChild(el);
+      wireCallBar(el, shell);
+    }
+    paintCallBar(el, state);
+    clampCallBar();
+    if (!callBarTimer) callBarTimer = window.setInterval(paintCallBarClock, 1000);
+  }
+
+  function paintCallBar(el, state) {
+    const { S, call, people, connected, incoming } = state;
+    const stack = people.slice(0, 3);
+    const extra = people.length - stack.length;
+    const box = el.querySelector('[data-call-bar-people]');
+    if (box) {
+      box.innerHTML = stack.map((person) =>
+        `<span class="call-overlay-avatar">${person.photo ? `<img src="${esc(person.photo)}" alt="">` : esc(callInitials(person.name))}</span>`
+      ).join('') + (extra > 0 ? `<span class="call-overlay-avatar more">+${extra}</span>` : '');
+    }
+    const title = el.querySelector('[data-call-bar-title]');
+    if (title) title.textContent = call.title || 'Call';
+    const meta = el.querySelector('[data-call-bar-meta]');
+    if (meta) meta.textContent = callBarMeta(state);
+    const show = (action, visible) => {
+      const button = el.querySelector(`[data-call-bar="${action}"]`);
+      if (button) button.hidden = !visible;
+    };
+    el.classList.toggle('is-incoming', !!incoming);
+    el.classList.toggle('is-connecting', !incoming && !connected);
+    el.setAttribute('aria-label', incoming ? 'Incoming call' : 'Call controls');
+    show('mute', !incoming);
+    show('camera', !incoming && call.kind === 'video');
+    show('hangup', !incoming);
+    show('accept', !!incoming);
+    show('decline', !!incoming);
+    if (!incoming) {
+      const mute = el.querySelector('[data-call-bar="mute"]');
+      if (mute) {
+        mute.classList.toggle('active', !!S.muted);
+        mute.setAttribute('aria-label', S.muted ? 'Unmute' : 'Mute');
+        mute.title = S.muted ? 'Unmute' : 'Mute';
+        mute.innerHTML = icon(S.muted ? 'mic-off' : 'mic');
+      }
+      const camera = el.querySelector('[data-call-bar="camera"]');
+      if (camera) {
+        camera.classList.toggle('active', !!S.cameraOff);
+        camera.setAttribute('aria-label', S.cameraOff ? 'Turn camera on' : 'Turn camera off');
+        camera.title = S.cameraOff ? 'Turn camera on' : 'Turn camera off';
+        camera.innerHTML = icon(S.cameraOff ? 'video-off' : 'video');
+      }
+    }
+    el.__sig = callBarSig(state);
+    icons(el);
+  }
+
+  function paintCallBarClock() {
+    const el = document.getElementById('socialCallOverlay');
+    const state = callBarState();
+    if (!el || !state) { updateCallOverlay(); return; }
+    // The clock is the only update per tick unless the call itself changed.
+    if (el.__sig !== callBarSig(state)) { paintCallBar(el, state); clampCallBar(); return; }
+    if (state.incoming) return;
+    const meta = el.querySelector('[data-call-bar-meta]');
+    if (meta) meta.textContent = callBarMeta(state);
+  }
+
+  function refocusGame() {
+    window.setTimeout(() => {
+      const frame = document.getElementById('gameFrame');
+      if (!frame) return;
+      try { document.activeElement?.blur?.(); } catch {}
+      try { frame.focus({ preventScroll: true }); } catch {}
+      try { frame.contentWindow?.focus?.(); } catch {}
+    }, 0);
+  }
+
+  function wireCallBar(el, shell) {
+    el.addEventListener('click', (event) => {
+      const action = event.target.closest('[data-call-bar]')?.dataset.callBar;
+      if (!action) return;
+      if (action === 'open') {
+        if (Date.now() - (el.__draggedAt || 0) < 350) return;
+        openSocialWindow();
+        return;
+      }
+      if (action === 'mute') { window.FlashSocial?.toggleMute?.(); refocusGame(); return; }
+      if (action === 'camera') { window.FlashSocial?.toggleCamera?.(); refocusGame(); return; }
+      if (action === 'hangup') { window.FlashSocial?.hangup?.(); refocusGame(); return; }
+      // The island owns ring cleanup and the join. Click its real buttons so
+      // the answer path stays in one place.
+      if (action === 'accept' || action === 'decline') {
+        document.querySelector(`#island [data-call="${action}"]`)?.click();
+        refocusGame();
+        window.setTimeout(updateCallOverlay, 80);
+      }
+    });
+    const main = el.querySelector('[data-call-bar="open"]');
+    let drag = null;
+    main.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      const shellRect = shell.getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      drag = { id: event.pointerId, x0: event.clientX, y0: event.clientY, left: rect.left - shellRect.left, top: rect.top - shellRect.top, moved: false };
+      try { main.setPointerCapture(event.pointerId); } catch {}
+    });
+    main.addEventListener('pointermove', (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const dx = event.clientX - drag.x0;
+      const dy = event.clientY - drag.y0;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+      drag.moved = true;
+      el.classList.add('dragging');
+      const shellRect = shell.getBoundingClientRect();
+      const maxX = Math.max(CALL_BAR_GAP, shellRect.width - el.offsetWidth - CALL_BAR_GAP);
+      const maxY = Math.max(CALL_BAR_GAP, shellRect.height - el.offsetHeight - CALL_BAR_GAP);
+      const x = Math.min(Math.max(drag.left + dx, CALL_BAR_GAP), maxX);
+      const y = Math.min(Math.max(drag.top + dy, CALL_BAR_GAP), maxY);
+      el.style.left = `${Math.round(x)}px`;
+      el.style.top = `${Math.round(y)}px`;
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+    });
+    const end = () => {
+      if (!drag) return;
+      if (drag.moved) el.__draggedAt = Date.now();
+      drag = null;
+      el.classList.remove('dragging');
+    };
+    ['pointerup', 'pointercancel'].forEach((type) => main.addEventListener(type, end));
+  }
+
+  function closeSocialWindow() {
+    const win = document.getElementById('socialWindow');
+    if (!win) return true;
+    win.__socialResizeObserver?.disconnect?.();
+    const view = document.getElementById('socialView');
+    const app = document.getElementById('app');
+    if (view && app && win.contains(view)) app.appendChild(view);
+    win.remove();
+    document.querySelector('[data-player-action="social"]')?.classList.remove('active');
+    updateCallOverlay();
+    return true;
+  }
+
+  window.addEventListener('flash:social-call', updateCallOverlay);
+  window.addEventListener('resize', clampCallBar);
+  document.addEventListener('fullscreenchange', () => { window.setTimeout(clampCallBar, 60); });
 
   function wireConferWindow(win, opts = {}) {
     // All movement runs through translate3d (GPU composite), left/top stay at

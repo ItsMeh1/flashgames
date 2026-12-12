@@ -36,6 +36,29 @@ import sys
 # first, so a renamed or rebuilt payload must never come from an older copy.
 PART_VERSION = "20261209-se1"
 
+# 26.4 stores every heavy payload as a Brotli stream (`data-raw-size`), and the
+# client decodes it off the thread itself. The part is that stream byte for
+# byte: no extra gzip pass to undo on the way in, which is one 60 MB decode the
+# 26.3 pages used to pay for a 0.5% smaller download.
+BR_VERSION = "20261212-se1"
+BR_PARTS = {
+    "eag-inline-wasm-br": ("classes.wasm.br", "126866980"),
+    "eag-inline-mesh-wasm-br": ("mesh-worker.wasm.br", "22793369"),
+    "eag-inline-server-wasm-br": ("server-worker.wasm.br", "46885237"),
+    "eag-inline-assets-br": ("assets.epk.br", "18870796"),
+    "eag-inline-sounds": ("sounds.epk", "25921893"),
+}
+# Everything the title screen builds its asset registry from (client module,
+# asset pack, sounds) starts at once. Only the mesh and server modules, which
+# are compiled later, wait behind them.
+BR_FIRST = ["eag-inline-wasm-br", "eag-inline-assets-br", "eag-inline-sounds"]
+
+BR_PAYLOAD_RE = re.compile(
+    rb'<script type="application/octet-stream" id="(eag-inline-[a-z0-9-]+)"'
+    rb' data-size="(\d+)"( data-raw-size="\d+")?>(.*?)</script>',
+    re.S,
+)
+
 # The 1.21 client reads joinServer but stays on the menu. After the player
 # finishes the username screen, open Multiplayer, pass the caution screen,
 # select the named server and join it.
@@ -319,6 +342,204 @@ def pack_inline(src_path, out_path, fallback):
     return os.path.getsize(out_path), parts_dir, written, moved
 
 
+BR_LOADER = '''<script type="text/javascript">
+	// Speed Edition: the heavy payloads are files in `{parts_dir}/`, in the exact
+	// Brotli bytes the inline nodes held, so the page parses at once and keeps
+	// none of them. The client starts straight away: each fetch of a payload
+	// waits for its own part, so a slow part delays only what needs it.
+	(function () {{
+		"use strict";
+		var PARTS = {{
+			{mapping}
+		}};
+		var SIZES = {{
+			{sizes}
+		}};
+		var FIRST = [{first}];
+		var VERSION = "{version}";
+		var FALLBACK = "{fallback}";
+		var BASE = window.__flashGameBase || document.baseURI;
+		// Saved before the page wraps window.fetch for its inline payloads.
+		var nativeFetch = window.fetch.bind(window);
+		var raw = Object.create(null);
+		var loads = Object.create(null);
+		function load(id) {{
+			if (loads[id]) return loads[id];
+			var url = new URL("{parts_dir}/" + PARTS[id] + "?v=" + VERSION, BASE).href;
+			// The client module is what the title screen waits for; Chrome keeps
+			// the low requests off its stream until the client module is done.
+			var priority = FIRST.indexOf(id) < 0 ? "low" : "high";
+			function attempt(left) {{
+				return nativeFetch(url, {{ priority: priority }}).then(function (res) {{
+					if (!res.ok) throw new Error("HTTP " + res.status);
+					return res.arrayBuffer();
+				}}).catch(function (error) {{
+					if (left > 0) return new Promise(function (resolve) {{ setTimeout(resolve, 700); }}).then(function () {{ return attempt(left - 1); }});
+					throw error;
+				}});
+			}}
+			loads[id] = attempt(1).then(function (buffer) {{
+				raw[id] = new Uint8Array(buffer);
+				return raw[id];
+			}}, function (error) {{
+				loads[id] = null;
+				// A missing client module or asset pack cannot be worked around, so
+				// open the single-file build instead. A missing side part can.
+				if (FIRST.indexOf(id) < 0) throw error;
+				try {{ console.error("[shell] SE part " + PARTS[id] + " failed (" + error + "); opening " + FALLBACK); }} catch (x) {{}}
+				location.replace(new URL(FALLBACK, BASE).href);
+				return new Promise(function () {{}});
+			}});
+			return loads[id];
+		}}
+		window.__eagFastParts = {{ load: load, raw: raw, parts: PARTS, sizes: SIZES }};
+		for (var i = 0; i < FIRST.length; ++i) load(FIRST[i]);
+		Promise.all(FIRST.map(function (id) {{ return load(id); }})).then(function () {{
+			for (var id in PARTS) if (FIRST.indexOf(id) < 0) load(id);
+		}}, function () {{}});
+	}})();
+	</script>
+'''
+
+
+def loader_br(parts_dir, fallback, raw_sizes):
+    mapping = ",\n\t\t\t".join(f'"{pid}": "{BR_PARTS[pid][0]}"' for pid in BR_PARTS)
+    sizes = ",\n\t\t\t".join(f'"{pid}": {raw_sizes.get(pid, BR_PARTS[pid][1])}' for pid in BR_PARTS)
+    first = ", ".join(f'"{pid}"' for pid in BR_FIRST)
+    return BR_LOADER.format(
+        parts_dir=parts_dir,
+        fallback=fallback,
+        mapping=mapping,
+        sizes=sizes,
+        first=first,
+        version=BR_VERSION,
+    )
+
+
+def pack_inline_br(src_path, out_path, fallback):
+    """26.4: parts are the inline Brotli bytes, and no boot gate."""
+    src = open(src_path, "rb").read()
+    parts_dir = parts_folder(out_path)
+    os.makedirs(parts_dir, exist_ok=True)
+    written = {}
+    raw_sizes = {}
+    moved = 0
+
+    def swap(match):
+        nonlocal moved
+        payload_id = match.group(1).decode()
+        declared = int(match.group(2))
+        raw_attr = match.group(3) or b""
+        name = BR_PARTS.get(payload_id, (None, None))[0]
+        if not name:
+            return match.group(0)  # the decoder stays inline
+        # The decoded size the client will check against. A Brotli payload
+        # states it; a raw one (sounds.epk) is the part's own size.
+        raw_sizes[payload_id] = int(raw_attr.split(b'"')[1]) if raw_attr else declared
+        data = b64(match.group(4))
+        if len(data) != declared:
+            raise SystemExit(f"{src_path}: {payload_id} decoded to {len(data)} bytes, declared {declared}")
+        written[name] = write_part(parts_dir, name, data)
+        moved += 1
+        # Keep the node and its sizes: the client reads data-raw-size before it
+        # asks for a part, and checks the decoded length against it.
+        return (
+            f'<script type="application/octet-stream" id="{payload_id}" data-size="{declared}"'
+            f'{raw_attr.decode()}></script>'
+        ).encode()
+
+    page = BR_PAYLOAD_RE.sub(swap, src)
+    if not moved:
+        raise SystemExit(f"{src_path}: no inline payloads found")
+
+    # The payload reader sits in the script that wraps window.fetch; the loader
+    # goes immediately before that tag, so it is ready when the reader runs.
+    reader = b"var originalFetch = window.fetch.bind(window);"
+    at = page.find(reader)
+    if at < 0:
+        raise SystemExit(f"{src_path}: payload reader script not found")
+    script_start = page.rfind(b"<script", 0, at)
+    page_text = page[:script_start].decode("utf-8", "surrogateescape")
+    rest = page[script_start:].decode("utf-8", "surrogateescape")
+    page_text += loader_br(os.path.basename(parts_dir), fallback, raw_sizes) + rest
+
+    page_text = patch_br_decode(page_text)
+    page_text = patch_br_server_worker(page_text, os.path.basename(parts_dir))
+
+    with open(out_path, "w", encoding="utf-8", errors="surrogateescape") as handle:
+        handle.write(page_text)
+    return os.path.getsize(out_path), parts_dir, written, moved
+
+
+def patch_br_decode(page):
+    """Every reader of a moved payload asks the loader for it."""
+    guards = [
+        (
+            "function decodePayload(id) {",
+            "\n    if (window.__eagFastParts) {\n"
+            "      var part = window.__eagFastParts.raw[id];\n"
+            "      if (part) return part;\n"
+            "    }",
+        ),
+        (
+            "function decodePayloadAsync(id) {",
+            "\n    if (window.__eagFastParts) {\n"
+            "      var fast = window.__eagFastParts;\n"
+            "      if (fast.raw[id]) return Promise.resolve(fast.raw[id].buffer);\n"
+            "      if (fast.parts[id]) return fast.load(id).then(function (bytes) { return bytes.buffer; });\n"
+            "    }",
+        ),
+        (
+            "function compressedPayload(id) {",
+            "\n    if (window.__eagFastParts && window.__eagFastParts.parts[id]) {\n"
+            "      return window.__eagFastParts.load(id).then(function (bytes) {\n"
+            "        return { bytes: bytes, size: window.__eagFastParts.sizes[id], again: false };\n"
+            "      });\n"
+            "    }",
+        ),
+    ]
+    changed = 0
+    for name, guard in guards:
+        at = page.find(name)
+        if at < 0:
+            continue
+        page = page[: at + len(name)] + guard + page[at + len(name):]
+        changed += 1
+    if changed != 3:
+        raise SystemExit(f"decode patches: found {changed} of 3 readers")
+    # Keep the single-file behaviour: sounds.epk is loaded in the foreground.
+    # A background pack misses the asset registry the title screen builds, so
+    # the game is silent and the registry burns seconds on missing files.
+    if "      delete entries[i].background;" not in page:
+        raise SystemExit("assetsURI background patch: pattern not found")
+    return page
+
+
+def patch_br_server_worker(page, parts_dir):
+    """The server worker carries the asset pack inline; give it the part URL."""
+    old_node = 'serverAssetNode ? serverAssetNode.textContent : ""'
+    if old_node not in page:
+        raise SystemExit("server worker: asset node expression not found")
+    page = page.replace(
+        old_node,
+        f'new URL("{parts_dir}/assets.epk.br?v={BR_VERSION}", window.__flashGameBase || document.baseURI).href',
+        1,
+    )
+    # `encoded` is now that URL, so the worker fetches the part itself. Sync XHR
+    # is allowed in a worker, and decodeAsset() already runs inside a promise.
+    old_decode = r'var compressed = base64Bytes(encoded, 6445062, \"asset\");'
+    if old_decode not in page:
+        raise SystemExit("server worker: asset decode line not found")
+    new_decode = (
+        "var compressed = (function () { var x = new XMLHttpRequest(); "
+        r'x.open(\"GET\", encoded, false); x.responseType = \"arraybuffer\"; x.send(); '
+        r'if (x.status !== 200 && x.status !== 0) throw new Error(\"SE asset part: HTTP \" + x.status); '
+        "return new Uint8Array(x.response); })();"
+    )
+    page = page.replace(old_decode, new_decode, 1)
+    return page
+
+
 def pack_assets_uri(src_path, out_path, fallback):
     src = open(src_path, "rb").read()
     parts_dir = parts_folder(out_path)
@@ -392,8 +613,14 @@ def main(argv):
     fallback = os.path.basename(src_path)
     source = open(src_path, "rb")
     head = source.read(4096)
+    # 26.4 marks each Brotli payload with data-raw-size, but that attribute sits
+    # after the 278 KB decoder payload, not in the first block of the file.
+    if b"eag-inline-" in head and b"data-raw-size" not in head:
+        head += source.read(400000)
     source.close()
-    if b"eag-inline-" in head:
+    if b"eag-inline-" in head and b"data-raw-size" in head:
+        size, parts_dir, written, moved = pack_inline_br(src_path, out_path, fallback)
+    elif b"eag-inline-" in head:
         size, parts_dir, written, moved = pack_inline(src_path, out_path, fallback)
     elif b"assetsURI = [" in open(src_path, "rb").read(64 * 1024 * 1024):
         limit = 1 if os.environ.get("SE_FIRST_ONLY") == "1" else None

@@ -38,7 +38,7 @@
     design: (() => { const saved = localStorage.getItem('flashgames.design'); if (['legacy', 'flash', 'latest'].includes(saved)) return saved; return localStorage.getItem('flashgames.ui') === 'classic' ? 'legacy' : 'latest'; })(),
     customBg: /^#[0-9a-f]{6}$/i.test(localStorage.getItem('flashgames.bg') || '') ? localStorage.getItem('flashgames.bg') : '',
     settingsSection: 'appearance',
-    updatesView: 'whatsnew', socialView: 'confer',
+    updatesView: 'whatsnew', socialView: 'messages',
     objectUrl: null, reloadTimer: 0, gameStartedAt: 0, searchTimer: null, playerGame: null, playerUrl: '', playerBlob: null, playerSrc: '', ghGameId: '', ghBaseline: null, ghExpanded: new Set(), ghIdbCache: null,
     searchList: [], searchListKey: '', searchToken: 0
   };
@@ -1233,6 +1233,7 @@
   // Official update key art, one 450x600 poster per Java version family —
   // eaglercraft.com's own art set for 1.5-1.21, plus the newer update art.
   const EG_UPDATE_ART = {
+    '26.4': 'art-26-4.png',
     '26.3': 'art-26-3.png',
     '26.2': 'art-26.2.jpg',
     '1.21.11': 'art-1.21.11.jpg',
@@ -1611,6 +1612,46 @@
       `<button class="eg2-select" type="button" data-eg-select aria-pressed="false" aria-label="Show ${esc(cardName)}" title="${esc(cardName)}"></button>` +
       `</article>`;
   }
+  /* Where each build came from. Keys are library ids without the eagler-
+   * prefix (a dotted version becomes a hyphenated id there). The Speed Edition
+   * pages are ours, so they carry no tag; a client we only package keeps its
+   * maker's name. Plain upstream builds fall back to Eaglercraft. */
+  const EG_CREDITS = {
+    bedrock: ['Eaglercraft', 'https://eaglercraft.com/'],
+    '26-2': ['Eaglercraft', 'https://eaglercraft.com/'],
+    '1-21': ['Eaglercraft', 'https://eaglercraft.com/'],
+    'lunar-26-2': ['Chromium Client', 'https://chromiumclient.com/'],
+    'dawn-26-2': ['Chromium Client', 'https://chromiumclient.com/'],
+    'pixelclient-112': ['PixelClient', ''],
+    'pixelclient-18': ['PixelClient', ''],
+    'astra-112': ['Astra Client', ''],
+    'astra-18': ['Astra Client', ''],
+    'resent-5': ['eaglercraft.dev', 'https://eaglercraft.dev/'],
+    shadownet: ['eaglercraft.dev', 'https://eaglercraft.dev/'],
+    tuffclient: ['eaglercraft.dev', 'https://eaglercraft.dev/'],
+    wurstx: ['WurstX', ''],
+    'horizon-26-3': ['Horizon', '']
+  };
+  function egCreditTag(client) {
+    if (!client) return '';
+    const file = String(client.file || client.rawUrl || client.url || '');
+    const ours = client.se === true || /-fast\.html(?:$|[?#])/i.test(file)
+      || /(?:^|\s)SE(?:\s|$)/.test(String(client.name || ''));
+    if (ours) return '';
+    // Library rows carry an eagler- prefix; the table is keyed by the raw id.
+    const key = String(client.id || '').replace(/^eagler-/, '');
+    // Plain upstream builds are named "Eaglercraft [IR] <version>" or
+    // "Alpha <version>". A build that only mentions Eaglercraft in its name or
+    // path (ArchMC, PixelClient ports) keeps no tag rather than a wrong one.
+    const official = /^(?:eaglercraftx?\s+(?:ir\s+)?(?:[a-z]?\d|beta|alpha|classic)|alpha\s+v?\d)/i.test(String(client.name || ''))
+      ? ['Eaglercraft', 'https://eaglercraft.com/'] : null;
+    const entry = EG_CREDITS[client.id] || EG_CREDITS[key] || official;
+    if (!entry || !entry[0]) return '';
+    const body = `From <b>${esc(entry[0])}</b>`;
+    return entry[1]
+      ? `<a class="eg2-credit" href="${esc(entry[1])}" target="_blank" rel="noopener noreferrer" title="Opens the builder's site">${body}</a>`
+      : `<span class="eg2-credit">${body}</span>`;
+  }
   function eg2Feature(client) {
     if (!client) {
       return `<div class="eg2-hero-empty">${icon('blocks')}<strong>Pick a build</strong><span>Choose a version card and its launch controls appear here.</span></div>`;
@@ -1651,6 +1692,7 @@
       musicRow +
       `<div class="eg2-actions"><button class="eg2-launch" type="button" data-game-action="play" data-game-id="${esc(client.id)}">${icon('play')}<span>Launch game</span></button>` +
       `<button class="eg2-gear" type="button" data-eg-gear data-game-id="${esc(client.id)}" aria-label="Launch settings" title="Launch settings">${icon('settings-2')}</button></div>` +
+      egCreditTag(client) +
       `<p class="eg2-note">${icon('play')}${runtime === 'window' ? 'Opens in its own about:blank window at full speed, outside this page\u2019s frame.' : standalone ? 'Runs inside this page. Bedrock is the heaviest build here, so give the first load a moment.' : 'Runs inside this page, with the build fetched only when you launch it.'}</p>` +
       `</div></article>`;
   }
@@ -2350,6 +2392,7 @@
     ghSync();
     overlay.hidden = false;
     document.body.classList.add('player-open');
+    window.FlashSocialOverlay?.sync?.();
     focusPlayerFrame();
     requestAnimationFrame(focusPlayerFrame);
     watchLiveAccess(state.user);
@@ -2699,6 +2742,10 @@
     if (overlay) overlay.hidden = true;
     document.body.classList.remove('player-open');
     document.body.classList.remove('eagler-playing');
+    // A call keeps running after the game closes; the Social window and the
+    // island still carry the hangup control.
+    window.FlashSocialWindow?.close?.();
+    window.FlashSocialOverlay?.sync?.();
     const conferWin = document.getElementById('conferWindow'); if (conferWin) conferWin.remove();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     if (state.reloadTimer) { window.clearTimeout(state.reloadTimer); state.reloadTimer = 0; }
@@ -3998,7 +4045,7 @@
     stopwatch: { label: 'Stopwatch',        icon: 'timer',               group: 'Time' },
     battery:   { label: 'Battery',          icon: 'battery-medium',      group: 'Device' },
     media:     { label: 'Now playing',      icon: 'music',               group: 'Device' },
-    confer:    { label: 'Confer',           icon: 'users',               group: 'Social' },
+    confer:    { label: 'Social',           icon: 'users',               group: 'Social', hint: 'Open calls and messages over the game.' },
     note:      { label: 'Note',             icon: 'sticky-note',         group: 'Custom', custom: 1, hint: 'Pin a short message over the game.' },
     counter:   { label: 'Counter',          icon: 'hash',                group: 'Custom', custom: 1, hint: 'Tap to count deaths, wins or attempts.' },
     link:      { label: 'Link',             icon: 'link',                group: 'Custom', custom: 1, hint: 'A one-tap shortcut to any page.' }
@@ -4121,7 +4168,7 @@
       case 'stopwatch': return `<b class="gm-big" data-gm-live="stopwatch">0:00.0</b><span class="gm-sub gm-act" data-gm-act="stopwatch">${gmStopwatch.on ? 'pause' : 'start'}</span>` + (w.label ? `<span class="gm-sub">${esc(w.label)}</span>` : '');
       case 'battery':   return `<b class="gm-big" data-gm-live="batt">--%</b><span class="gm-sub" data-gm-live="battsub">batt</span>`;
       case 'media':     return `<span class="gm-media">${icon('music')}<span data-gm-live="media">Nothing playing</span></span>`;
-      case 'confer':    return `<button class="gm-chip" data-gm-act="confer" type="button">${icon(GM_TYPES.confer.icon)}<span>${esc(label === 'Confer' ? 'Confer' : label)}</span></button>`;
+      case 'confer':    return `<button class="gm-chip" data-gm-act="confer" type="button">${icon(GM_TYPES.confer.icon)}<span>${esc(label)}</span></button>`;
       case 'note':      return `<span class="gm-note">${esc(w.text || label)}</span>`;
       case 'counter':   return `<button class="gm-counter" data-gm-act="counter" type="button"><b data-gm-live="count">${Number(w.count) || 0}</b><span>${esc(label === 'Counter' ? 'count' : label)}</span></button>`;
       case 'link':      return `<button class="gm-link" data-gm-act="link" type="button">${icon('external-link')}<span>${esc(w.label || gmHost(w.url))}</span></button>`;
@@ -4301,7 +4348,7 @@
       if (!w) return;
       e.preventDefault();
       e.stopPropagation();
-      if (w.type === 'confer') { try { window.FlashConfer?.open?.(); } catch {} return; }
+      if (w.type === 'confer') { try { window.FlashSocialWindow?.open?.() || window.FlashConfer?.open?.(); } catch {} return; }
       if (w.type === 'stopwatch') {
         if (gmStopwatch.on) { gmStopwatch.acc += Date.now() - gmStopwatch.t0; gmStopwatch.on = false; }
         else { gmStopwatch.t0 = Date.now(); gmStopwatch.on = true; }
@@ -4853,7 +4900,7 @@
     bd.innerHTML =
       `<section class="modal-card" role="dialog" aria-modal="true">` +
       `<div class="panel-head"><div><h2>Game Mode</h2></div><button class="icon-btn" data-gmn-close aria-label="Close"><i data-lucide="x"></i></button></div>` +
-      `<p class="panel-note">Build your own in-game HUD: 17 widget types — FPS, frame time, keystrokes, input stats, controller, clock, date, session timer, stopwatch, connection, battery, memory, now playing and Confer — plus your own notes, counters and links. Style each one, drag it anywhere, and use the Mods tab for brightness.</p>` +
+      `<p class="panel-note">Build your own in-game HUD: 17 widget types — FPS, frame time, keystrokes, input stats, controller, clock, date, session timer, stopwatch, connection, battery, memory, now playing and Social — plus your own notes, counters and links. Style each one, drag it anywhere, and use the Mods tab for brightness.</p>` +
       `<label class="cloak-ask-toggle"><input type="checkbox" id="gmDontNotice"><span><strong>Don't show again</strong><small>Dismisses this startup prompt for good.</small></span></label>` +
       `<div class="dialog-actions"><button class="btn" data-gmn-later type="button">Not now</button><button class="btn primary" data-gmn-go type="button"><i data-lucide="gamepad-2"></i> Set it up in Settings</button></div></section>`;
     document.body.appendChild(bd);

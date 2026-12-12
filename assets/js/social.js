@@ -861,6 +861,8 @@
   }
 
   function renderCallStage() {
+    // The in-game call bar listens for this and mirrors the real call state.
+    try { window.dispatchEvent(new CustomEvent('flash:social-call')); } catch {}
     const stage = $('#socialCallStage');
     if (!stage) return;
     if (!S.call) { stage.hidden = true; stage.innerHTML = ''; return; }
@@ -876,6 +878,7 @@
       ? `<button class="call-btn ${S.cameraOff ? 'active' : ''}" data-call-ctl="camera" title="${S.cameraOff ? 'Turn camera on' : 'Turn camera off'}">${icon(S.cameraOff ? 'video-off' : 'video')}</button>`
       : '';
     stage.innerHTML = `<div class="call-stage ${video ? 'is-video' : ''}">
+      ${document.body.classList.contains('player-open') ? '<p class="call-hint">Close this window any time. The call bar stays over the game.</p>' : ''}
       ${video ? `<div class="call-media">
         <div class="call-video local"><video id="callLocalVideo" autoplay muted playsinline></video><span>${S.cameraOff ? 'Camera off' : 'You'}</span></div>
         ${remoteVideos}
@@ -2170,6 +2173,9 @@
     openDm,
     openModmail: openModmailModal,
     startCall,
+    hangup: () => leaveCall(),
+    toggleMute: () => toggleMute(),
+    toggleCamera: () => toggleCamera(),
     state: () => S
   });
 })();
