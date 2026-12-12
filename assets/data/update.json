@@ -1,7 +1,23 @@
 {
-  "version": "5.5.3",
+  "version": "5.5.4",
   "build": "1",
   "releases": [
+    {
+      "version": "5.5.4",
+      "build": "1",
+      "date": "December 12, 2026",
+      "description": "Build 1 fixes Restart game for the full Eaglercraft clients.",
+      "changes": [
+        {
+          "type": "edit",
+          "text": "Games load from a blob again, as they did before 5.5.3. Restart game now builds a new blob from the saved game page and loads it, so the full Eaglercraft 1.21, 26.2 and 26.3 clients reload instead of staying on the old page."
+        },
+        {
+          "type": "edit",
+          "text": "The loading spinner shows while a large client starts again, so a slow restart does not look dead."
+        }
+      ]
+    },
     {
       "version": "5.5.3",
       "build": "1",

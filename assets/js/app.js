@@ -2297,10 +2297,9 @@
     ].slice(0, 12)));
   }
 
-  // A srcdoc attribute carries the whole page, so keep it for normal builds.
-  // The 1.21 / 26.2 clients are 50–76 MB; those stay on a blob.
-  const SRCDOC_LIMIT = 8 * 1024 * 1024;
-
+  // Every prepared page runs from a blob URL, as it did before 5.5.3. The page
+  // text stays in memory so Restart can build the same page again: setting the
+  // same blob URL a second time does not reload.
   function openPlayer(url, game, doc = '') {
     const frame = $('#gameFrame');
     const overlay = $('#playerOverlay');
@@ -2322,20 +2321,16 @@
     state.playerSrc = '';
     rememberPlay(game);
     state.playerGame = game || null;
-    // A prepared page is written as srcdoc: about:srcdoc keeps this origin
-    // and its local storage, and it still loads when the shell is cross-origin
-    // isolated. Very large clients stay on a blob so a huge attribute cannot
-    // stall the browser.
+    // A prepared page loads as a blob, which keeps this origin and its local
+    // storage. The full 1.21 / 26.2 / 26.3 clients are 49–74 MB; a blob holds
+    // them. state.playerDoc keeps the text for the next Restart.
     state.playerUrl = url || game?.rawUrl || game?.url || '';
     let loadUrl = url || '';
     if (doc) {
-      if (doc.length <= SRCDOC_LIMIT) {
-        state.playerDoc = doc;
-      } else {
-        loadUrl = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
-        state.objectUrl = loadUrl;
-        state.playerSrc = loadUrl;
-      }
+      state.playerDoc = doc;
+      loadUrl = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
+      state.objectUrl = loadUrl;
+      state.playerSrc = loadUrl;
     } else if (loadUrl.startsWith('blob:')) {
       state.objectUrl = loadUrl;
       state.playerSrc = loadUrl;
@@ -2345,13 +2340,9 @@
     const eagler = isEaglerGame(game);
     document.body.classList.toggle('eagler-playing', eagler);
     ghBeginGame(game, state.playerUrl);
-    if (state.playerDoc) {
-      frame.removeAttribute('src');
-      frame.srcdoc = state.playerDoc;
-    } else {
-      frame.removeAttribute('srcdoc');
-      frame.src = loadUrl;
-    }
+    frame.removeAttribute('srcdoc');
+    if (state.playerSrc) frame.src = state.playerSrc;
+    else frame.removeAttribute('src');
     frame.setAttribute('data-last-src', state.playerUrl);
     ghEnsure();
     ghSync();
@@ -2367,19 +2358,35 @@
     refreshIcons(overlay);
   }
 
-  // Restart and Game DevTools reload the prepared document, not the source
-  // file: a srcdoc player has no usable data-last-src URL.
+  // Restart and Game DevTools reload the game page, not the source file.
+  // A prepared page runs from a blob URL, and setting that same URL again does
+  // nothing. Build a new blob from the saved page text and load that instead.
   function reloadPlayer() {
     const frame = document.getElementById('gameFrame');
     if (!frame || !state.playerGame) return false;
+    // A full client (49–74 MB) parses for a long time, so a restart would look
+    // dead without feedback. The frame's load event hides this loader again.
+    const loader = frame.closest('.player-shell')?.querySelector('[data-game-loader]');
+    if (loader) loader.hidden = false;
     if (state.playerDoc) {
+      let next = '';
+      try { next = URL.createObjectURL(new Blob([state.playerDoc], { type: 'text/html' })); } catch {}
+      if (!next) return false;
+      const old = state.objectUrl;
+      state.objectUrl = next;
+      state.playerSrc = next;
       frame.removeAttribute('srcdoc');
-      frame.srcdoc = state.playerDoc + '\n<!--' + Date.now() + '-->';
+      frame.removeAttribute('src');
+      frame.src = next;
+      if (old && old !== next) { try { URL.revokeObjectURL(old); } catch {} }
       return true;
     }
     if (state.playerSrc) {
+      // A plain URL needs two steps: setting the same address is no reload.
+      const src = state.playerSrc;
       frame.removeAttribute('srcdoc');
-      frame.src = state.playerSrc;
+      frame.src = 'about:blank';
+      window.setTimeout(() => { frame.src = src; }, 60);
       return true;
     }
     return false;
