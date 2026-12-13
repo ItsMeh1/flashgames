@@ -1051,45 +1051,33 @@ body.player-open .player-controls, body.player-open .player-notch { animation: n
 .social-window .call-controls { position: sticky; bottom: 0; z-index: 2; width: 100%; justify-content: center; padding: 8px 0 10px; margin-top: 0; background: var(--bg); box-shadow: 0 -10px 14px var(--bg); }
 .social-window .call-hint { max-width: 260px; font-size: 11px; line-height: 1.45; color: var(--faint); }
 
-/* Discord-style call bar: shows over the game while a call runs and the
- * Social window is closed. Sits inside the player shell, so fullscreen keeps
- * it, and it can be dragged away from any HUD or Game Mode widget. */
-.call-overlay { position: absolute; left: 18px; bottom: 18px; z-index: 8; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 36px); padding: 6px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(10, 12, 18, .92); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 16px 38px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(255, 255, 255, .08); color: #fff; touch-action: none; }
-.call-overlay-main { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 3px 9px 3px 3px; border: 0; border-radius: 11px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: grab; }
-.call-overlay-main:hover { background: rgba(255, 255, 255, .07); }
-.call-overlay.dragging .call-overlay-main { cursor: grabbing; }
-.call-overlay-main:focus-visible { outline: 2px solid rgba(255, 255, 255, .55); outline-offset: 2px; }
-.call-overlay-people { display: flex; align-items: center; flex: none; padding-left: 6px; }
-.call-overlay-avatar { display: grid; place-items: center; width: 30px; height: 30px; margin-left: -7px; border-radius: 50%; border: 2px solid #10131b; background: #2a3040; color: rgba(255, 255, 255, .88); font-size: 10.5px; font-weight: 800; overflow: hidden; }
-.call-overlay-avatar:first-child { margin-left: 0; }
-.call-overlay-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.call-overlay-avatar.more { background: #1b2030; font-size: 10px; }
-.call-overlay-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.call-overlay-copy strong { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; letter-spacing: -.01em; }
-.call-overlay-copy small { display: flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600; color: rgba(255, 255, 255, .62); font-variant-numeric: tabular-nums; }
-.call-overlay-copy small span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.call-overlay-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: #6ee7b7; box-shadow: 0 0 0 3px rgba(110, 231, 183, .14); }
-.call-overlay.is-connecting .call-overlay-dot { background: #fbbf24; box-shadow: 0 0 0 3px rgba(251, 191, 36, .14); }
-.call-overlay.is-incoming { border-color: rgba(110, 231, 183, .42); }
-.call-overlay.is-incoming .call-overlay-dot { animation: callBarRing 1.6s ease-in-out infinite; }
-@keyframes callBarRing { 0%, 100% { box-shadow: 0 0 0 3px rgba(110, 231, 183, .14); } 50% { box-shadow: 0 0 0 7px rgba(110, 231, 183, .05); } }
-@media (prefers-reduced-motion: reduce) { .call-overlay.is-incoming .call-overlay-dot { animation: none; } }
-.call-overlay-actions { display: flex; align-items: center; gap: 4px; flex: none; }
-.call-overlay-actions button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .06); color: #fff; cursor: pointer; transition: background .14s ease, border-color .14s ease, color .14s ease; }
-.call-overlay-actions button:hover { background: rgba(255, 255, 255, .14); }
-.call-overlay-actions button.active { background: rgba(248, 113, 113, .2); border-color: rgba(248, 113, 113, .38); color: #fca5a5; }
-.call-overlay-actions button.hangup, .call-overlay-actions button.decline { background: #e5484d; border-color: transparent; }
-.call-overlay-actions button.hangup:hover, .call-overlay-actions button.decline:hover { background: #f2555a; }
-.call-overlay-actions button.accept { background: #2ea043; border-color: transparent; }
+/* Speaking avatars over the game. A call shows only the profile pictures of
+ * the people in it; a green ring marks whoever is talking. The strip lives
+ * inside the player shell (fullscreen keeps it) and can be dragged. */
+.call-overlay { position: absolute; left: 18px; bottom: 18px; z-index: 8; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 36px); color: #fff; touch-action: none; }
+.call-overlay-strip { display: flex; align-items: center; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: grab; touch-action: none; }
+.call-overlay.dragging .call-overlay-strip { cursor: grabbing; }
+.call-overlay-strip:focus-visible { outline: 2px solid #22c55e; outline-offset: 4px; border-radius: 999px; }
+.call-overlay-people { display: flex; align-items: center; gap: 7px; pointer-events: none; }
+.call-overlay-avatar { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; border: 2px solid transparent; background: #2a3040; color: rgba(255, 255, 255, .9); font-size: 13px; font-weight: 800; overflow: hidden; box-shadow: 0 6px 16px rgba(0, 0, 0, .55); transition: border-color .12s ease, box-shadow .12s ease; }
+.call-overlay-strip:hover .call-overlay-avatar { filter: brightness(1.08); }
+.call-overlay-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.call-overlay-avatar.is-speaking { border-color: #22c55e; box-shadow: 0 0 0 2px rgba(34, 197, 94, .28), 0 6px 18px rgba(34, 197, 94, .32); }
+.call-overlay.is-incoming .call-overlay-avatar { animation: callBarRing 1.6s ease-in-out infinite; }
+@keyframes callBarRing { 0%, 100% { box-shadow: 0 0 0 2px rgba(34, 197, 94, .22), 0 6px 16px rgba(0, 0, 0, .55); } 50% { box-shadow: 0 0 0 7px rgba(34, 197, 94, .06), 0 6px 16px rgba(0, 0, 0, .55); } }
+@media (prefers-reduced-motion: reduce) { .call-overlay.is-incoming .call-overlay-avatar { animation: none; } }
+.call-overlay-actions { display: flex; align-items: center; gap: 6px; }
+.call-overlay-actions[hidden] { display: none; }
+.call-overlay-actions button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 0; color: #fff; cursor: pointer; box-shadow: 0 6px 16px rgba(0, 0, 0, .5); }
+.call-overlay-actions button.decline { background: #e5484d; }
+.call-overlay-actions button.decline:hover { background: #f2555a; }
+.call-overlay-actions button.accept { background: #2ea043; }
 .call-overlay-actions button.accept:hover { background: #3fb950; }
-.call-overlay-actions svg { width: 15px; height: 15px; }
-.call-overlay-actions button[hidden] { display: none; }
+.call-overlay-actions svg { width: 17px; height: 17px; }
 @media (max-width: 640px) {
-  .call-overlay { left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); max-width: none; gap: 4px; padding: 5px; }
-  .call-overlay-main { flex: 1; }
-  .call-overlay-copy strong { max-width: 96px; }
-  .call-overlay-avatar { width: 26px; height: 26px; }
-  .call-overlay-actions button { width: 34px; height: 34px; }
+  .call-overlay { left: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); gap: 6px; max-width: calc(100% - 24px); }
+  .call-overlay-avatar { width: 40px; height: 40px; font-size: 11.5px; }
+  .call-overlay-actions button { width: 36px; height: 36px; }
 }
 .social-window #socialView { display: flex !important; flex-direction: column; flex: 1; width: 100%; height: 100% !important; min-width: 0; min-height: 0; animation: none !important; }
 .social-window #socialView .social-app { flex: 1; width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; grid-template-columns: 264px minmax(0, 1fr); }
@@ -1114,9 +1102,9 @@ body.player-open .player-controls, body.player-open .player-notch { animation: n
 
 /* low-end machines in performance mode: solid surfaces, zero backdrop work,
  * nav snap only on class change (guarded in JS as well) */
-body.perf-plus .topbar, body.perf-plus .confer-window, body.perf-plus .call-overlay,
+body.perf-plus .topbar, body.perf-plus .confer-window,
 body.perf-plus .player-controls,
-body.performance-boost .topbar, body.performance-boost .confer-window, body.performance-boost .call-overlay,
+body.performance-boost .topbar, body.performance-boost .confer-window,
 body.performance-boost .player-controls,
 body.performance-boost .pack-hero {
   backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
@@ -1623,9 +1611,8 @@ html[data-ui="v2"] .settings-group { border-radius: 20px; }
 .eg2-bayside { display: flex; align-items: center; gap: 12px; margin: 0 2px 18px; padding: 11px 13px; border: 1px solid rgba(140, 226, 122, .18); border-radius: 16px; background: linear-gradient(135deg, #2b3a22, #1d2418); }
 .eg2-bayside-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 11px; background: var(--eg2-green-deep); color: var(--eg2-bright); }
 .eg2-bayside-icon svg { width: 19px; height: 19px; }
-.eg2-bayside-copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.eg2-bayside-copy { display: flex; flex: 1; align-items: center; min-width: 0; }
 .eg2-bayside-copy b { color: var(--eg2-ink); font-size: 15px; font-weight: 600; }
-.eg2-bayside-copy small { overflow: hidden; color: var(--eg2-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .eg2-bayside-join { flex: none; height: 38px; padding: 0 18px; border: 0; border-radius: 11px; background: var(--eg2-green); color: #eefbe6; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; transition: filter .14s ease; }
 .eg2-bayside-join:hover { filter: brightness(1.08); }
 .eg2-bayside-join:active { transform: translateY(1px); }

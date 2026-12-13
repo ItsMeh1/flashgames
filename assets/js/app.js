@@ -1751,12 +1751,12 @@
     });
     target.querySelector('#egSort')?.addEventListener('change', (event) => { egNova.sort = event.target.value; egSavePref('flashgames.eagler.sort', egNova.sort); eg2Paint(); });
     target.querySelector('[data-bayside-join]')?.addEventListener('click', () => {
-      // Bayside speaks 1.12.2 (protocol 340), so the shortcut always opens
-      // the 1.21 SE build and asks it to join the server on boot. The server
-      // is a TCP Minecraft server: the client reaches it through its relay,
-      // so the address is the host, not a wss:// URL (that path returns 404).
+      // Bayside is a Java 1.21.11 server and the 1.21 SE build is a 1.21.11
+      // client, so the versions match. "End of stream" means the browser
+      // tunnel closed; the server keeps the old session for about 20 s, so
+      // wait, then reload the page to join again.
       const client = egNova.clients.find((item) => /\/offline\/1\.21-fast\.html(?:$|[?#])/i.test(item.url || item.file || ''));
-      if (!client) { toast('1.21 SE not found', 'The 1.21 SE build is not in the catalogue.', 'error'); return; }
+      if (!client) { toast('Bayside build not found', 'The 1.21.11 browser build is not in the catalogue.', 'error'); return; }
       playGame(client, { runtime: 'player', server: BAYSIDE_SERVER });
     });
     const grid = target.querySelector('#egList');
@@ -1830,7 +1830,7 @@
       `<div class="eg2-body"><div class="eg2-main">` +
       `<div class="eg2-tools"><label class="eg2-search">${icon('search')}<input id="egSearch" type="search" placeholder="Search versions..." autocomplete="off" spellcheck="false" aria-label="Search versions" value="${esc(egNova.query)}"></label>` +
       `<label class="eg2-sort">${icon('arrow-up-down')}<select id="egSort" aria-label="Sort builds">${Object.entries(EG_SORT_LABELS).map(([value, label]) => `<option value="${value}"${egNova.sort === value ? ' selected' : ''}>${label}</option>`).join('')}</select><i class="eg2-caret" aria-hidden="true"></i></label></div>` +
-      `<div class="eg2-bayside"><span class="eg2-bayside-icon">${icon('server')}</span><span class="eg2-bayside-copy"><b>Join the Bayside SMP!</b><small>1.21 SE \u00b7 ${BAYSIDE_SERVER}</small></span><button class="eg2-bayside-join" type="button" data-bayside-join>Join</button></div>` +
+      `<div class="eg2-bayside"><span class="eg2-bayside-icon">${icon('server')}</span><span class="eg2-bayside-copy"><b>Join the Bayside SMP!</b></span><button class="eg2-bayside-join" type="button" data-bayside-join>Join</button></div>` +
       `<div class="eg2-grid" id="egList" aria-label="Eaglercraft builds"></div></div>` +
       `<aside class="eg2-feature" id="egDetail"></aside></div></div>`;
     refreshIcons(target);

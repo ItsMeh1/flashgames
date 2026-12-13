@@ -195,7 +195,8 @@
    * player shell, so fullscreen keeps it visible. */
 
   const CALL_BAR_GAP = 8;
-  let callBarTimer = 0;
+  const CALL_BAR_POS_KEY = 'flashgames.social.callpos';
+  const voiceMeter = { ctx: null, entries: new Map(), timer: 0 };
 
   function callBarState() {
     const S = window.FlashSocial?.state?.();
@@ -205,22 +206,22 @@
     if (S.ringing && S.ringingData) {
       const ring = S.ringingData;
       const name = String(ring.fromName || '').trim() || 'Someone';
-      const kind = ring.kind === 'video' ? 'video' : 'audio';
       return {
         S, incoming: true,
-        call: { kind, title: `${name} is calling` },
-        people: [{ name, photo: String(ring.fromPhoto || '') }],
-        connected: 0
+        people: [{ uid: 'ring', name, photo: String(ring.fromPhoto || '') }]
       };
     }
     if (!S.call) return null;
     const me = window.__flashFirebase?.auth?.currentUser?.uid || '';
-    const people = Object.entries(S.call.participants || {}).map(([uid, entry]) => ({
+    const all = Object.entries(S.call.participants || {}).map(([uid, entry]) => ({
       uid,
       name: String(entry?.name || '').trim() || (uid === me ? 'You' : 'Guest'),
       photo: String(entry?.photo || '')
     }));
-    return { S, call: S.call, people, connected: S.remoteStreams?.size || 0 };
+    // The overlay is for the people you are calling. Your own picture only
+    // shows while you are alone, so the strip still has something to drag.
+    const others = all.filter((person) => person.uid !== me);
+    return { S, incoming: false, people: others.length ? others : all };
   }
 
   function callBarHost() {
@@ -229,38 +230,29 @@
     return overlay.querySelector('.player-shell');
   }
 
-  function callClock(since) {
-    const total = Math.max(0, Math.floor((Date.now() - (Number(since) || Date.now())) / 1000));
-    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-  }
-
   function callInitials(name) {
     const words = String(name || '').replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
     return (words.slice(0, 2).map((word) => word[0]).join('') || '?').toUpperCase();
   }
 
-  function callBarMeta(state) {
-    if (state.incoming) return `Incoming ${state.call.kind === 'video' ? 'video' : 'voice'} call`;
-    const kind = state.call.kind === 'video' ? 'Video' : 'Voice';
-    return `${state.connected ? kind : 'Connecting…'} · ${callClock(state.call.startedAt || state.call.at)}`;
+  function callBarPeopleSig(state) {
+    return `${state.incoming ? 'in' : 'out'}:${state.people.map((person) => `${person.uid}|${person.photo}|${person.name}`).join(',')}`;
   }
 
-  function callBarSig(state) {
-    if (!state) return '';
-    if (state.incoming) return `in:${state.S.ringing}:${state.call.title}`;
-    const { S, call, people, connected } = state;
-    return `out:${call.id}:${call.title || ''}:${call.kind || ''}:${people.length}:${connected}:${S.muted ? 1 : 0}:${S.cameraOff ? 1 : 0}`;
+  function restoreCallBarPos(el) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(CALL_BAR_POS_KEY) || 'null'); } catch {}
+    if (!saved || !Number.isFinite(saved.x) || !Number.isFinite(saved.y)) return;
+    el.style.left = `${Math.round(saved.x)}px`;
+    el.style.top = `${Math.round(saved.y)}px`;
+    el.style.bottom = 'auto';
   }
 
   function clampCallBar() {
     const el = document.getElementById('socialCallOverlay');
     const shell = callBarHost();
     if (!el || !shell) return;
-    // Phones use the full-width bottom sheet style; drop any drag offsets.
-    if (window.innerWidth <= 640) {
-      el.style.left = ''; el.style.top = ''; el.style.right = ''; el.style.bottom = '';
-      return;
-    }
+    // The strip can sit anywhere in the player, on phones too. Keep it inside.
     if (!el.style.left && !el.style.top) return;
     const x = Math.min(Math.max(parseFloat(el.style.left) || 0, CALL_BAR_GAP), Math.max(CALL_BAR_GAP, shell.clientWidth - el.offsetWidth - CALL_BAR_GAP));
     const y = Math.min(Math.max(parseFloat(el.style.top) || 0, CALL_BAR_GAP), Math.max(CALL_BAR_GAP, shell.clientHeight - el.offsetHeight - CALL_BAR_GAP));
@@ -273,8 +265,8 @@
     const state = shell ? callBarState() : null;
     let el = document.getElementById('socialCallOverlay');
     if (!state || document.getElementById('socialWindow')) {
+      stopVoiceMeter();
       el?.remove();
-      if (callBarTimer) { window.clearInterval(callBarTimer); callBarTimer = 0; }
       return;
     }
     if (!el) {
@@ -282,82 +274,144 @@
       el.id = 'socialCallOverlay';
       el.className = 'call-overlay';
       el.setAttribute('role', 'group');
-      el.setAttribute('aria-label', 'Call controls');
+      el.setAttribute('aria-label', 'Call');
       el.innerHTML =
-        `<button class="call-overlay-main" type="button" data-call-bar="open" title="Open Social">` +
+        `<button class="call-overlay-strip" type="button" data-call-bar="open" aria-label="Open Social" title="Open Social">` +
           `<span class="call-overlay-people" data-call-bar-people></span>` +
-          `<span class="call-overlay-copy"><strong data-call-bar-title></strong><small><span class="call-overlay-dot" aria-hidden="true"></span><span data-call-bar-meta></span></small></span>` +
         `</button>` +
-        `<span class="call-overlay-actions">` +
-          `<button type="button" data-call-bar="mute" aria-label="Mute"><i data-lucide="mic"></i></button>` +
-          `<button type="button" data-call-bar="camera" aria-label="Turn camera off"><i data-lucide="video"></i></button>` +
-          `<button type="button" class="hangup" data-call-bar="hangup" aria-label="Leave call"><i data-lucide="phone-off"></i></button>` +
-          `<button type="button" class="decline" data-call-bar="decline" aria-label="Decline call" hidden><i data-lucide="phone-off"></i></button>` +
-          `<button type="button" class="accept" data-call-bar="accept" aria-label="Accept call" hidden><i data-lucide="phone"></i></button>` +
+        `<span class="call-overlay-actions" hidden>` +
+          `<button type="button" class="decline" data-call-bar="decline" aria-label="Decline call"><i data-lucide="phone-off"></i></button>` +
+          `<button type="button" class="accept" data-call-bar="accept" aria-label="Accept call"><i data-lucide="phone"></i></button>` +
         `</span>`;
+      restoreCallBarPos(el);
       shell.appendChild(el);
       wireCallBar(el, shell);
+      paintCallBar(el, state);
+      icons(el);
+      startVoiceMeter();
     }
     paintCallBar(el, state);
     clampCallBar();
-    if (!callBarTimer) callBarTimer = window.setInterval(paintCallBarClock, 1000);
   }
 
   function paintCallBar(el, state) {
-    const { S, call, people, connected, incoming } = state;
-    const stack = people.slice(0, 3);
-    const extra = people.length - stack.length;
+    const { incoming, people } = state;
     const box = el.querySelector('[data-call-bar-people]');
-    if (box) {
-      box.innerHTML = stack.map((person) =>
-        `<span class="call-overlay-avatar">${person.photo ? `<img src="${esc(person.photo)}" alt="">` : esc(callInitials(person.name))}</span>`
-      ).join('') + (extra > 0 ? `<span class="call-overlay-avatar more">+${extra}</span>` : '');
+    const sig = callBarPeopleSig(state);
+    if (box && el.__peopleSig !== sig) {
+      box.innerHTML = people.map((person) =>
+        `<span class="call-overlay-avatar" data-call-person="${esc(person.uid)}" title="${esc(person.name)}">${person.photo ? `<img src="${esc(person.photo)}" alt="">` : esc(callInitials(person.name))}</span>`
+      ).join('');
+      el.__peopleSig = sig;
+      el.__speaking = null;
+      el.__speakingSig = null;
     }
-    const title = el.querySelector('[data-call-bar-title]');
-    if (title) title.textContent = call.title || 'Call';
-    const meta = el.querySelector('[data-call-bar-meta]');
-    if (meta) meta.textContent = callBarMeta(state);
-    const show = (action, visible) => {
-      const button = el.querySelector(`[data-call-bar="${action}"]`);
-      if (button) button.hidden = !visible;
-    };
     el.classList.toggle('is-incoming', !!incoming);
-    el.classList.toggle('is-connecting', !incoming && !connected);
-    el.setAttribute('aria-label', incoming ? 'Incoming call' : 'Call controls');
-    show('mute', !incoming);
-    show('camera', !incoming && call.kind === 'video');
-    show('hangup', !incoming);
-    show('accept', !!incoming);
-    show('decline', !!incoming);
-    if (!incoming) {
-      const mute = el.querySelector('[data-call-bar="mute"]');
-      if (mute) {
-        mute.classList.toggle('active', !!S.muted);
-        mute.setAttribute('aria-label', S.muted ? 'Unmute' : 'Mute');
-        mute.title = S.muted ? 'Unmute' : 'Mute';
-        mute.innerHTML = icon(S.muted ? 'mic-off' : 'mic');
-      }
-      const camera = el.querySelector('[data-call-bar="camera"]');
-      if (camera) {
-        camera.classList.toggle('active', !!S.cameraOff);
-        camera.setAttribute('aria-label', S.cameraOff ? 'Turn camera on' : 'Turn camera off');
-        camera.title = S.cameraOff ? 'Turn camera on' : 'Turn camera off';
-        camera.innerHTML = icon(S.cameraOff ? 'video-off' : 'video');
-      }
-    }
-    el.__sig = callBarSig(state);
-    icons(el);
+    el.setAttribute('aria-label', incoming ? 'Incoming call' : 'Call');
+    const strip = el.querySelector('.call-overlay-strip');
+    if (strip) strip.setAttribute('aria-label', incoming ? 'Incoming call. Open Social' : 'Open Social');
+    const actions = el.querySelector('.call-overlay-actions');
+    if (actions) actions.hidden = !incoming;
+    paintSpeaking(el);
   }
 
-  function paintCallBarClock() {
+  /* Speak detection: one analyser per live audio stream. Audio playback stays
+   * on the call's own <audio> element; this only reads the level. */
+
+  function callBarAudioStreams(state) {
+    const map = new Map();
+    const shown = new Set(state.people.map((person) => person.uid));
+    state.S.remoteStreams?.forEach((stream, peerId) => {
+      const uid = String(peerId || '').replace(/^flash-/, '');
+      if (stream && shown.has(uid)) map.set(uid, stream);
+    });
+    const me = window.__flashFirebase?.auth?.currentUser?.uid || '';
+    if (shown.has(me) && state.S.localStream && !state.S.muted) map.set(me, state.S.localStream);
+    return map;
+  }
+
+  function voiceEntryFor(uid, stream) {
+    const existing = voiceMeter.entries.get(uid);
+    if (existing && existing.stream === stream) return existing;
+    if (existing) { try { existing.source.disconnect(); } catch {} voiceMeter.entries.delete(uid); }
+    if (!stream?.getAudioTracks?.().length) return null;
+    if (!voiceMeter.ctx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      try { voiceMeter.ctx = new Ctx(); } catch { return null; }
+    }
+    try {
+      if (voiceMeter.ctx.state === 'suspended') voiceMeter.ctx.resume().catch?.(() => {});
+      const source = voiceMeter.ctx.createMediaStreamSource(stream);
+      const analyser = voiceMeter.ctx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.4;
+      source.connect(analyser);
+      const float = typeof analyser.getFloatTimeDomainData === 'function';
+      const entry = {
+        stream, source, analyser, float,
+        buf: new Float32Array(analyser.fftSize),
+        bytes: float ? null : new Uint8Array(analyser.fftSize),
+        loud: false, hold: 0
+      };
+      voiceMeter.entries.set(uid, entry);
+      return entry;
+    } catch { return null; }
+  }
+
+  function paintSpeaking(el) {
+    const speaking = el.__speaking || new Set();
+    el.querySelectorAll('[data-call-person]').forEach((avatar) => {
+      avatar.classList.toggle('is-speaking', speaking.has(avatar.dataset.callPerson));
+    });
+  }
+
+  function voiceTick() {
     const el = document.getElementById('socialCallOverlay');
     const state = callBarState();
-    if (!el || !state) { updateCallOverlay(); return; }
-    // The clock is the only update per tick unless the call itself changed.
-    if (el.__sig !== callBarSig(state)) { paintCallBar(el, state); clampCallBar(); return; }
-    if (state.incoming) return;
-    const meta = el.querySelector('[data-call-bar-meta]');
-    if (meta) meta.textContent = callBarMeta(state);
+    if (!el || !state) return;
+    const streams = callBarAudioStreams(state);
+    for (const [uid, entry] of voiceMeter.entries) {
+      if (streams.has(uid)) continue;
+      try { entry.source.disconnect(); } catch {}
+      voiceMeter.entries.delete(uid);
+    }
+    const live = new Set();
+    const now = performance.now();
+    streams.forEach((stream, uid) => {
+      const entry = voiceEntryFor(uid, stream);
+      if (!entry) return;
+      try {
+        if (entry.float) entry.analyser.getFloatTimeDomainData(entry.buf);
+        else {
+          entry.analyser.getByteTimeDomainData(entry.bytes);
+          for (let i = 0; i < entry.bytes.length; i++) entry.buf[i] = (entry.bytes[i] - 128) / 128;
+        }
+      } catch { return; }
+      let sum = 0;
+      for (let i = 0; i < entry.buf.length; i++) sum += entry.buf[i] * entry.buf[i];
+      const rms = Math.sqrt(sum / entry.buf.length);
+      if (rms > 0.042) { entry.loud = true; entry.hold = now + 220; }
+      else if (entry.loud && now > entry.hold && rms < 0.022) entry.loud = false;
+      if (entry.loud) live.add(uid);
+    });
+    const sig = [...live].sort().join('|');
+    if (sig === el.__speakingSig) return;
+    el.__speakingSig = sig;
+    el.__speaking = live;
+    paintSpeaking(el);
+  }
+
+  function startVoiceMeter() {
+    if (voiceMeter.timer) return;
+    voiceMeter.timer = window.setInterval(voiceTick, 110);
+    voiceTick();
+  }
+
+  function stopVoiceMeter() {
+    if (voiceMeter.timer) { window.clearInterval(voiceMeter.timer); voiceMeter.timer = 0; }
+    voiceMeter.entries.forEach((entry) => { try { entry.source.disconnect(); } catch {} });
+    voiceMeter.entries.clear();
   }
 
   function refocusGame() {
@@ -379,9 +433,6 @@
         openSocialWindow();
         return;
       }
-      if (action === 'mute') { window.FlashSocial?.toggleMute?.(); refocusGame(); return; }
-      if (action === 'camera') { window.FlashSocial?.toggleCamera?.(); refocusGame(); return; }
-      if (action === 'hangup') { window.FlashSocial?.hangup?.(); refocusGame(); return; }
       // The island owns ring cleanup and the join. Click its real buttons so
       // the answer path stays in one place.
       if (action === 'accept' || action === 'decline') {
@@ -390,25 +441,24 @@
         window.setTimeout(updateCallOverlay, 80);
       }
     });
-    const main = el.querySelector('[data-call-bar="open"]');
+    const strip = el.querySelector('.call-overlay-strip');
     let drag = null;
-    main.addEventListener('pointerdown', (event) => {
+    strip.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
       const shellRect = shell.getBoundingClientRect();
       const rect = el.getBoundingClientRect();
       drag = { id: event.pointerId, x0: event.clientX, y0: event.clientY, left: rect.left - shellRect.left, top: rect.top - shellRect.top, moved: false };
-      try { main.setPointerCapture(event.pointerId); } catch {}
+      try { strip.setPointerCapture(event.pointerId); } catch {}
     });
-    main.addEventListener('pointermove', (event) => {
+    strip.addEventListener('pointermove', (event) => {
       if (!drag || event.pointerId !== drag.id) return;
       const dx = event.clientX - drag.x0;
       const dy = event.clientY - drag.y0;
       if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
       drag.moved = true;
       el.classList.add('dragging');
-      const shellRect = shell.getBoundingClientRect();
-      const maxX = Math.max(CALL_BAR_GAP, shellRect.width - el.offsetWidth - CALL_BAR_GAP);
-      const maxY = Math.max(CALL_BAR_GAP, shellRect.height - el.offsetHeight - CALL_BAR_GAP);
+      const maxX = Math.max(CALL_BAR_GAP, shell.clientWidth - el.offsetWidth - CALL_BAR_GAP);
+      const maxY = Math.max(CALL_BAR_GAP, shell.clientHeight - el.offsetHeight - CALL_BAR_GAP);
       const x = Math.min(Math.max(drag.left + dx, CALL_BAR_GAP), maxX);
       const y = Math.min(Math.max(drag.top + dy, CALL_BAR_GAP), maxY);
       el.style.left = `${Math.round(x)}px`;
@@ -418,11 +468,19 @@
     });
     const end = () => {
       if (!drag) return;
-      if (drag.moved) el.__draggedAt = Date.now();
+      if (drag.moved) {
+        el.__draggedAt = Date.now();
+        try {
+          localStorage.setItem(CALL_BAR_POS_KEY, JSON.stringify({
+            x: Math.round(parseFloat(el.style.left) || 0),
+            y: Math.round(parseFloat(el.style.top) || 0)
+          }));
+        } catch {}
+      }
       drag = null;
       el.classList.remove('dragging');
     };
-    ['pointerup', 'pointercancel'].forEach((type) => main.addEventListener(type, end));
+    ['pointerup', 'pointercancel'].forEach((type) => strip.addEventListener(type, end));
   }
 
   function closeSocialWindow() {

@@ -661,6 +661,13 @@
 
   function ringId(uid) { return `ring_${uid}`; }
 
+  // The avatar overlay over the game is outside this module. It must hear
+  // every ring change, not only a started call: otherwise an incoming call is
+  // hidden behind the player and cannot be answered.
+  function announceCallState() {
+    try { window.dispatchEvent(new CustomEvent('flash:social-call')); } catch {}
+  }
+
   function dropPeer() {
     if (S.peer) { try { S.peer.destroy(); } catch {} }
     S.peer = null;
@@ -1036,10 +1043,13 @@
     S.muted = false;
     S.cameraOff = false;
     S.leaving = false;
+    // Clear the ring before painting, so the overlay switches straight from
+    // the incoming face to the call faces.
+    S.ringing = '';
+    S.ringingData = null;
     watchCall(callId);
     renderCallStage();
     islandCall();
-    S.ringing = '';
     dbi.collection('fg_rings').doc(ringId(me)).delete().catch(() => {});
     const [stream, peer] = await Promise.all([localStream(kind === 'video'), waitForPeer()]);
     if (!S.call || S.call.id !== callId) {
@@ -1181,24 +1191,36 @@
           S.ringing = '';
           notifyMissedCall(previous);
         }
+        announceCallState();
         return;
       }
       const ring = snap.data() || {};
-      if (!ring.callId || ring.state !== 'ringing') return;
+      if (!ring.callId || ring.state !== 'ringing') {
+        if (S.ringing && S.ringing === ring.callId) {
+          S.ringing = '';
+          S.ringingData = null;
+          announceCallState();
+        }
+        return;
+      }
       if (Date.now() - ms(ring.at) > CALL_STALE) {
         dbi.collection('fg_rings').doc(ringId(me)).delete().catch(() => {});
+        S.ringing = '';
         S.ringingData = null;
+        announceCallState();
         notifyMissedCall(ring);
         return;
       }
       if (S.call || S.ringing === ring.callId) return;
       S.ringing = ring.callId;
       S.ringingData = ring;
+      announceCallState();
       const callSnap = await dbi.collection('fg_calls').doc(ring.callId).get().catch(() => null);
       if (callSnap && !callSnap.exists) {
         dbi.collection('fg_rings').doc(ringId(me)).delete().catch(() => {});
         S.ringing = '';
         S.ringingData = null;
+        announceCallState();
         notifyMissedCall(ring);
         return;
       }
@@ -1209,12 +1231,16 @@
         kind: ring.kind,
         onAccept: () => {
           S.ringing = '';
+          S.ringingData = null;
+          announceCallState();
           dbi.collection('fg_rings').doc(ringId(me)).delete().catch(() => {});
           window.FlashIsland?.endCall();
           joinCall(ring.callId);
         },
         onDecline: () => {
           S.ringing = '';
+          S.ringingData = null;
+          announceCallState();
           dbi.collection('fg_rings').doc(ringId(me)).delete().catch(() => {});
           if (call?.from) dbi.collection('fg_calls').doc(ring.callId).set({ declined: { [me]: Date.now() } }, { merge: true }).catch(() => {});
         }
