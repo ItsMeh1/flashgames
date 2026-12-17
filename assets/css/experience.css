@@ -37,6 +37,9 @@ html[data-ui="v2"] .game-card .cover {
   object-fit: cover;
   transition: transform .55s var(--ease-soft), filter .35s var(--ease-soft);
 }
+/* Client logos sit inside their card instead of being cropped like key art. */
+.eagler-card .cover.is-logo { background: radial-gradient(circle at 50% 42%, #241a3d, #0a0910 72%); }
+.eagler-card .cover.is-logo img { object-fit: contain; padding: 16%; }
 .game-card:hover .cover img {
   transform: scale(1.055);
   filter: saturate(1.05) contrast(1.02);

@@ -15,7 +15,7 @@
 <script>(() => { const root = document.documentElement; try { const ui = localStorage.getItem('flashgames.ui'); const savedDesign = localStorage.getItem('flashgames.design'); root.dataset.ui = ui === 'classic' ? 'classic' : 'v2'; root.dataset.design = ['legacy', 'flash', 'latest'].includes(savedDesign) ? savedDesign : (ui === 'classic' ? 'legacy' : 'latest'); const theme = localStorage.getItem('flashgames.theme') || 'dark'; root.dataset.theme = theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme; const accent = localStorage.getItem('flashgames.accent'); if (/^#[0-9a-f]{6}$/i.test(accent || '')) { root.style.setProperty('--accent', accent); root.style.setProperty('--accent-rgb', [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16)).join(', ')); } const bg = localStorage.getItem('flashgames.bg'); if (/^#[0-9a-f]{6}$/i.test(bg || '')) { root.style.setProperty('--bg', bg); root.classList.add('has-custom-bg'); } } catch { root.dataset.ui = 'v2'; } })();</script>
 <link rel="stylesheet" href="./assets/css/styles.css?v=20261216-lazy1">
 <link rel="stylesheet" href="./assets/css/shell.css?v=20261216-lazy1">
-<link rel="stylesheet" href="./assets/css/experience.css?v=20261217-p1">
+<link rel="stylesheet" href="./assets/css/experience.css?v=20261217-p2">
 <script>if (!window.__CLOAKED__ && 'serviceWorker' in navigator) window.__swReg = navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => null);</script>
 </head>
 <body>
@@ -177,8 +177,8 @@
 </div>
 <script defer src="./assets/js/eagler-gpu.js"></script>
 <script defer src="./assets/js/heavy-core.js?v=20261216-perf2"></script>
-<script defer src="./assets/js/core.js?v=20261216-lazy1"></script>
+<script defer src="./assets/js/core.js?v=20261217-lazy2"></script>
 <script defer src="./assets/js/island.js"></script>
-<script defer src="./assets/js/app.js?v=20261217-p7"></script>
+<script defer src="./assets/js/app.js?v=20261217-p9"></script>
 </body>
 </html>

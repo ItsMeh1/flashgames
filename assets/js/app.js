@@ -54,7 +54,7 @@
     extras: { src: './assets/js/extras.js?v=20261216-lazy1', global: 'FlashExtras', reloadable: true },
     quickq: { src: './assets/js/quickq.js?v=20261216-lazy1', global: 'QuickQ', reloadable: true, styles: ['./assets/css/quickq.css?v=20261216-lazy1', './assets/css/chat.css?v=20261216-lazy1'] },
     social: { src: './assets/js/social.js?v=20261216-lazy1', global: 'FlashSocial', reloadable: true },
-    admin: { src: './assets/js/admin.js?v=20261216-lazy1', global: 'FlashAdmin', reloadable: true }
+    admin: { src: './assets/js/admin.js?v=20261217-lazy3', global: 'FlashAdmin', reloadable: true }
   };
   const featurePromises = new Map();
   const stylePromises = new Map();
@@ -1418,7 +1418,7 @@
 
   function eaglerCard(client) {
     const installed = clientInstalled(client);
-    return `<article class="game-card eagler-card${client.featured ? ' featured' : ''}" data-game-id="${esc(client.id)}"><div class="cover"><img loading="lazy" decoding="async" src="${esc(eaglerCover(client))}" alt="${esc(client.name)}" onerror="this.onerror=null;this.src='./offline/official/versions/mc-1.21.jpg'"><span class="card-name" title="${esc(client.name)}">${esc(client.name)}</span>${gameCardActions(client, installed)}</div></article>`;
+    return `<article class="game-card eagler-card${client.featured ? ' featured' : ''}" data-game-id="${esc(client.id)}"><div class="cover${egLogoClass(client)}"><img loading="lazy" decoding="async" src="${esc(eaglerCover(client))}" alt="${esc(client.name)}" onerror="this.onerror=null;this.src='./offline/official/versions/mc-1.21.jpg'"><span class="card-name" title="${esc(client.name)}">${esc(client.name)}</span>${gameCardActions(client, installed)}</div></article>`;
   }
 
   /* ---------- Eaglercraft version library ---------- */
@@ -1543,9 +1543,9 @@
     if (client.standalone || /^bedrock\b/i.test(name) || /^bedrock\b/i.test(String(client.version || ''))) {
       return `${EG_ART}art-bedrock.jpg`;
     }
-    // Custom clients keep their own logo or title screen. A client-specific
-    // picture always wins over the shared version art: Lunar, Dawn and
-    // OneClient each have their own 26.2 screen.
+    // Custom clients use their official logo. A client-specific picture
+    // always wins over the shared version art: Lunar, Dawn and OneClient
+    // each show their own logo on the logo tile.
     if (raw && /logos\//.test(raw)) return raw;
     const record = egRecordVersion(client);
     const base = record.match(/^(?:26\.\d+|1\.\d+)/);
@@ -2322,8 +2322,25 @@
   async function renderAdmin() {
     const target = $('#adminView');
     if (!target || !isAdminUser(state.user, state.profile)) return;
+    // Reconnect if the console is opened outside the admin route prep.
+    if (!window.__flashFirebase?.db) await ensureAdminSession();
+    if (state.route !== 'admin' || mountedRoute !== 'admin' || !isAdminUser(state.user, state.profile)) return;
     const admin = await ensureFeature('admin').catch(() => null);
     if (admin && state.route === 'admin' && mountedRoute === 'admin') await admin.render(target, state.user, state.profile, toast);
+  }
+
+  // Firebase is unloaded when no account page is open, while the signed-in
+  // user stays cached in memory. A return to #admin must reconnect and wait
+  // for the saved session before the console reads Firestore. The short
+  // throttle stops a failed attempt from waiting twice for one navigation
+  // when prepareRoute and renderAdmin both call this.
+  let adminSessionAt = 0;
+  async function ensureAdminSession(force = false) {
+    if (window.__flashFirebase?.db && authFirstDone) return;
+    if (!force && Date.now() - adminSessionAt < 5000) return;
+    adminSessionAt = Date.now();
+    await ensureAuth().catch(() => {});
+    await waitForAuth(2500);
   }
 
   function paintView(render) {
@@ -2477,13 +2494,10 @@
         unloadAuthIfIdle();
         return 'redirect';
       };
-      // A bookmark or reload on #admin has no account state yet. Check the
-      // saved session before denying, so an admin keeps their direct link.
-      if (!isAdminUser(state.user, state.profile) && !authFirstDone) {
-        await ensureAuth().catch(() => {});
-        await waitForAuth(1800);
-        if (state.route !== route) { unloadFirebaseIfIdle(); unloadAuthIfIdle(); return 'stale'; }
-      }
+      // Always reconnect here: a cached admin state must not skip Firebase
+      // init and leave the console on a dead database handle.
+      await ensureAdminSession(true);
+      if (state.route !== route) { unloadFirebaseIfIdle(); unloadAuthIfIdle(); return 'stale'; }
       if (!isAdminUser(state.user, state.profile)) return denyAdmin();
       await ensureFeature('admin').catch(() => {});
       if (state.route !== route) { unloadFeature('admin'); unloadFirebaseIfIdle(); unloadAuthIfIdle(); return 'stale'; }
@@ -4323,9 +4337,18 @@
   }
 
   async function loadUserProfile(user) {
-    state.user = user || null; state.profile = {}; state.socialProfile = {}; const db = window.__flashFirebase?.db;
+    // Keep the cached profile while the same user's record reloads: a role-only
+    // admin (no admin word in the email) must not lose their role during the
+    // async read, or a slow reconnect would bounce them off #admin.
+    const sameUser = !!user && state.user?.uid === user.uid;
+    const prevProfile = sameUser ? (state.profile || {}) : {};
+    const prevSocial = sameUser ? (state.socialProfile || {}) : {};
+    state.user = user || null; state.profile = prevProfile; state.socialProfile = prevSocial; const db = window.__flashFirebase?.db;
     if (user && db) {
-      try { const snapshot = await db.collection('users').doc(user.uid).get(); if (snapshot.exists) state.profile = snapshot.data() || {}; } catch { /* profile document is optional */ }
+      try {
+        const snapshot = await db.collection('users').doc(user.uid).get();
+        state.profile = snapshot.exists ? (snapshot.data() || {}) : prevProfile;
+      } catch { /* keep the cached profile: rules can block the read */ }
       try { const socialSnap = await db.collection('fg_profiles').doc(user.uid).get(); if (socialSnap.exists) state.socialProfile = socialSnap.data() || {}; } catch { /* social profile is optional */ }
     }
     renderProfile(); updateAdminVisibility(); ghSync(); state.notifications = user ? await FlashData.loadNotifications(user.uid) : []; renderNotifications(); ensureWarningNotice(); if (state.route === 'admin') await renderAdmin(); if (state.route === 'profile') renderProfilePage();

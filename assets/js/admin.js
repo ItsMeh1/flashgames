@@ -73,7 +73,10 @@
   async function loadUsers(force = false) {
     if (state.users.length && !force) return state.users;
     const store = db();
-    if (!store) throw new Error('Firebase is not available.');
+    if (!store) {
+      state.loadError = 'Firebase is not available.';
+      throw new Error(state.loadError);
+    }
     state.loading = true;
     state.loadError = '';
     try {
@@ -413,6 +416,15 @@
     if (!target) return false;
     if (!isAdmin(user, profile)) {
       target.innerHTML = `<div class="ops-gate glass">${icon('shield-off')}<strong>Admin access required</strong><span>Your account does not have permission to open the admin console.</span></div>`;
+      icons(target);
+      return false;
+    }
+
+    // app.js reconnects Firebase before opening this view. If the database is
+    // still absent, say so plainly instead of painting an empty "0 members"
+    // dashboard on a dead handle.
+    if (!db()) {
+      target.innerHTML = `<div class="ops-gate glass">${icon('cloud-off')}<strong>Firebase is offline</strong><span>The admin console needs a Firestore connection to load members and settings. Check your connection, then reload.</span><button type="button" class="ops-btn" onclick="location.reload()">${icon('refresh-cw')} Reload console</button></div>`;
       icons(target);
       return false;
     }

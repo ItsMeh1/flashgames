@@ -3,7 +3,7 @@
  * real download progress to open pages, takes over, and reports ready so the
  * app can show its forced update screen and reload. */
 const RELEASE = { version: '5.5.5', build: '1' };
-const CACHE_NAME = 'flashgames-v97';
+const CACHE_NAME = 'flashgames-v99';
 // Only the startup shell is installed up front. Every optional page, feature
 // script, stylesheet and data file is cached by the runtime handler the first
 // time that route asks for it.
