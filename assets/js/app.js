@@ -1445,7 +1445,7 @@
   const EG_PICKS = [
     'bedrock', '26.4', '26.3', '26.2', '26.3-stable', '26.2-se', '1.21', '1.21-se',
     '1.20-se', '1.19-se', 'horizon-26-3', 'up-1-21-11-17-wasm',
-    'lunar-26-2', 'dawn-26-2', 'oneclient-26-2',
+    'chromium-26-2', 'lunar-26-2', 'dawn-26-2', 'oneclient-26-2',
     'pixelclient-112', 'pixelclient-18', 'astra-112', 'astra-18', 'resent-5',
     'tuffclient', 'shadownet', 'wurstx',
     'up-archmc-eaglercraft-26-3', 'up-archmc-eaglercraft-26-2'
@@ -1897,6 +1897,7 @@
     bedrock: ['Eaglercraft', 'https://eaglercraft.com/'],
     '26-2': ['Eaglercraft', 'https://eaglercraft.com/'],
     '1-21': ['Eaglercraft', 'https://eaglercraft.com/'],
+    'chromium-26-2': ['Chromium Client', 'https://chromiumclient.com/'],
     'lunar-26-2': ['Chromium Client', 'https://chromiumclient.com/'],
     'dawn-26-2': ['Chromium Client', 'https://chromiumclient.com/'],
     'oneclient-26-2': ['Chromium Client', 'https://chromiumclient.com/'],

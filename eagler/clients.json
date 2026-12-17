@@ -57,6 +57,26 @@
       "groupName": "26.3"
     },
     {
+      "id": "chromium-26-2",
+      "name": "Chromium Client 26.2",
+      "version": "26.2",
+      "file": "./offline/chromium-26.2-fast.html",
+      "image": "./offline/official/logos/chromium.png",
+      "description": "Chromium Client for Minecraft 26.2 with 60+ Fabric mods built in, including Litematica for schematics, Sodium and Iris shaders. A Speed Edition build: the wasm starts first and the 158 MB asset pack streams in three chunks, so the page stays small and a second launch reads it from disk.",
+      "tags": [
+        "WASM",
+        "26.2",
+        "Chromium",
+        "Mods",
+        "Schematics",
+        "Litematica"
+      ],
+      "featured": true,
+      "se": true,
+      "group": "group-26-2",
+      "groupName": "26.2"
+    },
+    {
       "id": "lunar-26-2",
       "name": "Lunar 26.2",
       "version": "26.2",

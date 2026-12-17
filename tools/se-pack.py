@@ -23,11 +23,20 @@ The page gets:
 Usage:
   tools/se-pack.py offline/26.2.html offline/26.2-fast.html
   tools/se-pack.py offline/1.21.html offline/1.21-fast.html
+  tools/se-pack.py Chromium-Client-vanilla.html offline/chromium-26.2-fast.html chromium-packs.js
 Both modes are detected from the source: inline payload scripts, or one
 `eaglercraftXOpts.assetsURI` data: URL.
+
+The Chromium Client build is its own mode (marked `chromium-boot-v1` in the
+page): its wasm payloads stay raw Brotli streams (no extra gzip pass), its
+158 MB asset pack is split into chunks below GitHub's 100 MB file limit, and
+the page boots as soon as the wasm parts are in memory while the big pack
+keeps loading in parallel. An optional `chromium-packs.js` file is copied
+next to the parts so the built-in resource packs still install.
 """
 import base64
 import gzip
+import math
 import os
 import re
 import sys
@@ -342,6 +351,292 @@ def pack_inline(src_path, out_path, fallback):
     return os.path.getsize(out_path), parts_dir, written, moved
 
 
+CHROMIUM_PARTS = {
+    "eag-inline-wasm-br": "classes.wasm.br",
+    "eag-inline-mesh-wasm-br": "mesh-worker.wasm.br",
+    "eag-inline-server-wasm-br": "server-worker.wasm.br",
+    "eag-inline-assets": "assets.epk",
+    "eag-inline-sounds": "sounds.epk",
+}
+CHROMIUM_WASM = ["eag-inline-wasm-br", "eag-inline-mesh-wasm-br", "eag-inline-server-wasm-br"]
+CHROMIUM_VERSION = "20261217-chr1"
+# GitHub rejects files over 100 MB, so a payload over this is split into equal
+# chunks under that limit and streamed into one buffer in the browser.
+CHROMIUM_CHUNK_LIMIT = 60 * 1000 * 1000
+
+CHROMIUM_LOADER = '''<script type="text/javascript">
+	// Speed Edition: the heavy payloads are files in `__PARTS_DIR__/`, not inline
+	// base64 in this document, so the page parses in a moment and the browser
+	// never holds a copy of the 288 MB single file. The wasm images stay the raw
+	// Brotli streams the client already decodes (no extra gzip pass), and the
+	// asset pack is split into chunks under GitHub's 100 MB file limit. The
+	// client starts as soon as the wasm parts are in memory; the asset pack and
+	// sounds keep loading in parallel and are awaited by the client's own fetch
+	// wrapper when it asks for them.
+	(function () {
+		"use strict";
+		var PARTS = __PARTS__;
+		var CHUNKS = __CHUNKS__;
+		var SIZES = __SIZES__;
+		var WASM = __WASM__;
+		var VERSION = "__VERSION__";
+		var DIR = "__PARTS_DIR__";
+		var BASE = window.__flashGameBase || document.baseURI;
+		var nativeFetch = window.fetch ? window.fetch.bind(window) : null;
+		var raw = Object.create(null);
+		var loads = Object.create(null);
+		var total = 0, done = 0, shown = -1, failed = false;
+		for (var id in SIZES) total += SIZES[id];
+		function status(text) {
+			var el = document.getElementById("boot_status");
+			if (!el) return false;
+			if (arguments.length) { el.textContent = text; return true; }
+			if (!/^Loading/.test(el.textContent || "")) return false;
+			var pct = total > 0 ? Math.min(100, Math.round(done / total * 100)) : 0;
+			if (pct === shown) return true;
+			shown = pct;
+			el.textContent = "Loading Chromium Client\\u2026 " + pct + "%";
+			return true;
+		}
+		function report(bytes) { done += bytes; status(); }
+		function fail(id, error) {
+			if (loads[id]) loads[id] = null;
+			if (failed) return;
+			failed = true;
+			try { console.error("[shell] Chromium part " + (PARTS[id] || id) + " unavailable: " + error); } catch (x) {}
+			function show() { status("Could not load Chromium Client files. Check your connection, then reload."); }
+			if (!show()) document.addEventListener("DOMContentLoaded", show, { once: true });
+		}
+		function urlOf(file) { return new URL(DIR + "/" + file + "?v=" + VERSION, BASE).href; }
+		function retryable(url, priority, left) {
+			return nativeFetch(url, { priority: priority }).then(function (res) {
+				if (!res.ok) throw new Error("HTTP " + res.status);
+				return res;
+			}).catch(function (error) {
+				if (left > 0) return new Promise(function (resolve) { setTimeout(resolve, 700); }).then(function () { return retryable(url, priority, left - 1); });
+				throw error;
+			});
+		}
+		// Stream each chunk straight into its slice of the final buffer: holding
+		// all chunks and the joined copy at once would double 158 MB at startup.
+		function fetchInto(url, target, at, size, priority) {
+			return retryable(url, priority, 1).then(function (res) {
+				var reader = res.body.getReader(), pos = 0;
+				function pump() {
+					return reader.read().then(function (step) {
+						if (step.done) {
+							if (pos !== size) throw new Error("chunk size mismatch (" + pos + " of " + size + ")");
+							return;
+						}
+						var value = step.value;
+						target.set(value, at + pos);
+						pos += value.length;
+						report(value.length);
+						return pump();
+					});
+				}
+				return pump();
+			});
+		}
+		function fetchChunks(info, priority) {
+			var target = new Uint8Array(info.total), at = 0, jobs = [];
+			for (var i = 0; i < info.files.length; i++) {
+				jobs.push(fetchInto(urlOf(info.files[i]), target, at, info.sizes[i], priority));
+				at += info.sizes[i];
+			}
+			return Promise.all(jobs).then(function () { return target; });
+		}
+		function fetchWhole(id, priority) {
+			return retryable(urlOf(PARTS[id]), priority, 1).then(function (res) { return res.arrayBuffer(); }).then(function (buffer) {
+				var bytes = new Uint8Array(buffer);
+				if (SIZES[id] && bytes.length !== SIZES[id]) throw new Error("size mismatch (" + bytes.length + " of " + SIZES[id] + ")");
+				report(bytes.length);
+				return bytes;
+			});
+		}
+		function load(id) {
+			if (loads[id]) return loads[id];
+			if (!PARTS[id] && !CHUNKS[id]) return Promise.reject(new Error("unknown part " + id));
+			var priority = WASM.indexOf(id) < 0 ? "low" : "high";
+			var task = CHUNKS[id] ? fetchChunks(CHUNKS[id], priority) : fetchWhole(id, priority);
+			loads[id] = task.then(function (bytes) {
+				raw[id] = bytes;
+				return bytes;
+			}, function (error) {
+				fail(id, error);
+				throw error;
+			});
+			return loads[id];
+		}
+		window.__eagFastParts = { load: load, raw: raw, parts: PARTS, sizes: SIZES };
+		// Start every fetch at once. wasmReady only waits for the three wasm
+		// images so compile can begin while the asset pack is still arriving.
+		for (var startId in PARTS) load(startId).catch(function () {});
+		window.__eagFastParts.wasmReady = Promise.all(WASM.map(function (id) { return load(id); }));
+		window.__eagFastParts.wasmReady.catch(function () {});
+	})();
+	</script>
+'''
+
+
+def loader_chromium(parts_dir, chunks, sizes, wasm):
+    mapping = ",\n\t\t\t".join(f'"{pid}": "{name}"' for pid, name in CHROMIUM_PARTS.items())
+    size_map = ",\n\t\t\t".join(f'"{pid}": {sizes[pid]}' for pid in CHROMIUM_PARTS)
+    chunk_map = ",\n\t\t\t".join(
+        f'"{pid}": {{ total: {info["total"]}, files: {info["files"]!r}, sizes: {info["sizes"]!r} }}'.replace("'", '"')
+        for pid, info in chunks.items()
+    ) or ""
+    return (CHROMIUM_LOADER
+            .replace("__PARTS__", "{\n\t\t\t" + mapping + "\n\t\t}")
+            .replace("__CHUNKS__", "{" + ("\n\t\t\t" + chunk_map + "\n\t\t" if chunk_map else "") + "}")
+            .replace("__SIZES__", "{\n\t\t\t" + size_map + "\n\t\t}")
+            .replace("__WASM__", "[" + ", ".join(f'"{pid}"' for pid in wasm) + "]")
+            .replace("__PARTS_DIR__", parts_dir)
+            .replace("__VERSION__", CHROMIUM_VERSION))
+
+
+def patch_chromium_decode(page):
+    """Parts answer first; the async reader waits for a part still arriving."""
+    guards = [
+        (
+            "function decodePayload(id) {",
+            "\n    if (window.__eagFastParts) {\n"
+            "      var part = window.__eagFastParts.raw[id];\n"
+            "      if (part) return part;\n"
+            "    }",
+        ),
+        (
+            "function decodePayloadAsync(id) {",
+            "\n    if (window.__eagFastParts) {\n"
+            "      var fast = window.__eagFastParts;\n"
+            "      if (fast.raw[id]) return Promise.resolve(fast.raw[id].buffer);\n"
+            "      if (fast.parts[id]) return fast.load(id).then(function (bytes) { return bytes.buffer; });\n"
+            "    }",
+        ),
+    ]
+    changed = 0
+    for name, guard in guards:
+        at = page.find(name)
+        if at < 0:
+            continue
+        page = page[: at + len(name)] + guard + page[at + len(name):]
+        changed += 1
+    if changed != 2:
+        raise SystemExit(f"chromium: decode patches found {changed} of 2 readers")
+    return page
+
+
+def gate_chromium_boot(page):
+    """Hold the module boot until the three wasm images are in memory."""
+    match = re.search(r'<script type="module">', page)
+    if not match:
+        return page, 0
+    start = match.start()
+    end = page.find("</script>", start)
+    if end < 0:
+        return page, 0
+    body = page[match.end():end]
+    held = (
+        '<script type="application/x-eagler-se-boot" id="eaglerSeBoot">' + body + "</script>\n" +
+        '<script type="text/javascript">\n'
+        "\t// The client starts once the wasm images are in memory and the page is\n"
+        "\t// parsed, so compile overlaps the still-loading asset pack.\n"
+        "\t(function () {\n"
+        "\t\tfunction start() {\n"
+        "\t\t\tvar held = document.getElementById(\"eaglerSeBoot\");\n"
+        "\t\t\tif (!held) return;\n"
+        "\t\t\tvar live = document.createElement(\"script\");\n"
+        "\t\t\tlive.type = \"module\";\n"
+        "\t\t\tlive.textContent = held.textContent;\n"
+        "\t\t\theld.parentNode.replaceChild(live, held);\n"
+        "\t\t}\n"
+        "\t\tfunction whenReady() {\n"
+        "\t\t\tvar parts = window.__eagFastParts;\n"
+        "\t\t\tif (!parts) return setTimeout(whenReady, 0);\n"
+        "\t\t\tparts.wasmReady.then(function () {\n"
+        "\t\t\t\tif (document.readyState === \"loading\") document.addEventListener(\"DOMContentLoaded\", start);\n"
+        "\t\t\t\telse start();\n"
+        "\t\t\t}, function () { /* the loader already shows the error */ });\n"
+        "\t\t}\n"
+        "\t\twhenReady();\n"
+        "\t})();\n"
+        "</script>"
+    )
+    return page[:start] + held + page[end + len("</script>"):], 1
+
+
+def pack_inline_chromium(src_path, out_path, packs_path=None):
+    """Chromium Client: raw Brotli parts, chunked asset pack, early wasm start."""
+    if not packs_path:
+        raise SystemExit(f"{src_path}: Chromium needs the built-in resource packs script (3rd argument)")
+    src = open(src_path, "rb").read()
+    parts_dir = parts_folder(out_path)
+    os.makedirs(parts_dir, exist_ok=True)
+    parts_dir_name = os.path.basename(parts_dir)
+    written = {}
+    sizes = {}
+    chunks = {}
+    moved = 0
+
+    def swap(match):
+        nonlocal moved
+        payload_id = match.group(1).decode()
+        declared = int(match.group(2))
+        name = CHROMIUM_PARTS.get(payload_id)
+        if not name:
+            return match.group(0)  # the Janino/decoder payload stays inline
+        data = b64(match.group(3))
+        if len(data) != declared:
+            raise SystemExit(f"{src_path}: {payload_id} decoded to {len(data)} bytes, declared {declared}")
+        sizes[payload_id] = len(data)
+        if len(data) > CHROMIUM_CHUNK_LIMIT:
+            count = math.ceil(len(data) / CHROMIUM_CHUNK_LIMIT)
+            step = math.ceil(len(data) / count)
+            files, part_sizes = [], []
+            for index, start in enumerate(range(0, len(data), step)):
+                chunk = data[start:start + step]
+                chunk_name = f"{name}.{index}"
+                written[chunk_name] = write_part(parts_dir, chunk_name, chunk)
+                files.append(chunk_name)
+                part_sizes.append(len(chunk))
+            chunks[payload_id] = {"total": len(data), "files": files, "sizes": part_sizes}
+        else:
+            written[name] = write_part(parts_dir, name, data)
+        moved += 1
+        return f'<script type="application/octet-stream" id="{payload_id}" data-size="{declared}"></script>'.encode()
+
+    page = PAYLOAD_RE.sub(swap, src)
+    if moved != len(CHROMIUM_PARTS):
+        raise SystemExit(f"{src_path}: moved {moved} of {len(CHROMIUM_PARTS)} Chromium payloads")
+
+    reader = b"var originalFetch = window.fetch.bind(window);"
+    at = page.find(reader)
+    if at < 0:
+        raise SystemExit(f"{src_path}: payload reader script not found")
+    script_start = page.rfind(b"<script", 0, at)
+    loader = loader_chromium(parts_dir_name, chunks, sizes, CHROMIUM_WASM).encode()
+    page = page[:script_start] + loader + page[script_start:]
+
+    text = page.decode("utf-8", "surrogateescape")
+    text = patch_chromium_decode(text)
+
+    boot_node = 's.src = "chromium-packs.js";'
+    with open(packs_path, "rb") as handle:
+        packs = handle.read()
+    written["chromium-packs.js"] = write_part(parts_dir, "chromium-packs.js", packs)
+    packs_url = f'new URL("{parts_dir_name}/chromium-packs.js?v={CHROMIUM_VERSION}", window.__flashGameBase || document.baseURI).href'
+    if boot_node not in text:
+        raise SystemExit(f"{src_path}: chromium-packs loader line not found")
+    text = text.replace(boot_node, 's.src = ' + packs_url + ';', 1)
+    text, gates = gate_chromium_boot(text)
+    if not gates:
+        raise SystemExit(f"{src_path}: boot module not found")
+
+    with open(out_path, "w", encoding="utf-8", errors="surrogateescape") as handle:
+        handle.write(text)
+    return os.path.getsize(out_path), parts_dir, written, moved
+
+
 BR_LOADER = '''<script type="text/javascript">
 	// Speed Edition: the heavy payloads are files in `{parts_dir}/`, in the exact
 	// Brotli bytes the inline nodes held, so the page parses at once and keeps
@@ -610,15 +905,18 @@ def main(argv):
     if len(argv) < 3:
         raise SystemExit(__doc__)
     src_path, out_path = argv[1], argv[2]
+    packs_path = argv[3] if len(argv) > 3 else None
     fallback = os.path.basename(src_path)
     source = open(src_path, "rb")
-    head = source.read(4096)
+    head = source.read(1 << 20)
     # 26.4 marks each Brotli payload with data-raw-size, but that attribute sits
     # after the 278 KB decoder payload, not in the first block of the file.
-    if b"eag-inline-" in head and b"data-raw-size" not in head:
+    if b"eag-inline-" in head and b"data-raw-size" not in head and b"<!-- chromium-boot-v1 -->" not in head:
         head += source.read(400000)
     source.close()
-    if b"eag-inline-" in head and b"data-raw-size" in head:
+    if b"<!-- chromium-boot-v1 -->" in head:
+        size, parts_dir, written, moved = pack_inline_chromium(src_path, out_path, packs_path)
+    elif b"eag-inline-" in head and b"data-raw-size" in head:
         size, parts_dir, written, moved = pack_inline_br(src_path, out_path, fallback)
     elif b"eag-inline-" in head:
         size, parts_dir, written, moved = pack_inline(src_path, out_path, fallback)
