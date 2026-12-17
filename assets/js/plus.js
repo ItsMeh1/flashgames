@@ -345,9 +345,9 @@
     icons(view);
   }
 
-  function leagueStripHTML(compact = false) {
+  function leagueStripHTML() {
     const current = data.league;
-    return `<div class="fp-league-strip${compact ? ' is-compact' : ''}">
+    return `<div class="fp-league-strip">
       ${LEAGUES.map((l, i) => `<span class="fp-league-glyph ${i <= current ? 'is-open' : 'is-locked'}" style="--c:${l.color}" title="${l.name}${i <= current ? '' : ' (locked)'}">${icon(i <= current ? l.glyph : 'lock')}</span>`).join('')}
     </div>`;
   }

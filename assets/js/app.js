@@ -6737,7 +6737,8 @@
       if (!state.games.length) { try { state.games = await FlashData.localGames(); } catch {} }
       renderProfile(); renderNotifications(); updateAdminVisibility(); setRoute(state.route);
       scheduleLucide();
-      const warmNextPages = () => { prefetchFeature('plus'); prefetchFeature('auth'); prefetchFeature('extras'); };
+      // Only the small Plus bundle: it backs Leaderboard, Profile and Settings.
+      const warmNextPages = () => prefetchFeature('plus');
       if (typeof requestIdleCallback === 'function') requestIdleCallback(warmNextPages, { timeout: 3500 });
       else setTimeout(warmNextPages, 1600);
     } catch (error) { console.error('Flash Games initialization failed:', error); toast('Startup error', error.message || 'Flash Games could not finish loading.', 'error'); renderHome(); }
