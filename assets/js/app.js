@@ -49,7 +49,7 @@
   // for them. Reloadable modules (QuickQ, Social, Admin) are also removed
   // from the DOM and global scope when their page is left.
   const FEATURE_SCRIPTS = {
-    plus: { src: './assets/js/plus.js?v=20261217-p2', global: 'FlashPlus', styles: ['./assets/css/plus.css?v=20261217-p2'] },
+    plus: { src: './assets/js/plus.js?v=20261217-p5', global: 'FlashPlus', styles: ['./assets/css/plus.css?v=20261217-p6'] },
     auth: { src: './assets/js/auth.js?v=20261216-lazy1', global: 'FlashAuth', reloadable: true },
     extras: { src: './assets/js/extras.js?v=20261216-lazy1', global: 'FlashExtras', reloadable: true },
     quickq: { src: './assets/js/quickq.js?v=20261216-lazy1', global: 'QuickQ', reloadable: true, styles: ['./assets/css/quickq.css?v=20261216-lazy1', './assets/css/chat.css?v=20261216-lazy1'] },
@@ -1351,7 +1351,6 @@
       `<div class="setting setting-block"><div><strong>Accent colour</strong><small>Used for primary actions, marks and focus states.</small></div><div class="appearance-controls"><div class="accent-presets" aria-label="Accent presets">${accentPresets.map((color) => `<button class="accent-swatch" type="button" data-accent="${color}" style="--swatch:${color}" aria-label="Use accent ${color}"></button>`).join('')}</div><input class="color-picker accent-picker" type="color" value="${state.accent}" aria-label="Custom accent colour"></div></div>`,
       `<div class="setting setting-block"><div><strong>Page background</strong><small>Paint the whole app with your own colour.</small></div><div class="appearance-controls"><input class="color-picker bg-picker" type="color" value="${state.customBg || bgFallback}" aria-label="Custom page background"><button class="btn bg-reset" type="button">Use theme</button></div></div>`,
       `<div class="setting setting-block"><div><strong>Reset personalization</strong><small>Return to the Latest shell, default accent and theme background.</small></div><button class="btn reset-look" type="button">Reset look</button></div>`
-      , window.FlashPlus?.settingsHTML?.() || ''
     ], 'Applied instantly and saved on this device.');
     const behavior = settingsGroup('Motion & Performance', 'INTERFACE', [
       settingsToggleRow('toggle-motion', 'sparkles', 'Motion', 'Enable smooth interface animations.'),
@@ -2246,7 +2245,9 @@
     if ($('#profileGames')) $('#profileGames').textContent = String(state.installed.length);
     if ($('#profileFavs')) $('#profileFavs').textContent = String(state.favourites.size);
     if ($('#profileTotal')) $('#profileTotal').textContent = String(state.games.length);
-    if ($('#profileJoined')) $('#profileJoined').textContent = profileJoinedLabel();
+    const joined = profileJoinedLabel();
+    if ($('#profileJoined')) $('#profileJoined').textContent = joined;
+    if ($('#profileJoinedWrap')) $('#profileJoinedWrap').hidden = !signedIn || joined === '—';
     if ($('#profileStats')) $('#profileStats').hidden = !signedIn;
     if (!signedIn && $('#profileEditForm')) $('#profileEditForm').hidden = true;
     if ($('#profileEditBtn')) $('#profileEditBtn').hidden = !signedIn;
@@ -4621,7 +4622,7 @@
     const routeButton = event.target.closest('[data-route]'); if (routeButton) { event.preventDefault(); setRoute(routeButton.dataset.route); return; }
     const close = event.target.closest('[data-close]'); if (close) { closePanel(close.dataset.close); return; }
     if (event.target.closest('#openSearch')) { openSearch(); return; }
-    if (event.target.closest('#openProfile') || event.target.closest('#mobileProfile')) { setRoute('profile'); return; }
+    if (event.target.closest('#openProfile')) { setRoute('profile'); return; }
     if (event.target.closest('.open-modmail, [data-open-modmail]')) {
       (async () => {
         try {

@@ -360,7 +360,7 @@
       return `<li class="fp-lb-row${row.me ? ' is-you' : ''}">
         ${top}
         ${avatarHTML(row.name, '', row.photo)}
-        <span class="fp-lb-name">${esc(row.me && row.name !== 'You' ? `${row.name} (you)` : row.name)}${badgeFor(row)}</span>
+        <span class="fp-lb-name"><span class="fp-lb-name-text">${esc(row.me && row.name !== 'You' ? `${row.name} (you)` : row.name)}</span>${badgeFor(row)}</span>
         <span class="fp-lb-xp">${icon('zap')}${row.xp.toLocaleString()}</span>
       </li>`;
     }).join('');
@@ -394,12 +394,13 @@
     const current = league();
     const rows = boardRows();
     const others = rows.length - 1;
+    const players = rows.length;
     view.innerHTML = `<div class="page-head fp-lb-head"><div><h1>Leaderboard</h1><p>This week's race · resets every Monday</p></div><span class="fp-countdown">${icon('timer')}<b id="fpCountdown">${weekEndsIn()}</b></span></div>
       <div class="fp-lb-top">
         <div class="fp-lb-league" style="--c:${current.color}">
           <span class="fp-lb-league-emblem" aria-hidden="true">${icon(current.glyph)}</span>
           <strong class="fp-lb-league-name">${esc(current.name)} League</strong>
-          <span class="fp-lb-league-players">${icon('users')} ${others > 0 ? `${others} player${others === 1 ? '' : 's'}` : 'No players yet'}</span>
+          <span class="fp-lb-league-players">${icon('users')} ${players} player${players === 1 ? '' : 's'}</span>
           ${leagueStripHTML()}
         </div>
       </div>
@@ -507,7 +508,7 @@
       </li>`).join('');
     const remaining = ROUTES.filter((route) => !nav.items.some((item) => item.r === route.r) && !nav.items.some((item) => (item.kids || []).some((kid) => kid.r === route.r)));
     return `<section class="settings-group glass fp-nav-settings" id="fpNavSettings">
-      <div class="group-head"><div><h2>Navigation bar</h2></div><span class="ghost-hint">${countTop()}/${limits.max} buttons · ${plan().groups} group slots on ${plan().name}</span></div>
+      <div class="group-head"><div><h2>Navigation bar</h2></div><span class="ghost-hint">${countTop()}/${limits.max} buttons · ${plan().groups} ${plan().groups === 1 ? 'group slot' : 'group slots'} on ${plan().name}</span></div>
       <div class="fp-nav-preview">${nav.items.map(navItemHTML).join('') || '<span class="fp-nav-empty">No buttons yet</span>'}</div>
       <ul class="fp-nav-rows">${rows || '<li class="fp-nav-empty">Add a button below.</li>'}</ul>
       <div class="fp-nav-add">
@@ -731,10 +732,6 @@
     navSave(); renderNav(); renderSettingsPanel();
   }
 
-  function settingsHTML() {
-    return `<div class="setting setting-block fp-settings-slot"><div><strong>Navigation bar</strong><small>Choose buttons, dropdown groups and links. The full editor sits below.</small></div><button class="btn fp-open-nav" type="button">Edit navbar</button></div>`;
-  }
-
   /* ---------- wiring ---------- */
 
   let globalBound = false;
@@ -745,11 +742,6 @@
     document.addEventListener('click', (event) => {
       const link = event.target.closest('[data-nav-link]');
       if (link) { const url = link.dataset.navLink; if (url) window.open(url, '_blank', 'noopener'); return; }
-      if (event.target.closest('.fp-open-nav')) {
-        event.preventDefault();
-        $('#fpNavSettings')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        return;
-      }
       const routeBtn = event.target.closest('.fp-nav-menu-item[data-route]');
       if (routeBtn) { event.preventDefault(); window.FlashRoutes?.go?.(routeBtn.dataset.route); }
     });
@@ -824,7 +816,7 @@
     plans: PLANS, plan, tier, setPlan, award, awardGame,
     enhanceProfile, renderLeaderboard, renderNav, renderSettingsPanel,
     mount, unmount,
-    settingsHTML, nav: () => nav, resetNav: () => { nav = defaultNav(); nav.setup = true; navSave(); renderNav(); },
+    nav: () => nav, resetNav: () => { nav = defaultNav(); nav.setup = true; navSave(); renderNav(); },
     xp: () => ({ xp: data.xp, weekXp: data.weekXp, streak: data.streak, league: data.league, leagueName: league().name }),
     openWizard: () => firstRunWizard(true)
   });

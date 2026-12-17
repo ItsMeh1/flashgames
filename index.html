@@ -15,7 +15,7 @@
 <script>(() => { const root = document.documentElement; try { const ui = localStorage.getItem('flashgames.ui'); const savedDesign = localStorage.getItem('flashgames.design'); root.dataset.ui = ui === 'classic' ? 'classic' : 'v2'; root.dataset.design = ['legacy', 'flash', 'latest'].includes(savedDesign) ? savedDesign : (ui === 'classic' ? 'legacy' : 'latest'); const theme = localStorage.getItem('flashgames.theme') || 'dark'; root.dataset.theme = theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme; const accent = localStorage.getItem('flashgames.accent'); if (/^#[0-9a-f]{6}$/i.test(accent || '')) { root.style.setProperty('--accent', accent); root.style.setProperty('--accent-rgb', [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16)).join(', ')); } const bg = localStorage.getItem('flashgames.bg'); if (/^#[0-9a-f]{6}$/i.test(bg || '')) { root.style.setProperty('--bg', bg); root.classList.add('has-custom-bg'); } } catch { root.dataset.ui = 'v2'; } })();</script>
 <link rel="stylesheet" href="./assets/css/styles.css?v=20261216-lazy1">
 <link rel="stylesheet" href="./assets/css/shell.css?v=20261216-lazy1">
-<link rel="stylesheet" href="./assets/css/experience.css?v=20261216-lazy1">
+<link rel="stylesheet" href="./assets/css/experience.css?v=20261217-p1">
 <script>if (!window.__CLOAKED__ && 'serviceWorker' in navigator) window.__swReg = navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => null);</script>
 </head>
 <body>
@@ -73,7 +73,7 @@
         <div class="fp-card"><i data-lucide="zap"></i><strong id="profileXp">0</strong><small>XP total</small></div>
         <div class="fp-card"><span id="profileLeagueGlyph"></span><strong id="profileLeague">Wooden</strong><small>League</small></div>
       </div>
-      <p class="fp-profile-meta"><span><b id="profileGames">0</b> games</span><span><b id="profileFavs">0</b> favourites</span><span><b id="profileTotal">0</b> in catalogue</span><span>Joined <b id="profileJoined">—</b></span></p>
+      <p class="fp-profile-meta"><span><b id="profileGames">0</b> games</span><span><b id="profileFavs">0</b> favourites</span><span><b id="profileTotal">0</b> in catalogue</span><span id="profileJoinedWrap">Joined <b id="profileJoined">—</b></span></p>
       <div style="display:flex;justify-content:center;margin:0 0 14px"><button class="btn profile-edit-btn" id="profileEditBtn" type="button" hidden><i data-lucide="pencil"></i><span>Edit profile</span></button></div>
       <form class="profile-edit-form" id="profileEditForm" hidden>
         <label><span>Display name</span><input id="profileEditName" maxlength="32" autocomplete="nickname"></label>
@@ -98,7 +98,7 @@
   <button class="dock-item" data-route="browse"><i data-lucide="compass"></i><span>Browse</span></button>
   <button class="dock-item" data-route="social"><i data-lucide="users"></i><span>Social</span></button>
   <button class="dock-item" data-route="settings"><i data-lucide="settings-2"></i><span>Settings</span></button>
-    <button class="dock-item" id="mobileProfile"><i data-lucide="user-round"></i><span>Profile</span></button>
+    <button class="dock-item" id="mobileProfile" data-route="profile"><i data-lucide="user-round"></i><span>Profile</span></button>
 </nav>
 <div class="modal-backdrop" id="searchBackdrop" hidden>
   <section class="search-modal glass" role="dialog" aria-modal="true">
@@ -179,6 +179,6 @@
 <script defer src="./assets/js/heavy-core.js?v=20261216-perf2"></script>
 <script defer src="./assets/js/core.js?v=20261216-lazy1"></script>
 <script defer src="./assets/js/island.js"></script>
-<script defer src="./assets/js/app.js?v=20261217-p3"></script>
+<script defer src="./assets/js/app.js?v=20261217-p7"></script>
 </body>
 </html>
