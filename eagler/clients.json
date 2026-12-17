@@ -77,6 +77,26 @@
       "groupName": "26.2"
     },
     {
+      "id": "vbv-26-2",
+      "name": "VBV Client 26.2",
+      "version": "26.2",
+      "file": "./offline/vbv-26.2-fast.html",
+      "image": "./offline/official/logos/vbv.png",
+      "description": "VBV Client for Minecraft 26.2: a modded WASM build with 20+ native mods, including an experimental Litematica port for schematics (ghost view and Place blocks), a world map, AppleSkin, Jade and OptiFine resource-pack support. A Speed Edition build: the wasm starts first and the 86 MB asset pack streams in two chunks, so a second launch reads it from disk.",
+      "tags": [
+        "WASM",
+        "26.2",
+        "VBV",
+        "Mods",
+        "Schematics",
+        "Litematica"
+      ],
+      "featured": true,
+      "se": true,
+      "group": "group-26-2",
+      "groupName": "26.2"
+    },
+    {
       "id": "lunar-26-2",
       "name": "Lunar 26.2",
       "version": "26.2",

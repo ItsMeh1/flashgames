@@ -24,18 +24,21 @@ Usage:
   tools/se-pack.py offline/26.2.html offline/26.2-fast.html
   tools/se-pack.py offline/1.21.html offline/1.21-fast.html
   tools/se-pack.py Chromium-Client-vanilla.html offline/chromium-26.2-fast.html chromium-packs.js
-Both modes are detected from the source: inline payload scripts, or one
-`eaglercraftXOpts.assetsURI` data: URL.
+  tools/se-pack.py vbv-client-v-3-1-0.html offline/vbv-26.2-fast.html
+All modes are detected from the source: inline payload scripts, a
+`chromium-boot-v1` marker, a VBV pack index, or one `eaglercraftXOpts.assetsURI`
+data: URL.
 
-The Chromium Client build is its own mode (marked `chromium-boot-v1` in the
-page): its wasm payloads stay raw Brotli streams (no extra gzip pass), its
-158 MB asset pack is split into chunks below GitHub's 100 MB file limit, and
-the page boots as soon as the wasm parts are in memory while the big pack
-keeps loading in parallel. An optional `chromium-packs.js` file is copied
-next to the parts so the built-in resource packs still install.
+Chromium Client and VBV Client share the raw-Brotli mode: their wasm payloads
+stay raw Brotli streams (no extra gzip pass), a payload over 60 MB is split into
+chunks below GitHub's 100 MB file limit, and the page boots as soon as the wasm
+parts are in memory while the big pack keeps loading in parallel. Chromium also
+needs a `chromium-packs.js` file (3rd argument) next to the parts so the
+built-in resource packs still install.
 """
 import base64
 import gzip
+import json
 import math
 import os
 import re
@@ -351,24 +354,27 @@ def pack_inline(src_path, out_path, fallback):
     return os.path.getsize(out_path), parts_dir, written, moved
 
 
-CHROMIUM_PARTS = {
+# Inline-payload clients (Chromium Client, VBV Client) share the same payload
+# ids and names, so one Speed Edition mode handles both.
+FAST_PARTS = {
     "eag-inline-wasm-br": "classes.wasm.br",
     "eag-inline-mesh-wasm-br": "mesh-worker.wasm.br",
     "eag-inline-server-wasm-br": "server-worker.wasm.br",
     "eag-inline-assets": "assets.epk",
     "eag-inline-sounds": "sounds.epk",
 }
-CHROMIUM_WASM = ["eag-inline-wasm-br", "eag-inline-mesh-wasm-br", "eag-inline-server-wasm-br"]
+FAST_WASM = ["eag-inline-wasm-br", "eag-inline-mesh-wasm-br", "eag-inline-server-wasm-br"]
 CHROMIUM_VERSION = "20261217-chr1"
+VBV_VERSION = "20261217-vbv1"
 # GitHub rejects files over 100 MB, so a payload over this is split into equal
 # chunks under that limit and streamed into one buffer in the browser.
-CHROMIUM_CHUNK_LIMIT = 60 * 1000 * 1000
+FAST_CHUNK_LIMIT = 60 * 1000 * 1000
 
-CHROMIUM_LOADER = '''<script type="text/javascript">
+FAST_LOADER = '''<script type="text/javascript">
 	// Speed Edition: the heavy payloads are files in `__PARTS_DIR__/`, not inline
 	// base64 in this document, so the page parses in a moment and the browser
-	// never holds a copy of the 288 MB single file. The wasm images stay the raw
-	// Brotli streams the client already decodes (no extra gzip pass), and the
+	// never holds a copy of the single-file build. The wasm images stay the raw
+	// Brotli streams the client already decodes (no extra gzip pass), and a big
 	// asset pack is split into chunks under GitHub's 100 MB file limit. The
 	// client starts as soon as the wasm parts are in memory; the asset pack and
 	// sounds keep loading in parallel and are awaited by the client's own fetch
@@ -395,7 +401,7 @@ CHROMIUM_LOADER = '''<script type="text/javascript">
 			var pct = total > 0 ? Math.min(100, Math.round(done / total * 100)) : 0;
 			if (pct === shown) return true;
 			shown = pct;
-			el.textContent = "Loading Chromium Client\\u2026 " + pct + "%";
+			el.textContent = "Loading __LABEL__\\u2026 " + pct + "%";
 			return true;
 		}
 		function report(bytes) { done += bytes; status(); }
@@ -403,8 +409,8 @@ CHROMIUM_LOADER = '''<script type="text/javascript">
 			if (loads[id]) loads[id] = null;
 			if (failed) return;
 			failed = true;
-			try { console.error("[shell] Chromium part " + (PARTS[id] || id) + " unavailable: " + error); } catch (x) {}
-			function show() { status("Could not load Chromium Client files. Check your connection, then reload."); }
+			try { console.error("[shell] __LABEL__ part " + (PARTS[id] || id) + " unavailable: " + error); } catch (x) {}
+			function show() { status("Could not load __LABEL__ files. Check your connection, then reload."); }
 			if (!show()) document.addEventListener("DOMContentLoaded", show, { once: true });
 		}
 		function urlOf(file) { return new URL(DIR + "/" + file + "?v=" + VERSION, BASE).href; }
@@ -479,23 +485,24 @@ CHROMIUM_LOADER = '''<script type="text/javascript">
 '''
 
 
-def loader_chromium(parts_dir, chunks, sizes, wasm):
-    mapping = ",\n\t\t\t".join(f'"{pid}": "{name}"' for pid, name in CHROMIUM_PARTS.items())
-    size_map = ",\n\t\t\t".join(f'"{pid}": {sizes[pid]}' for pid in CHROMIUM_PARTS)
+def fast_loader(parts_dir, chunks, sizes, wasm, version, label):
+    mapping = ",\n\t\t\t".join(f'"{pid}": "{name}"' for pid, name in FAST_PARTS.items())
+    size_map = ",\n\t\t\t".join(f'"{pid}": {sizes[pid]}' for pid in FAST_PARTS)
     chunk_map = ",\n\t\t\t".join(
         f'"{pid}": {{ total: {info["total"]}, files: {info["files"]!r}, sizes: {info["sizes"]!r} }}'.replace("'", '"')
         for pid, info in chunks.items()
     ) or ""
-    return (CHROMIUM_LOADER
+    return (FAST_LOADER
             .replace("__PARTS__", "{\n\t\t\t" + mapping + "\n\t\t}")
             .replace("__CHUNKS__", "{" + ("\n\t\t\t" + chunk_map + "\n\t\t" if chunk_map else "") + "}")
             .replace("__SIZES__", "{\n\t\t\t" + size_map + "\n\t\t}")
             .replace("__WASM__", "[" + ", ".join(f'"{pid}"' for pid in wasm) + "]")
             .replace("__PARTS_DIR__", parts_dir)
-            .replace("__VERSION__", CHROMIUM_VERSION))
+            .replace("__VERSION__", version)
+            .replace("__LABEL__", label))
 
 
-def patch_chromium_decode(page):
+def patch_fast_decode(page):
     """Parts answer first; the async reader waits for a part still arriving."""
     guards = [
         (
@@ -526,7 +533,75 @@ def patch_chromium_decode(page):
     return page
 
 
-def gate_chromium_boot(page):
+def patch_server_worker(text, parts_dir, version, asset_files, asset_sizes, label):
+    """Point the singleplayer server worker at the asset part files.
+
+    The page normally copies the inline assets base64 into the server worker's
+    Bootstrap Blob. The Speed Edition page has no inline bytes, so the worker
+    reads the same part files (already in the service worker cache) with a
+    synchronous request when it needs them.
+    """
+    anchor = '    serverAssetNode ? serverAssetNode.textContent : "",'
+    at = text.find(anchor)
+    if at < 0:
+        raise SystemExit(f"{label}: server worker asset node not found")
+    files_json = json.dumps(asset_files)
+    sizes_json = json.dumps(asset_sizes)
+    expr = (
+        '(function () {\n'
+        '      var base = window.__flashGameBase || document.baseURI;\n'
+        f'      var files = {files_json}, sizes = {sizes_json};\n'
+        f'      var urls = files.map(function (f) {{ return new URL("{parts_dir}/" + f + "?v={version}", base).href; }});\n'
+        '      return "`; var seAssetParts = " + JSON.stringify({ urls: urls, sizes: sizes }) + "; var seUnused = `";\n'
+        '    })(),'
+    )
+    text = text[:at] + expr + text[at + len(anchor):]
+    quote = text.find('"', at + len(expr))
+    if quote < 0:
+        raise SystemExit(f"{label}: server worker bootstrap string not found")
+    end = quote + 1
+    while end < len(text):
+        if text[end] == "\\":
+            end += 2
+            continue
+        if text[end] == '"':
+            break
+        end += 1
+    try:
+        worker = json.loads(text[quote:end + 1])
+    except ValueError as error:
+        raise SystemExit(f"{label}: server worker bootstrap is not a plain string: {error}")
+    start = worker.find("  function decodeAsset() {")
+    stop = worker.find("  self.fetch = function (input, init) {")
+    if start < 0 or stop < start or not worker.startswith("`;"):
+        raise SystemExit(f"{label}: server worker decodeAsset not found")
+    decode = (
+        "  function decodeAsset() {\n"
+        "    if (assetBuffer) return assetBuffer;\n"
+        "    var size = 0;\n"
+        "    for (var c = 0; c < seAssetParts.sizes.length; ++c) size += seAssetParts.sizes[c];\n"
+        "    var out = new Uint8Array(size);\n"
+        "    var at = 0;\n"
+        "    for (var c = 0; c < seAssetParts.urls.length; ++c) {\n"
+        "      var xhr = new OriginalXHR();\n"
+        "      xhr.open(\"GET\", seAssetParts.urls[c], false);\n"
+        "      xhr.responseType = \"arraybuffer\";\n"
+        "      xhr.send(null);\n"
+        "      var chunk = new Uint8Array(xhr.response);\n"
+        "      if (chunk.length !== seAssetParts.sizes[c]) throw new Error(\"server asset chunk size mismatch\");\n"
+        "      out.set(chunk, at);\n"
+        "      at += chunk.length;\n"
+        "    }\n"
+        "    if (at !== size) throw new Error(\"inline server asset size mismatch\");\n"
+        "    assetBuffer = out.buffer;\n"
+        "    return assetBuffer;\n"
+        "  }\n"
+    )
+    worker = worker[:start] + decode + worker[stop:]
+    return text[:quote] + json.dumps(worker) + text[end + 1:]
+
+
+def gate_fast_boot(page):
     """Hold the module boot until the three wasm images are in memory."""
     match = re.search(r'<script type="module">', page)
     if not match:
@@ -565,10 +640,8 @@ def gate_chromium_boot(page):
     return page[:start] + held + page[end + len("</script>"):], 1
 
 
-def pack_inline_chromium(src_path, out_path, packs_path=None):
-    """Chromium Client: raw Brotli parts, chunked asset pack, early wasm start."""
-    if not packs_path:
-        raise SystemExit(f"{src_path}: Chromium needs the built-in resource packs script (3rd argument)")
+def pack_inline_fast(src_path, out_path, *, version, label, packs_path=None, notice=None):
+    """Raw Brotli parts, chunked asset pack, early wasm start for inline-payload clients."""
     src = open(src_path, "rb").read()
     parts_dir = parts_folder(out_path)
     os.makedirs(parts_dir, exist_ok=True)
@@ -582,15 +655,15 @@ def pack_inline_chromium(src_path, out_path, packs_path=None):
         nonlocal moved
         payload_id = match.group(1).decode()
         declared = int(match.group(2))
-        name = CHROMIUM_PARTS.get(payload_id)
+        name = FAST_PARTS.get(payload_id)
         if not name:
             return match.group(0)  # the Janino/decoder payload stays inline
         data = b64(match.group(3))
         if len(data) != declared:
             raise SystemExit(f"{src_path}: {payload_id} decoded to {len(data)} bytes, declared {declared}")
         sizes[payload_id] = len(data)
-        if len(data) > CHROMIUM_CHUNK_LIMIT:
-            count = math.ceil(len(data) / CHROMIUM_CHUNK_LIMIT)
+        if len(data) > FAST_CHUNK_LIMIT:
+            count = math.ceil(len(data) / FAST_CHUNK_LIMIT)
             step = math.ceil(len(data) / count)
             files, part_sizes = [], []
             for index, start in enumerate(range(0, len(data), step)):
@@ -606,35 +679,64 @@ def pack_inline_chromium(src_path, out_path, packs_path=None):
         return f'<script type="application/octet-stream" id="{payload_id}" data-size="{declared}"></script>'.encode()
 
     page = PAYLOAD_RE.sub(swap, src)
-    if moved != len(CHROMIUM_PARTS):
-        raise SystemExit(f"{src_path}: moved {moved} of {len(CHROMIUM_PARTS)} Chromium payloads")
+    if moved != len(FAST_PARTS):
+        raise SystemExit(f"{src_path}: moved {moved} of {len(FAST_PARTS)} {label} payloads")
 
     reader = b"var originalFetch = window.fetch.bind(window);"
     at = page.find(reader)
     if at < 0:
         raise SystemExit(f"{src_path}: payload reader script not found")
     script_start = page.rfind(b"<script", 0, at)
-    loader = loader_chromium(parts_dir_name, chunks, sizes, CHROMIUM_WASM).encode()
+    loader = fast_loader(parts_dir_name, chunks, sizes, FAST_WASM, version, label).encode()
     page = page[:script_start] + loader + page[script_start:]
 
     text = page.decode("utf-8", "surrogateescape")
-    text = patch_chromium_decode(text)
+    if notice:
+        # Keep the notice right after the doctype so the page stays in standards mode.
+        match = re.match(r"\s*<!DOCTYPE html>", text, re.I)
+        at = match.end() if match else 0
+        text = text[:at] + "\n<!-- " + notice + " -->" + text[at:]
+    text = patch_fast_decode(text)
+    asset_id = "eag-inline-assets"
+    if asset_id in chunks:
+        asset_files, asset_sizes = chunks[asset_id]["files"], chunks[asset_id]["sizes"]
+    else:
+        asset_files, asset_sizes = [FAST_PARTS[asset_id]], [sizes[asset_id]]
+    text = patch_server_worker(text, parts_dir_name, version, asset_files, asset_sizes, label)
 
     boot_node = 's.src = "chromium-packs.js";'
-    with open(packs_path, "rb") as handle:
-        packs = handle.read()
-    written["chromium-packs.js"] = write_part(parts_dir, "chromium-packs.js", packs)
-    packs_url = f'new URL("{parts_dir_name}/chromium-packs.js?v={CHROMIUM_VERSION}", window.__flashGameBase || document.baseURI).href'
-    if boot_node not in text:
-        raise SystemExit(f"{src_path}: chromium-packs loader line not found")
-    text = text.replace(boot_node, 's.src = ' + packs_url + ';', 1)
-    text, gates = gate_chromium_boot(text)
+    if packs_path:
+        with open(packs_path, "rb") as handle:
+            packs = handle.read()
+        written["chromium-packs.js"] = write_part(parts_dir, "chromium-packs.js", packs)
+        packs_url = f'new URL("{parts_dir_name}/chromium-packs.js?v={version}", window.__flashGameBase || document.baseURI).href'
+        if boot_node not in text:
+            raise SystemExit(f"{src_path}: chromium-packs loader line not found")
+        text = text.replace(boot_node, 's.src = ' + packs_url + ';', 1)
+    text, gates = gate_fast_boot(text)
     if not gates:
         raise SystemExit(f"{src_path}: boot module not found")
 
     with open(out_path, "w", encoding="utf-8", errors="surrogateescape") as handle:
         handle.write(text)
     return os.path.getsize(out_path), parts_dir, written, moved
+
+
+def pack_inline_chromium(src_path, out_path, packs_path=None):
+    if not packs_path:
+        raise SystemExit(f"{src_path}: Chromium needs the built-in resource packs script (3rd argument)")
+    return pack_inline_fast(src_path, out_path, version=CHROMIUM_VERSION, label="Chromium Client", packs_path=packs_path)
+
+
+VBV_NOTICE = (
+    "VBV Client v3.1.0 by melonman106, GNU GPL v3.0. "
+    "Source: https://github.com/melonman106/Eagler-26.2-Client . "
+    "Modified for Flash Games Speed Edition on 2026-12-17: payloads moved to part files and loaded by a new loader (tools/se-pack.py)."
+)
+
+
+def pack_inline_vbv(src_path, out_path):
+    return pack_inline_fast(src_path, out_path, version=VBV_VERSION, label="VBV Client", notice=VBV_NOTICE)
 
 
 BR_LOADER = '''<script type="text/javascript">
@@ -914,7 +1016,9 @@ def main(argv):
     if b"eag-inline-" in head and b"data-raw-size" not in head and b"<!-- chromium-boot-v1 -->" not in head:
         head += source.read(400000)
     source.close()
-    if b"<!-- chromium-boot-v1 -->" in head:
+    if b'id="vbv-pack-index"' in head:
+        size, parts_dir, written, moved = pack_inline_vbv(src_path, out_path)
+    elif b"<!-- chromium-boot-v1 -->" in head:
         size, parts_dir, written, moved = pack_inline_chromium(src_path, out_path, packs_path)
     elif b"eag-inline-" in head and b"data-raw-size" in head:
         size, parts_dir, written, moved = pack_inline_br(src_path, out_path, fallback)
