@@ -101,53 +101,73 @@
     }
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
+  // The profile page is built on demand, so its sign-in controls come and go.
+  // One delegated listener on the stable #profileView element keeps the
+  // handlers alive while the inner markup is cleared and mounted again.
+  let authUiBound = false;
+  let authAbort = null;
+  function mountAuthUI() {
     const auth = window.__flashFirebase?.auth;
-    const signIn = document.getElementById('signInBtn');
-    const signOut = document.getElementById('signOutBtn');
-    const email = document.getElementById('authEmail');
-    const password = document.getElementById('authPassword');
+    const view = document.getElementById('profileView');
     const status = document.getElementById('authStatus');
-
-    if (!document.getElementById('createAccountToggle') && document.querySelector('.auth-actions')) {
+    if (view && !document.getElementById('createAccountToggle') && view.querySelector('.auth-actions')) {
       const t = document.createElement('button');
       t.className = 'btn';
       t.id = 'createAccountToggle';
       t.type = 'button';
       t.innerHTML = `${icon('user-plus')} Create account`;
       t.onclick = () => setSignupMode(true);
-      document.querySelector('.auth-actions').appendChild(t);
+      view.querySelector('.auth-actions').appendChild(t);
     }
-
     if (!auth) {
       if (status) status.textContent = 'Firebase could not initialize. Games still work offline.';
       return;
     }
-
-    signIn?.addEventListener('click', async () => {
-      const address = email?.value.trim();
-      const secret = password?.value || '';
-      if (!address || !secret) { notify('Missing information', 'Enter your email and password.', 'error'); return; }
-      signIn.disabled = true;
-      try {
-        await auth.signInWithEmailAndPassword(address, secret);
-        if (password) password.value = '';
-        notify('Signed in', 'Your Firebase profile has been loaded.', 'success');
-      } catch (err) {
-        notify(navigator.onLine ? 'Sign in failed' : 'Offline', authFailureMessage(err), navigator.onLine ? 'error' : 'warn');
-      } finally { signIn.disabled = false; }
-    });
-
-    signOut?.addEventListener('click', async () => {
-      try {
-        await auth.signOut();
-        window.FlashOfflineSession?.clear();
-        notify('Signed out', 'Your Firebase session has ended.', 'success');
-      } catch (err) {
-        notify('Sign out failed', err.message || 'Firebase rejected the request.', 'error');
-      }
-    });
-  }, { once: true });
+    if (view && !authUiBound) {
+      authUiBound = true;
+      authAbort = new AbortController();
+      view.addEventListener('click', async (event) => {
+        const authNow = window.__flashFirebase?.auth;
+        if (!authNow) return;
+        const signIn = event.target.closest('#signInBtn');
+        const signOut = event.target.closest('#signOutBtn');
+        if (signIn) {
+          const email = document.getElementById('authEmail');
+          const password = document.getElementById('authPassword');
+          const address = email?.value.trim();
+          const secret = password?.value || '';
+          if (!address || !secret) { notify('Missing information', 'Enter your email and password.', 'error'); return; }
+          signIn.disabled = true;
+          try {
+            await authNow.signInWithEmailAndPassword(address, secret);
+            if (password) password.value = '';
+            notify('Signed in', 'Your Firebase profile has been loaded.', 'success');
+          } catch (err) {
+            notify(navigator.onLine ? 'Sign in failed' : 'Offline', authFailureMessage(err), navigator.onLine ? 'error' : 'warn');
+          } finally { signIn.disabled = false; }
+          return;
+        }
+        if (signOut) {
+          try {
+            await authNow.signOut();
+            window.FlashOfflineSession?.clear();
+            notify('Signed out', 'Your Firebase session has ended.', 'success');
+          } catch (err) {
+            notify('Sign out failed', err.message || 'Firebase rejected the request.', 'error');
+          }
+        }
+      }, { signal: authAbort.signal });
+    }
+  }
+  function unmountAuthUI() {
+    try { authAbort?.abort(); } catch {}
+    authAbort = null;
+    authUiBound = false;
+  }
+  window.FlashAuth = Object.freeze({ mount: mountAuthUI, unmount: unmountAuthUI });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => { if (window.__flashFirebase?.auth) mountAuthUI(); }, { once: true });
+  }
 
   /* ---------- access gate: account OR developer code ---------- */
 

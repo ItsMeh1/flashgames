@@ -39,8 +39,176 @@
     customBg: /^#[0-9a-f]{6}$/i.test(localStorage.getItem('flashgames.bg') || '') ? localStorage.getItem('flashgames.bg') : '',
     settingsSection: 'appearance',
     updatesView: 'whatsnew', socialView: 'messages',
-    objectUrl: null, reloadTimer: 0, gameStartedAt: 0, searchTimer: null, playerGame: null, playerUrl: '', playerBlob: null, playerSrc: '', ghGameId: '', ghBaseline: null, ghExpanded: new Set(), ghIdbCache: null,
+    objectUrl: null, reloadTimer: 0, gameStartedAt: 0, searchTimer: null, playerGame: null, playerUrl: '', playerBlob: null, playerSrc: '', playerPrep: null, playerSeVersion: '', playerCanRebuild: false, playerReloadSeq: 0, pendingPlus: [], ghGameId: '', ghBaseline: null, ghExpanded: new Set(), ghIdbCache: null,
     searchList: [], searchListKey: '', searchToken: 0
+  };
+
+  /* ---------- on-demand feature loader ---------- */
+
+  // Optional pages and helpers are fetched only when a route or action asks
+  // for them. Reloadable modules (QuickQ, Social, Admin) are also removed
+  // from the DOM and global scope when their page is left.
+  const FEATURE_SCRIPTS = {
+    plus: { src: './assets/js/plus.js?v=20261217-p2', global: 'FlashPlus', styles: ['./assets/css/plus.css?v=20261217-p2'] },
+    auth: { src: './assets/js/auth.js?v=20261216-lazy1', global: 'FlashAuth', reloadable: true },
+    extras: { src: './assets/js/extras.js?v=20261216-lazy1', global: 'FlashExtras', reloadable: true },
+    quickq: { src: './assets/js/quickq.js?v=20261216-lazy1', global: 'QuickQ', reloadable: true, styles: ['./assets/css/quickq.css?v=20261216-lazy1', './assets/css/chat.css?v=20261216-lazy1'] },
+    social: { src: './assets/js/social.js?v=20261216-lazy1', global: 'FlashSocial', reloadable: true },
+    admin: { src: './assets/js/admin.js?v=20261216-lazy1', global: 'FlashAdmin', reloadable: true }
+  };
+  const featurePromises = new Map();
+  const stylePromises = new Map();
+
+  function ensureStyleLink(href) {
+    const present = [...document.querySelectorAll('link[data-flash-style]')].some((link) => link.dataset.flashStyle === href);
+    if (present) return Promise.resolve();
+    if (stylePromises.has(href)) return stylePromises.get(href);
+    const task = new Promise((resolve) => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      link.dataset.flashStyle = href;
+      let settled = false;
+      const done = () => { if (settled) return; settled = true; clearTimeout(timer); resolve(); };
+      const timer = setTimeout(done, 3000);
+      link.onload = done;
+      link.onerror = () => { try { link.remove(); } catch {} done(); };
+      document.head.appendChild(link);
+    }).finally(() => stylePromises.delete(href));
+    stylePromises.set(href, task);
+    return task;
+  }
+
+  function removeStyleLink(href) {
+    document.querySelectorAll('link[data-flash-style]').forEach((link) => {
+      if (link.dataset.flashStyle === href) link.remove();
+    });
+    stylePromises.delete(href);
+  }
+
+  function ensureFeature(name) {
+    const def = FEATURE_SCRIPTS[name];
+    if (!def) return Promise.reject(new Error(`Unknown feature: ${name}`));
+    if (window[def.global]) return Promise.resolve(window[def.global]);
+    if (featurePromises.has(name)) return featurePromises.get(name);
+    const task = (async () => {
+      await Promise.all((def.styles || []).map(ensureStyleLink));
+      await new Promise((resolve, reject) => {
+        const old = document.querySelector(`script[data-flash-feature="${name}"]`);
+        if (old) old.remove();
+        const script = document.createElement('script');
+        script.src = def.src;
+        script.async = true;
+        script.dataset.flashFeature = name;
+        script.onload = () => {
+          if (window[def.global]) resolve();
+          else { script.remove(); reject(new Error(`${name} did not initialize`)); }
+        };
+        script.onerror = () => { script.remove(); reject(new Error(`${name} could not load`)); };
+        document.head.appendChild(script);
+      });
+      return window[def.global] || null;
+    })();
+    const tracked = task.catch((error) => { featurePromises.delete(name); throw error; });
+    featurePromises.set(name, tracked);
+    return tracked;
+  }
+
+  // Warm the next page's code while the browser is idle. It only downloads
+  // and caches the files (through the service worker); the module still runs
+  // when its route opens, so the first Leaderboard or Profile visit is quick.
+  function prefetchFeature(name) {
+    const def = FEATURE_SCRIPTS[name];
+    if (!def || window[def.global]) return;
+    try {
+      for (const href of [def.src, ...(def.styles || [])]) {
+        if (document.querySelector(`link[rel="prefetch"][href="${href}"]`)) continue;
+        const link = document.createElement('link');
+        link.rel = 'prefetch';
+        link.as = /\.css(?:$|[?#])/.test(href) ? 'style' : 'script';
+        link.href = href;
+        document.head.appendChild(link);
+      }
+    } catch {}
+  }
+
+  function unloadFeature(name) {
+    const def = FEATURE_SCRIPTS[name];
+    if (!def) return;
+    featurePromises.delete(name);
+    document.querySelectorAll(`script[data-flash-feature="${name}"]`).forEach((script) => script.remove());
+    if (!def.reloadable) return;
+    (def.styles || []).forEach(removeStyleLink);
+    try { delete window[def.global]; } catch { try { window[def.global] = undefined; } catch {} }
+  }
+
+  async function ensureFirebase() {
+    const firebase = await (window.FlashData?.ensureFirebase?.() || Promise.resolve(window.__flashFirebase || null));
+    wireAuth();
+    return firebase;
+  }
+  const FIREBASE_ROUTES = new Set(['profile', 'leaderboard', 'social', 'cloud', 'admin']);
+  const AUTH_ROUTES = new Set(['profile', 'cloud', 'admin']);
+
+  function unloadAuthIfIdle() {
+    if (AUTH_ROUTES.has(state.route)) return;
+    if (!window.FlashAuth && !document.querySelector('script[data-flash-feature="auth"]')) return;
+    try { window.FlashAuth?.unmount?.(); } catch {}
+    unloadFeature('auth');
+  }
+
+  function unloadFirebase() {
+    if (window.__flashFirebase) {
+      try {
+        const pending = window.__flashFirebase.app?.delete?.();
+        if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+      } catch {}
+    }
+    try { authUnsub?.(); } catch {}
+    authUnsub = null;
+    authWired = false;
+    authFirstDone = false;
+    authFirstResolve = null;
+    authFirst = new Promise((resolve) => { authFirstResolve = resolve; });
+    window.__flashFirebase = null;
+    try { delete window.firebase; } catch { try { window.firebase = undefined; } catch {} }
+    document.querySelectorAll('script[data-flash-firebase]').forEach((script) => script.remove());
+  }
+
+  function unloadFirebaseIfIdle() {
+    if (FIREBASE_ROUTES.has(state.route)) return;
+    if (document.getElementById('socialWindow') || document.getElementById('modmailBackdrop')) return;
+    if (!window.__flashFirebase && !document.querySelector('script[data-flash-firebase]')) return;
+    unloadFirebase();
+  }
+
+  function flushPendingPlus(plus = window.FlashPlus) {
+    if (!plus || !Array.isArray(state.pendingPlus) || !state.pendingPlus.length) return;
+    for (const game of state.pendingPlus.splice(0)) { try { plus.awardGame?.(game); } catch {} }
+  }
+  function ensureExtras() { return ensureFeature('extras'); }
+  function ensurePlus() { return ensureFeature('plus').then((plus) => { flushPendingPlus(plus); return plus; }); }
+  function ensureAuth() {
+    return (async () => {
+      await ensureFirebase();
+      return ensureFeature('auth');
+    })();
+  }
+  function ensureSocial() {
+    return (async () => {
+      await ensureFirebase();
+      return ensureFeature('social');
+    })();
+  }
+  window.FlashFeatures = {
+    ensure: ensureFeature,
+    unload: unloadFeature,
+    ensureFirebase,
+    releaseFirebase: () => unloadFirebaseIfIdle(),
+    ensureExtras,
+    ensurePlus,
+    ensureAuth,
+    ensureSocial
   };
 
   /* ---------- background work ---------- */
@@ -53,7 +221,13 @@
     let starting = null;
     let broken = false;
     let seq = 0;
+    let generation = 0;
+    let releaseAfterJobs = false;
     const jobs = new Map();
+    function terminate() {
+      if (worker) { try { worker.terminate(); } catch {} worker = null; }
+      starting = null;
+    }
     function attach(w) {
       w.onmessage = (event) => {
         const job = jobs.get(event.data?.id);
@@ -61,9 +235,11 @@
         jobs.delete(event.data.id);
         if (event.data.ok) job.resolve(event.data.result);
         else job.reject(new Error(event.data.error || 'Background task failed'));
+        if (!jobs.size && releaseAfterJobs) { releaseAfterJobs = false; generation += 1; terminate(); }
       };
       w.onerror = () => {
         broken = true;
+        releaseAfterJobs = false;
         worker = null;
         starting = null;
         jobs.forEach((job) => job.reject(new Error('Background worker unavailable')));
@@ -81,6 +257,7 @@
       const here = document.currentScript?.src || new URL('./assets/js/app.js', document.baseURI || location.href).href;
       const workerUrl = new URL('heavy-worker.js', here);
       const coreUrl = new URL('heavy-core.js', here);
+      const gen = generation;
       starting = (async () => {
         try {
           // A worker script that comes back through the service worker is
@@ -92,10 +269,16 @@
           ]);
           const source = `${core}\n${body.replace(/^importScripts\(['"]heavy-core\.js['"]\);?\s*$/m, '')}`;
           const blobUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
-          worker = attach(new Worker(blobUrl));
+          if (gen !== generation) { URL.revokeObjectURL(blobUrl); starting = null; return null; }
+          const next = attach(new Worker(blobUrl));
           setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+          if (gen !== generation) { next.terminate(); starting = null; return null; }
+          worker = next;
         } catch {
-          worker = attach(new Worker(workerUrl));
+          if (gen !== generation) { starting = null; return null; }
+          const next = attach(new Worker(workerUrl));
+          if (gen !== generation) { next.terminate(); starting = null; return null; }
+          worker = next;
         }
         return worker;
       })().catch((error) => {
@@ -106,13 +289,25 @@
       return starting;
     }
     return {
+      // Called when a page is unloaded. An idle worker costs nothing to keep
+      // alive, but terminating it returns its memory and stops its thread.
+      release() {
+        // A job in flight finishes, then the worker is stopped. That way a
+        // route change never leaks an idle worker just because a decode or
+        // score was still running at that moment.
+        if (jobs.size) { releaseAfterJobs = true; return false; }
+        releaseAfterJobs = false;
+        generation += 1;
+        terminate();
+        return true;
+      },
       async run(task, payload, transfer) {
         const w = await start();
         const id = ++seq;
         return new Promise((resolve, reject) => {
           // The worker can fail between start() and this line; reject instead
           // of waiting for a reply that will never come.
-          if (broken || !worker) { reject(new Error('Background worker unavailable')); return; }
+          if (broken || !worker || !w) { reject(new Error('Background worker unavailable')); return; }
           jobs.set(id, { resolve, reject });
           try { w.postMessage({ id, task, payload }, transfer || []); }
           catch (error) { jobs.delete(id); reject(error); }
@@ -130,6 +325,36 @@
   }
   function saveStats() { localStorage.setItem('flashgames.stats', JSON.stringify(state.stats)); }
   function refreshIcons(root = document) { const run=()=>{ try{window.lucide?.createIcons?.({root,attrs:{'stroke-width':1.5,width:18,height:18}})}catch(e){console.warn('Lucide refresh skipped',e)} }; requestAnimationFrame(run); }
+  function refreshIconsNow(root) { try{window.lucide?.createIcons?.({root,attrs:{'stroke-width':1.5,width:18,height:18}})}catch(e){} }
+  // Lucide is 350 KB. Load it after the first screen paints so its download
+  // and parse never sit in front of the home page on a low-end device. Any
+  // icon markup rendered before then is swapped in one pass when it arrives.
+  let lucideLoader = null;
+  function loadLucide() {
+    if (window.lucide && !window.lucide.__flashFallback) return;
+    if (lucideLoader) return;
+    lucideLoader = new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = './assets/vendor/lucide.min.js';
+      script.async = true;
+      script.dataset.lucideSrc = '1';
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        lucideLoader = null;
+        if (window.lucide && !window.lucide.__flashFallback) refreshIconsNow(document);
+        resolve();
+      };
+      script.onload = finish;
+      script.onerror = () => { try { script.remove(); } catch {} finish(); };
+      document.head.appendChild(script);
+    });
+  }
+  function scheduleLucide() {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => loadLucide(), { timeout: 1200 });
+    else setTimeout(loadLucide, 250);
+  }
 
   function toast(title, message, type = 'info') {
     const alert = type === 'error' || type === 'warn';
@@ -255,14 +480,16 @@
   }
 
 
-  function confirmDialog(title, text, action, danger = false) {
+  function confirmDialog(title, text, action, danger = false, onCancel = null) {
     const backdrop = $('#dialogBackdrop'), titleNode = $('#dialogTitle'), textNode = $('#dialogText'), iconNode = $('#dialogIcon'), confirm = $('#dialogConfirm'), cancel = $('#dialogCancel');
-    if (!backdrop || !titleNode || !textNode || !iconNode || !confirm || !cancel) return;
+    if (!backdrop || !titleNode || !textNode || !iconNode || !confirm || !cancel) return false;
     titleNode.textContent = title; textNode.textContent = text; iconNode.innerHTML = icon(danger ? 'triangle-alert' : 'circle-help');
     confirm.className = `btn ${danger ? 'danger' : 'primary'}`; backdrop.hidden = false;
     const close = () => { backdrop.hidden = true; confirm.onclick = null; cancel.onclick = null; };
-    cancel.onclick = close; confirm.onclick = async () => { try { await action(); } catch (error) { toast('Something went wrong', error.message || 'The action failed.', 'error'); } close(); };
+    cancel.onclick = () => { close(); if (typeof onCancel === 'function') { try { onCancel(); } catch {} } };
+    confirm.onclick = async () => { try { await action(); } catch (error) { toast('Something went wrong', error.message || 'The action failed.', 'error'); } close(); };
     refreshIcons(backdrop);
+    return true;
   }
 
   function setTheme(theme) {
@@ -430,7 +657,7 @@
   function gameCard(game, installed = false) {
     return `<article class="game-card" data-game-id="${esc(game.id)}"${game.zone === 'LUMIN' ? ` data-lumin-id="${esc(game.luminId || game.id)}"` : ''}>
       <div class="cover">
-        <img loading="lazy" src="${esc(gameCover(game))}" alt="${esc(game.name)}"${game.zone === 'LUMIN' ? ' data-lumin-image' : ''} onerror="this.onerror=null;this.src='./offline/logo.png'">
+        <img loading="lazy" decoding="async" src="${esc(gameCover(game))}" alt="${esc(game.name)}"${game.zone === 'LUMIN' ? ' data-lumin-image' : ''} onerror="this.onerror=null;this.src='./offline/logo.png'">
         <span class="card-name" title="${esc(game.name)}">${esc(game.name)}</span>
         ${gameCardActions(game, installed)}
       </div>
@@ -563,11 +790,16 @@
     return (state.flashExclusiveGames || []).map((g) => ({ ...g, zone: 'FLASH EXCLUSIVE', source: 'Flash Exclusive' }));
   }
 
+  let universeMemo = { sources: null, list: [] };
   function gamesUniverse() {
     // One entry per file: the offline manifest and the built-in exclusives
     // describe the same local games, so collapse them by source URL.
     // Eaglercraft clients join the universe so search/library/install
     // pipelines work on them too (unique eagler/files URLs always surface).
+    // The source arrays are replaced, never edited in place, so matching by
+    // reference lets every card and search reuse the same universe.
+    const sources = [state.games, state.onlineGames, state.flashExclusiveGames, state.eaglerClients];
+    if (universeMemo.sources && universeMemo.sources.every((s, i) => s === sources[i])) return universeMemo.list;
     const seen = new Set();
     const out = [];
     for (const g of [...state.games, ...state.onlineGames, ...flashExclusiveGames(), ...state.eaglerClients]) {
@@ -577,6 +809,7 @@
       if (key) seen.add(key);
       out.push(g);
     }
+    universeMemo = { sources, list: out };
     return out;
   }
 
@@ -629,7 +862,15 @@
     st.observer.observe(sentinel);
   }
 
-  function recentGames() { try { const ids = JSON.parse(localStorage.getItem('flashgames.recent') || '[]'); return ids.map((id) => gamesUniverse().find((game) => game.id === id) || state.installed.find((game) => game.id === id)).filter(Boolean).slice(0, 8); } catch { return []; } }
+  function recentGames() {
+    try {
+      const ids = JSON.parse(localStorage.getItem('flashgames.recent') || '[]');
+      const byId = new Map();
+      for (const game of gamesUniverse()) byId.set(String(game.id), game);
+      for (const game of state.installed) if (!byId.has(String(game.id))) byId.set(String(game.id), game);
+      return ids.map((id) => byId.get(String(id))).filter(Boolean).slice(0, 8);
+    } catch { return []; }
+  }
 
   function renderHome() {
     const target = $('#homeView'); if (!target) return; const featured = filteredGames(state.games)[0]; const recent = recentGames();
@@ -638,13 +879,23 @@
   }
 
   // Library shows the catalogue entry when one exists, so an installed
-  // game always carries its one true name, badge and cover.
-  function libraryCard(game) {
-    const url = game.rawUrl || game.url || '';
-    const catalog = gamesUniverse().find((g) => g.id === game.id)
-      || (url ? gamesUniverse().find((g) => (g.rawUrl || g.url) === url) : null);
-    return gameCard(catalog || game, true);
+  // game always carries its one true name, badge and cover. Build the lookup
+  // once per batch instead of scanning the catalogue for every card.
+  function libraryCards(games) {
+    const byId = new Map();
+    const byUrl = new Map();
+    for (const g of gamesUniverse()) {
+      if (g.id) byId.set(String(g.id), g);
+      const url = g.rawUrl || g.url;
+      if (url) byUrl.set(url, g);
+    }
+    return games.map((game) => {
+      const url = game.rawUrl || game.url || '';
+      const catalog = byId.get(String(game.id)) || (url ? byUrl.get(url) : null);
+      return gameCard(catalog || game, true);
+    }).join('');
   }
+  function libraryCard(game) { return libraryCards([game]); }
 
   function renderLibrary() { state.gamesSection = 'mine'; renderGames(); }
 
@@ -665,11 +916,17 @@
     const games = sortGames(state.installed);
     const shown = games.slice(0, GRID_BATCH);
     const rest = count - shown.length;
-    target.innerHTML = `${gamesSwitchHtml()}<div class="page-head"><div><h1>Your games</h1><p>${count ? `${count} installed — every one cached locally and launched offline.` : 'Nothing installed yet — install once, play forever offline.'}</p></div><button class="btn" data-games-section="store">${icon('compass')} Browse all games</button></div><div class="game-grid">${shown.map((game) => libraryCard(game)).join('') || emptyState('Your library is empty', 'Install any game from the collection and it stays available offline.', 'library')}</div>${rest > 0 ? `<div class="load-more-wrap"><button class="btn" id="loadAllInstalled">${icon('chevrons-down')} Show ${rest} more</button></div>` : ''}`;
+    target.innerHTML = `${gamesSwitchHtml()}<div class="page-head"><div><h1>Your games</h1><p>${count ? `${count} installed — every one cached locally and launched offline.` : 'Nothing installed yet — install once, play forever offline.'}</p></div><button class="btn" data-games-section="store">${icon('compass')} Browse all games</button></div><div class="game-grid">${libraryCards(shown) || emptyState('Your library is empty', 'Install any game from the collection and it stays available offline.', 'library')}</div>${rest > 0 ? `<div class="load-more-wrap"><button class="btn" id="loadAllInstalled">${icon('chevrons-down')} Show ${rest} more</button></div>` : ''}`;
     refreshIcons(target);
     $('#loadAllInstalled')?.addEventListener('click', () => {
       target.querySelector('#loadAllInstalled')?.remove();
-      target.querySelector('.game-grid').insertAdjacentHTML('beforeend', games.slice(GRID_BATCH).map((game) => libraryCard(game)).join(''));
+      const grid = target.querySelector('.game-grid');
+      const fragment = document.createDocumentFragment();
+      const holder = document.createElement('div');
+      holder.innerHTML = libraryCards(games.slice(GRID_BATCH));
+      while (holder.firstChild) fragment.appendChild(holder.firstChild);
+      refreshIconsNow(fragment);
+      grid?.appendChild(fragment);
     });
   }
 
@@ -801,7 +1058,7 @@
         clearTimeout(state.searchTimer);
         state.searchTimer = setTimeout(() => updateStoreGrid(true), 140);
       };
-      $('#toolsCustom')?.addEventListener('click', () => window.FlashExtras?.openCustom?.());
+      $('#toolsCustom')?.addEventListener('click', () => ensureFeature('extras').then((extras) => extras?.openCustom?.()).catch(() => {}));
       $('#toolsSync')?.addEventListener('click', async () => {
         const btn = $('#toolsSync');
         if (!btn || btn.disabled) return;
@@ -864,9 +1121,16 @@
     const next = st.items.slice(st.shown, st.shown + GRID_BATCH);
     st.shown += next.length;
     if (!st.shown) grid.innerHTML = emptyState('No games found', 'Try a different search or collection.', 'search-x');
-    else if (next.length) grid.insertAdjacentHTML('beforeend', next.map((game) => gameCard(game, installed.has(game.id))).join(''));
+    else if (next.length) {
+      const holder = document.createElement('div');
+      holder.innerHTML = next.map((game) => gameCard(game, installed.has(game.id))).join('');
+      const fragment = document.createDocumentFragment();
+      while (holder.firstChild) fragment.appendChild(holder.firstChild);
+      refreshIconsNow(fragment);
+      grid.appendChild(fragment);
+    }
     const count = $('#storeCount'); if (count) count.textContent = `${st.items.length.toLocaleString()} game${st.items.length === 1 ? '' : 's'}`;
-    refreshIcons(grid);
+    if (!st.shown) refreshIcons(grid);
     requestAnimationFrame(() => hydrateLuminImages(grid));
     observeSentinel('store', () => updateStoreGrid(false));
   }
@@ -956,7 +1220,7 @@
     backdrop.className = 'modal-backdrop';
     backdrop.innerHTML =
       `<section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cloakAskTitle">` +
-      `<div class="panel-head"><div><span class="eyebrow">ABOUT:BLANK</span><h2 id="cloakAskTitle">Open this site in a blank window?</h2></div>` +
+      `<div class="panel-head"><div><h2 id="cloakAskTitle">Open this site in a blank window?</h2></div>` +
       `<button class="icon-btn" data-cloak-later aria-label="Close">${icon('x')}</button></div>` +
       `<p class="panel-note">The whole app moves into one about:blank document, the way every Eaglercraft build runs here: no site address in the window, and the library, games, AI and updates keep working. This tab stays open.</p>` +
       `<label class="cloak-ask-toggle"><input type="checkbox" id="cloakDontAsk"><span><strong>Don't ask again</strong><small>Stops this prompt at startup. The ghost button in the top bar still opens a blank window.</small></span></label>` +
@@ -1087,6 +1351,7 @@
       `<div class="setting setting-block"><div><strong>Accent colour</strong><small>Used for primary actions, marks and focus states.</small></div><div class="appearance-controls"><div class="accent-presets" aria-label="Accent presets">${accentPresets.map((color) => `<button class="accent-swatch" type="button" data-accent="${color}" style="--swatch:${color}" aria-label="Use accent ${color}"></button>`).join('')}</div><input class="color-picker accent-picker" type="color" value="${state.accent}" aria-label="Custom accent colour"></div></div>`,
       `<div class="setting setting-block"><div><strong>Page background</strong><small>Paint the whole app with your own colour.</small></div><div class="appearance-controls"><input class="color-picker bg-picker" type="color" value="${state.customBg || bgFallback}" aria-label="Custom page background"><button class="btn bg-reset" type="button">Use theme</button></div></div>`,
       `<div class="setting setting-block"><div><strong>Reset personalization</strong><small>Return to the Latest shell, default accent and theme background.</small></div><button class="btn reset-look" type="button">Reset look</button></div>`
+      , window.FlashPlus?.settingsHTML?.() || ''
     ], 'Applied instantly and saved on this device.');
     const behavior = settingsGroup('Motion & Performance', 'INTERFACE', [
       settingsToggleRow('toggle-motion', 'sparkles', 'Motion', 'Enable smooth interface animations.'),
@@ -1118,7 +1383,7 @@
     target.innerHTML = `<div class="page-head settings-head"><div><h1>Settings</h1><p>Make Flash feel like yours — layout, colour, motion and storage.</p></div><span class="settings-build">${esc(RELEASE.label)}</span></div>
       <div class="settings-shell">
         <aside class="settings-side glass">
-          <span class="eyebrow">Workspace</span>
+
           <nav class="settings-nav" role="tablist" aria-label="Settings sections" aria-orientation="vertical">${sections.map(([id, label, glyph]) => `<button type="button" role="tab" data-settings-section="${id}" aria-controls="settings-panel-${id}" aria-selected="${id === activeSection}" class="${id === activeSection ? 'active' : ''}">${icon(glyph)}<span>${label}</span></button>`).join('')}</nav>
           <p class="settings-side-note">${icon('shield-check')} Preferences stay on this device.</p>
         </aside>
@@ -1129,6 +1394,7 @@
     paintStorageMeter(target);
     refreshIcons(target);
     handleSettings();
+    try { window.FlashPlus?.renderSettingsPanel?.(); } catch {}
   }
 
   async function paintStorageMeter(target) {
@@ -1153,7 +1419,7 @@
 
   function eaglerCard(client) {
     const installed = clientInstalled(client);
-    return `<article class="game-card eagler-card${client.featured ? ' featured' : ''}" data-game-id="${esc(client.id)}"><div class="cover"><img loading="lazy" src="${esc(eaglerCover(client))}" alt="${esc(client.name)}" onerror="this.onerror=null;this.src='./offline/official/versions/mc-1.21.jpg'"><span class="card-name" title="${esc(client.name)}">${esc(client.name)}</span>${gameCardActions(client, installed)}</div></article>`;
+    return `<article class="game-card eagler-card${client.featured ? ' featured' : ''}" data-game-id="${esc(client.id)}"><div class="cover"><img loading="lazy" decoding="async" src="${esc(eaglerCover(client))}" alt="${esc(client.name)}" onerror="this.onerror=null;this.src='./offline/official/versions/mc-1.21.jpg'"><span class="card-name" title="${esc(client.name)}">${esc(client.name)}</span>${gameCardActions(client, installed)}</div></article>`;
   }
 
   /* ---------- Eaglercraft version library ---------- */
@@ -1178,7 +1444,9 @@
   // The best builds sit at the top of the library: newest first, then the
   // custom clients, then the rest of the archive.
   const EG_PICKS = [
-    'bedrock', '26.3', '26.3-stable', '26.2', '1.21', 'up-1-21-11-17-wasm',
+    'bedrock', '26.4', '26.3', '26.2', '26.3-stable', '26.2-se', '1.21', '1.21-se',
+    '1.20-se', '1.19-se', 'horizon-26-3', 'up-1-21-11-17-wasm',
+    'lunar-26-2', 'dawn-26-2', 'oneclient-26-2',
     'pixelclient-112', 'pixelclient-18', 'astra-112', 'astra-18', 'resent-5',
     'tuffclient', 'shadownet', 'wurstx',
     'up-archmc-eaglercraft-26-3', 'up-archmc-eaglercraft-26-2'
@@ -1233,27 +1501,27 @@
   // Official update key art, one 450x600 poster per Java version family —
   // eaglercraft.com's own art set for 1.5-1.21, plus the newer update art.
   const EG_UPDATE_ART = {
-    '26.4': 'art-26-4.png',
-    '26.3': 'art-26-3.png',
+    '26.4': 'art-26-4.jpg',
+    '26.3': 'art-26-3.jpg',
     '26.2': 'art-26.2.jpg',
     '1.21.11': 'art-1.21.11.jpg',
-    '1.21': 'art-1_21.png',
-    '1.20': 'art-1_20.png',
-    '1.19': 'art-1_19.png',
-    '1.18': 'art-1_18.png',
-    '1.17': 'art-1_17.png',
-    '1.16': 'art-1_16.png',
-    '1.15': 'art-1_15.png',
-    '1.14': 'art-1_14.png',
-    '1.13': 'art-1_13.png',
-    '1.12': 'art-1_12.png',
-    '1.11': 'art-1_11.png',
-    '1.10': 'art-1_10.png',
-    '1.9': 'art-1_9.png',
-    '1.8': 'art-1_8.png',
-    '1.7': 'art-1_7.png',
+    '1.21': 'art-1_21.jpg',
+    '1.20': 'art-1_20.jpg',
+    '1.19': 'art-1_19.jpg',
+    '1.18': 'art-1_18.jpg',
+    '1.17': 'art-1_17.jpg',
+    '1.16': 'art-1_16.jpg',
+    '1.15': 'art-1_15.jpg',
+    '1.14': 'art-1_14.jpg',
+    '1.13': 'art-1_13.jpg',
+    '1.12': 'art-1_12.jpg',
+    '1.11': 'art-1_11.jpg',
+    '1.10': 'art-1_10.jpg',
+    '1.9': 'art-1_9.jpg',
+    '1.8': 'art-1_8.jpg',
+    '1.7': 'art-1_7.jpg',
     '1.6': 'art-1.6.jpg',
-    '1.5': 'art-1_5.png',
+    '1.5': 'art-1_5.jpg',
   };
   function egRecordVersion(client) {
     const value = String(client.version || '').trim();
@@ -1274,17 +1542,24 @@
     const raw = String(client.image || '').trim();
     const name = String(client.name || '');
     if (client.standalone || /^bedrock\b/i.test(name) || /^bedrock\b/i.test(String(client.version || ''))) {
-      return `${EG_ART}art-bedrock.png`;
+      return `${EG_ART}art-bedrock.jpg`;
     }
-    // Custom clients keep their own official logo.
+    // Custom clients keep their own logo or title screen. A client-specific
+    // picture always wins over the shared version art: Lunar, Dawn and
+    // OneClient each have their own 26.2 screen.
     if (raw && /logos\//.test(raw)) return raw;
-    // Version builds get the official update key art; a pure Modpacks entry
-    // (no Java version of its own) falls back to the pack key art.
+    const record = egRecordVersion(client);
+    const base = record.match(/^(?:26\.\d+|1\.\d+)/);
+    const plainShot = raw && base && raw === `${EG_ART}mc-${base[0]}.jpg`;
+    if (raw && !plainShot) return raw;
+    // Plain version builds get the official update key art; a pure Modpacks
+    // entry (no Java version of its own) falls back to the pack key art.
     const update = egUpdateArt(client);
     if (update) return update;
-    if (/modpack|forge/i.test(name)) return `${EG_ART}art-forge.png`;
+    if (/modpack|forge/i.test(name)) return `${EG_ART}art-forge.jpg`;
     if (raw) return raw;
-    // Last resort: the official menu shot of that version.
+    // Last resort: the official menu shot of the nearest version, so every
+    // build has a picture (older alphas and betas included).
     return `${EG_ART}mc-${egArtVersion(client)}.jpg`;
   }
 
@@ -1577,19 +1852,22 @@
   function eg2RuntimeFor(client) {
     return egNova.runtime === 'window' ? 'window' : 'player';
   }
-  // A tile only carries official art; a build with none (community clients)
-  // gets the Eaglercraft mark rather than a menu screenshot pretending to be art.
+  // Every client has art: its own picture, the version key art, or the official
+  // menu shot of its version. Never drop it back to a blank mark.
   function egCardArt(client) {
-    const art = eaglerCover(client);
-    return /\/mc-/.test(art) ? '' : art;
+    return eaglerCover(client);
   }
-  // One picture per family: the Modpacks tile keeps the Forge key art,
-  // version families use the version art.
+  // One picture per family: the Modpacks tile keeps the Forge key art, every
+  // other family shows the art of its selected build (Lunar, Dawn and
+  // OneClient keep their own screens, older versions keep their menu shot).
   function egFamilyCover(family, pick) {
-    if (family && family.name === 'Modpacks') return `${EG_ART}art-forge.png`;
-    if (family && /^(Beta|Alpha|Classic)$/.test(family.name)) return '';
+    if (family && family.name === 'Modpacks') return `${EG_ART}art-forge.jpg`;
+    if (pick) {
+      const art = egCardArt(pick);
+      if (art) return art;
+    }
     const named = family && family.name ? egUpdateArt({ version: family.name, name: family.name }) : '';
-    return named || (pick ? egCardArt(pick) : '');
+    return named || `${EG_ART}mc-${egArtVersion(pick || {})}.jpg`;
   }
   function eg2Card({ family, label }) {
     const pick = egFamilyPick(family);
@@ -1622,6 +1900,7 @@
     '1-21': ['Eaglercraft', 'https://eaglercraft.com/'],
     'lunar-26-2': ['Chromium Client', 'https://chromiumclient.com/'],
     'dawn-26-2': ['Chromium Client', 'https://chromiumclient.com/'],
+    'oneclient-26-2': ['Chromium Client', 'https://chromiumclient.com/'],
     'pixelclient-112': ['PixelClient', ''],
     'pixelclient-18': ['PixelClient', ''],
     'astra-112': ['Astra Client', ''],
@@ -1635,17 +1914,20 @@
   function egCreditTag(client) {
     if (!client) return '';
     const file = String(client.file || client.rawUrl || client.url || '');
-    const ours = client.se === true || /-fast\.html(?:$|[?#])/i.test(file)
-      || /(?:^|\s)SE(?:\s|$)/.test(String(client.name || ''));
-    if (ours) return '';
     // Library rows carry an eagler- prefix; the table is keyed by the raw id.
     const key = String(client.id || '').replace(/^eagler-/, '');
+    // A port packaged as a Speed Edition page (OneClient) still credits its
+    // maker: the table wins over the "ours" check below.
+    const explicit = EG_CREDITS[client.id] || EG_CREDITS[key];
+    const ours = client.se === true || /-fast\.html(?:$|[?#])/i.test(file)
+      || /(?:^|\s)SE(?:\s|$)/.test(String(client.name || ''));
+    if (!explicit && ours) return '';
     // Plain upstream builds are named "Eaglercraft [IR] <version>" or
     // "Alpha <version>". A build that only mentions Eaglercraft in its name or
     // path (ArchMC, PixelClient ports) keeps no tag rather than a wrong one.
-    const official = /^(?:eaglercraftx?\s+(?:ir\s+)?(?:[a-z]?\d|beta|alpha|classic)|alpha\s+v?\d)/i.test(String(client.name || ''))
+    const official = !explicit && /^(?:eaglercraftx?\s+(?:ir\s+)?(?:[a-z]?\d|beta|alpha|classic)|alpha\s+v?\d)/i.test(String(client.name || ''))
       ? ['Eaglercraft', 'https://eaglercraft.com/'] : null;
-    const entry = EG_CREDITS[client.id] || EG_CREDITS[key] || official;
+    const entry = explicit || official;
     if (!entry || !entry[0]) return '';
     const body = `From <b>${esc(entry[0])}</b>`;
     return entry[1]
@@ -1734,6 +2016,41 @@
     eg2Press(id);
     eg2ShowFeature(client);
   }
+  // The 1.21 build picks one of three Wisp relays with Math.random(), so a
+  // launch could start on a relay that is down and the pick changed on every
+  // load. Probe the three and drive the build to the fastest live one. A relay
+  // that answers is not a promise for the whole session, but it removes the
+  // random bad start.
+  // core.js owns the list, in the same order as the build's launch options.
+  const BAYSIDE_RELAYS = window.FlashEaglerRelays || [];
+
+  function egRelayAlive(url, index, timeout = 2400) {
+    return new Promise((resolve) => {
+      const started = performance.now();
+      let ws = null;
+      let settled = false;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        try { ws?.close(); } catch {}
+        resolve(ok ? { index, ms: Math.round(performance.now() - started) } : null);
+      };
+      const timer = window.setTimeout(() => finish(false), timeout);
+      try { ws = new WebSocket(url); } catch { finish(false); return; }
+      ws.addEventListener('open', () => finish(true));
+      ws.addEventListener('error', () => finish(false));
+      ws.addEventListener('close', () => finish(false));
+    });
+  }
+
+  async function egPickBaysideRelay() {
+    const live = (await Promise.all(BAYSIDE_RELAYS.map((url, index) =>
+      egRelayAlive(url, index)))).filter(Boolean);
+    live.sort((a, b) => a.ms - b.ms);
+    return live.length ? live[0].index : null;
+  }
+
   // A version switch repaints the grid from the same data, so every card and the
   // panel follow the build that was picked.
   function eg2Switch(id) {
@@ -1750,14 +2067,22 @@
       eg2SearchTimer = setTimeout(() => { egNova.query = value; eg2Paint(); }, 140);
     });
     target.querySelector('#egSort')?.addEventListener('change', (event) => { egNova.sort = event.target.value; egSavePref('flashgames.eagler.sort', egNova.sort); eg2Paint(); });
-    target.querySelector('[data-bayside-join]')?.addEventListener('click', () => {
+    target.querySelector('[data-bayside-join]')?.addEventListener('click', async (event) => {
       // Bayside is a Java 1.21.11 server and the 1.21 SE build is a 1.21.11
       // client, so the versions match. "End of stream" means the browser
       // tunnel closed; the server keeps the old session for about 20 s, so
       // wait, then reload the page to join again.
       const client = egNova.clients.find((item) => /\/offline\/1\.21-fast\.html(?:$|[?#])/i.test(item.url || item.file || ''));
       if (!client) { toast('Bayside build not found', 'The 1.21.11 browser build is not in the catalogue.', 'error'); return; }
-      playGame(client, { runtime: 'player', server: BAYSIDE_SERVER });
+      const button = event.currentTarget;
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        const relayIndex = await egPickBaysideRelay();
+        await playGame(client, { runtime: 'player', server: BAYSIDE_SERVER, relayIndex });
+      } finally {
+        button.disabled = false;
+      }
     });
     const grid = target.querySelector('#egList');
     grid?.addEventListener('click', (event) => {
@@ -1838,9 +2163,9 @@
     eg2Paint();
   }
 
-  async function renderEagler() {
+  function renderEagler() {
     const target = $('#eaglerView'); if (!target) return;
-    const clients = await ensureEaglerClients();
+    const clients = state.eaglerClients.length ? state.eaglerClients : (window.FlashEagler?.defaults?.() || []);
     if (document.documentElement.dataset.ui === 'classic') { renderEaglerClassic(target, clients); return; }
     renderEaglerNova(target, clients);
   }
@@ -1867,17 +2192,17 @@
   function renderCloud(){
     const target=$('#cloudView');if(!target)return;
     const dev=!!(window.FlashAccess&&window.FlashAccess.isDeveloper&&window.FlashAccess.isDeveloper());
-    if (window.FlashBridge && window.FlashBridge.prewarm) { try { window.FlashBridge.prewarm().catch(() => {}); } catch {} }
     const link=window.FlashBridge?window.FlashBridge.status():{mode:'direct'};
     const flashReady=!!(window.Flash&&window.Flash.attach);
     const connBadge='<span class="conn-status" title="'+esc(link.engineError || 'Cloud titles render through the Flash API tunnel')+'"><span class="conn-dot'+(flashReady?' on':'')+'"></span>Flash API'+(flashReady?' · ready':' · loads on play')+'</span>';
     if(!state.user&&!dev){target.innerHTML='<div class="page-head"><div><h1>Restricted</h1><p>Sign in, or unlock with a developer code.</p></div>'+connBadge+'</div>'+emptyState('Sign in to use Cloud Gaming','Cloud gaming is available to verified accounts and developer codes.','cloud');refreshIcons(target);return;}
     if(!canUseCloud()){target.innerHTML='<div class="page-head"><div><h1>Verification required</h1><p>Cloud gaming is reserved for verified accounts and developer codes.</p></div>'+connBadge+'</div><div class="empty glass">'+icon('badge-check')+'<h3>Get verified</h3><p>Your account is signed in, but verification has not been granted yet.</p></div>';refreshIcons(target);return;}
+    if (window.FlashBridge && window.FlashBridge.prewarm) { try { window.FlashBridge.prewarm().catch(() => {}); } catch {} }
     const cloudGames=Array.isArray(window.FlashCloudGames)?window.FlashCloudGames:[];
     const headBadges='<div class="cloud-badges">'+connBadge+'<span class="conn-status" title="Cloud titles render through fp.js inside the player">In-browser tunnel</span><span class="conn-status">'+esc(String(cloudGames.length))+' titles</span></div>';
     const cards=cloudGames.length? `<div class="game-grid cloud-grid">${cloudGames.map((game,index)=>{
       const title=game.name||'Cloud Game';
-      return `<article class="game-card cloud-game-card" data-cloud-index="${index}"><div class="cover"><img loading="lazy" src="${esc(game.cover||'./offline/logo.png')}" alt="${esc(title)}" onerror="this.onerror=null;this.src='./offline/logo.png'"><span class="card-name" title="${esc(title)}">${esc(title)}</span><div class="card-overlay"><div class="card-actions"><button class="expand-action play" type="button" data-cloud-url="${esc(game.url||'')}" aria-label="Play ${esc(title)}">${icon('play')}<span>Play</span></button><button class="expand-action" type="button" data-cloud-details="${index}" aria-label="More details for ${esc(title)}">${icon('info')}<span>Details</span></button></div></div></div></article>`;
+      return `<article class="game-card cloud-game-card" data-cloud-index="${index}"><div class="cover"><img loading="lazy" decoding="async" src="${esc(game.cover||'./offline/logo.png')}" alt="${esc(title)}" onerror="this.onerror=null;this.src='./offline/logo.png'"><span class="card-name" title="${esc(title)}">${esc(title)}</span><div class="card-overlay"><div class="card-actions"><button class="expand-action play" type="button" data-cloud-url="${esc(game.url||'')}" aria-label="Play ${esc(title)}">${icon('play')}<span>Play</span></button><button class="expand-action" type="button" data-cloud-details="${index}" aria-label="More details for ${esc(title)}">${icon('info')}<span>Details</span></button></div></div></div></article>`;
     }).join('')}</div>` : `<div class="empty glass">${icon('cloud-lightning')}<h3>No cloud games yet</h3><p>Cloud titles will appear here.</p></div>`;
     target.innerHTML=`<div class="page-head"><div><h1>Cloud arcade</h1><p>${dev?'Developer access active.':'Verified access active.'} Titles open through the Flash API tunnel inside the player.</p></div>${headBadges}</div>${cards}`;
     refreshIcons(target);
@@ -1931,7 +2256,7 @@
     if ($('#authStatus')) $('#authStatus').textContent = signedIn ? `Signed in as ${state.user.email || name}.` : 'Use your Flash Games account, or create one on the spot.';
   }
 
-  function renderProfilePage() { renderProfile(); refreshIcons($('#profileView')); }
+  function renderProfilePage() { renderProfile(); refreshIcons($('#profileView')); try { window.FlashPlus?.enhanceProfile?.(); } catch {} }
 
   function openProfileEditor() {
     if (!state.user) return;
@@ -1993,7 +2318,12 @@
     $('#profileEditForm')?.addEventListener('submit', saveProfileEditor);
   }
 
-  async function renderAdmin() { const target = $('#adminView'); if (target) await window.FlashAdmin?.render(target, state.user, state.profile, toast); }
+  async function renderAdmin() {
+    const target = $('#adminView');
+    if (!target || !isAdminUser(state.user, state.profile)) return;
+    const admin = await ensureFeature('admin').catch(() => null);
+    if (admin && state.route === 'admin' && mountedRoute === 'admin') await admin.render(target, state.user, state.profile, toast);
+  }
 
   function paintView(render) {
     // One broken render must never wedge the router or swallow clicks.
@@ -2011,24 +2341,265 @@
     document.body.classList.toggle('nav-condensed', canCondense && y > 24);
   }
 
+  const ROUTE_VIEW_IDS = { home: 'homeView', eagler: 'eaglerView', games: 'gamesView', leaderboard: 'leaderboardView', quickq: 'quickqView', ai: 'aiView', browse: 'browseView', social: 'socialView', cloud: 'cloudView', updates: 'updatesView', profile: 'profileView', admin: 'adminView', settings: 'settingsView' };
+  const ROUTE_PREP = new Set(['eagler', 'games', 'leaderboard', 'quickq', 'social', 'cloud', 'updates', 'profile', 'admin', 'settings']);
+  let routeSeq = 0;
+  let mountedRoute = '';
+  let preparingRoute = '';
+
+  function routeView(route) { return document.getElementById(ROUTE_VIEW_IDS[route] || ''); }
+  function pageLoaderHtml() {
+    return '<div class="empty glass" style="padding:44px 20px;text-align:center;opacity:.8"><h3 style="margin:0 0 6px">Loading…</h3><p style="margin:0">Preparing this page only.</p></div>';
+  }
+
+  function mountProfileTemplate() {
+    const host = $('#profileView');
+    const template = $('#profileTemplate');
+    if (!host || !template) return;
+    if (host.dataset.mounted === '1' && host.children.length) return;
+    host.innerHTML = template.innerHTML;
+    host.dataset.mounted = '1';
+    bindProfileEditor();
+  }
+
+  // Everything from the previous page is removed before the next one loads:
+  // live modules are unmounted, scripts/CSS for reloadable pages are dropped,
+  // iframes and call media are cleared, and the idle worker is terminated.
+  function releaseMountedView(next = '') {
+    const prev = mountedRoute;
+    if (!prev) return;
+    const view = routeView(prev);
+    if (prev === 'quickq') {
+      try { window.QuickQ?.unmount?.(); } catch {}
+      unloadFeature('quickq');
+    } else if (prev === 'social') {
+      try { window.FlashSocialWindow?.close?.(); } catch {}
+      try { window.FlashSocial?.unmount?.(); } catch {}
+      try { document.getElementById('modmailBackdrop')?.remove(); } catch {}
+      unloadFeature('social');
+    } else if (prev === 'admin') {
+      try { document.getElementById('userManagementBackdrop')?.remove(); } catch {}
+      unloadFeature('admin');
+    } else if (prev === 'games') {
+      if (gridState.store.observer) { try { gridState.store.observer.disconnect(); } catch {} gridState.store.observer = null; }
+    } else if (prev === 'ai' || prev === 'browse') {
+      view?.querySelectorAll('iframe').forEach((frame) => {
+        try { frame.src = 'about:blank'; frame.remove(); } catch {}
+      });
+    } else if (prev === 'cloud') {
+      try { window.FlashBridge?.reset?.(); } catch {}
+    }
+    if (prev === 'leaderboard' || prev === 'profile' || prev === 'settings') {
+      try { window.FlashPlus?.unmount?.(); } catch {}
+    }
+    if (view) {
+      view.innerHTML = '';
+      delete view.dataset.shell;
+      delete view.dataset.storeMode;
+      delete view.dataset.mounted;
+    }
+    try { backgroundWork.release?.(); } catch {}
+    if (!FIREBASE_ROUTES.has(next)) unloadFirebaseIfIdle();
+    if (!AUTH_ROUTES.has(next)) unloadAuthIfIdle();
+    if (window.FlashExtras) {
+      try { window.FlashExtras.unmount?.(); } catch {}
+      unloadFeature('extras');
+    }
+    mountedRoute = '';
+    preparingRoute = '';
+  }
+
+  async function prepareRoute(route) {
+    if (route === 'eagler') {
+      try { await window.FlashEagler?.migrate?.(); } catch {}
+      await ensureEaglerClients();
+      try { await loadInstalled(); } catch {}
+      return;
+    }
+    if (route === 'games') {
+      try { await window.FlashEagler?.migrate?.(); } catch {}
+      try { await loadInstalled(); } catch {}
+      if (state.route !== route) return;
+      // Local and cached rows paint at once; the fresh listing replaces them
+      // when the background request finishes, if the page is still open.
+      FlashData.loadGames().then((catalogue) => {
+        const loaded = catalogue?.games || [];
+        if (!loaded.length) return;
+        state.games = loaded;
+        if (state.route === 'games' && mountedRoute === 'games') paintView(renderGames);
+      }).catch(() => {});
+      return;
+    }
+    if (route === 'quickq') {
+      await ensureFeature('quickq');
+      if (state.route !== route) { try { window.QuickQ?.unmount?.(); } catch {} unloadFeature('quickq'); return 'stale'; }
+      return;
+    }
+    if (route === 'social') {
+      await ensureSocial();
+      if (state.route !== route) { try { window.FlashSocial?.unmount?.(); } catch {} unloadFeature('social'); unloadFirebaseIfIdle(); unloadAuthIfIdle(); return 'stale'; }
+      return;
+    }
+    if (route === 'updates') {
+      if (!state.updates?.releases?.length) {
+        try {
+          const updates = await FlashData.loadUpdates();
+          state.updates = updates;
+          state.articles = updates.articles || [];
+        } catch {}
+      }
+      return;
+    }
+    if (route === 'profile') {
+      mountProfileTemplate();
+      try { await ensurePlus(); } catch {}
+      if (state.route !== route) return 'stale';
+      return;
+    }
+    if (route === 'leaderboard' || route === 'settings') {
+      try { await ensurePlus(); } catch {}
+      if (state.route !== route) return 'stale';
+      return;
+    }
+    if (route === 'cloud') {
+      await ensureAuth().catch(() => {});
+      await waitForAuth(1800);
+      if (state.route !== route) { unloadFirebaseIfIdle(); unloadAuthIfIdle(); return 'stale'; }
+      return;
+    }
+    if (route === 'admin') {
+      const denyAdmin = () => {
+        const view = routeView('admin');
+        if (view) { view.innerHTML = ''; delete view.dataset.mounted; }
+        setRoute('home');
+        unloadFirebaseIfIdle();
+        unloadAuthIfIdle();
+        return 'redirect';
+      };
+      // A bookmark or reload on #admin has no account state yet. Check the
+      // saved session before denying, so an admin keeps their direct link.
+      if (!isAdminUser(state.user, state.profile) && !authFirstDone) {
+        await ensureAuth().catch(() => {});
+        await waitForAuth(1800);
+        if (state.route !== route) { unloadFirebaseIfIdle(); unloadAuthIfIdle(); return 'stale'; }
+      }
+      if (!isAdminUser(state.user, state.profile)) return denyAdmin();
+      await ensureFeature('admin').catch(() => {});
+      if (state.route !== route) { unloadFeature('admin'); unloadFirebaseIfIdle(); unloadAuthIfIdle(); return 'stale'; }
+    }
+  }
+
+  async function hydrateProfileAccount() {
+    const auth = await ensureAuth().catch(() => null);
+    if (!auth || state.route !== 'profile' || mountedRoute !== 'profile') {
+      unloadFirebaseIfIdle();
+      unloadAuthIfIdle();
+      return;
+    }
+    try { window.FlashAuth?.mount?.(); } catch {}
+    await waitForAuth(1500);
+    if (state.route !== 'profile' || mountedRoute !== 'profile') return;
+    renderProfilePage();
+    try { window.FlashPlus?.mount?.('profile'); } catch {}
+  }
+
+  function finishRoute(route, seq) {
+    if (seq !== routeSeq || state.route !== route) return;
+    preparingRoute = '';
+    mountedRoute = route;
+    if (route === 'leaderboard') {
+      paintView(() => window.FlashPlus?.renderLeaderboard?.());
+      try { window.FlashPlus?.mount?.('leaderboard'); } catch {}
+      if (!window.__flashFirebase) {
+        ensureFirebase().then(() => {
+          if (state.route === 'leaderboard' && mountedRoute === 'leaderboard') {
+            try { window.FlashPlus?.mount?.('leaderboard'); } catch {}
+          } else {
+            unloadFirebaseIfIdle();
+          }
+        }).catch(() => unloadFirebaseIfIdle());
+      }
+    } else if (route === 'profile') {
+      paintView(renderProfilePage);
+      try { window.FlashPlus?.mount?.('profile'); } catch {}
+      try { window.FlashAuth?.mount?.(); } catch {}
+      hydrateProfileAccount();
+    } else if (route === 'settings') {
+      paintView(renderSettingsPage);
+      try { window.FlashPlus?.mount?.('settings'); } catch {}
+    } else if (route === 'quickq') paintView(() => window.QuickQ?.render?.());
+    else if (route === 'social') paintView(renderSocial);
+    else if (route === 'admin') paintView(renderAdmin);
+    else if (route === 'games') paintView(renderGames);
+    else if (route === 'eagler') paintView(renderEagler);
+    else if (route === 'ai') paintView(renderAI);
+    else if (route === 'browse') paintView(renderBrowse);
+    else if (route === 'cloud') paintView(renderCloud);
+    else if (route === 'updates') paintView(renderUpdates);
+    else paintView(renderHome);
+    requestAnimationFrame(() => renderMermaid());
+  }
+
   function setRoute(route) {
     const legacy = { library: 'games', store: 'games' };
     if (legacy[route]) {
       state.gamesSection = route === 'library' ? 'mine' : 'store';
       route = legacy[route];
     }
-    const valid = ['home', 'eagler', 'games', 'quickq', 'ai', 'browse', 'social', 'cloud', 'updates', 'profile', 'admin', 'settings']; state.route = valid.includes(route) ? route : 'home';
+    const valid = ['home', 'eagler', 'games', 'leaderboard', 'quickq', 'ai', 'browse', 'social', 'cloud', 'updates', 'profile', 'admin', 'settings'];
+    const next = valid.includes(route) ? route : 'home';
+    const previous = mountedRoute;
+    const sameRoute = previous === next && state.route === next;
+    state.route = next;
+    if (!FIREBASE_ROUTES.has(next)) unloadFirebaseIfIdle();
+    if (!AUTH_ROUTES.has(next)) unloadAuthIfIdle();
     // A cloaked window is an about:blank document that inherited this origin.
     // replaceState there would rewrite its URL back to the site, which is the
     // one thing the cloak exists to avoid. Keep the route in memory instead.
     // Keep the query string intact: links like /?classlink.com must gain the
     // route hash without losing what they carried in.
     if (!window.__CLOAKED__ && location.hash !== `#${state.route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${state.route}`);
-    $$('.view').forEach((view) => view.classList.toggle('active', view.dataset.view === state.route)); $$('.nav-item, .dock-item').forEach((button) => button.classList.toggle('active', button.dataset.route === state.route));
+    $$('.view').forEach((view) => view.classList.toggle('active', view.dataset.view === state.route));
+    $$('.nav-item, .dock-item').forEach((button) => button.classList.toggle('active', button.dataset.route === state.route));
     document.body.classList.toggle('frame-route', FRAME_ROUTES.has(state.route));
     syncNavCondense();
-    if (state.route === 'home') paintView(renderHome); if (state.route === 'eagler') paintView(renderEagler); if (state.route === 'games') paintView(renderGames); if (state.route === 'quickq') paintView(() => window.QuickQ?.render?.()); if (state.route === 'ai') paintView(renderAI); if (state.route === 'browse') paintView(renderBrowse); if (state.route === 'social') paintView(renderSocial); if (state.route === 'cloud') paintView(renderCloud); if (state.route === 'updates') paintView(renderUpdates); if (state.route === 'profile') paintView(renderProfilePage); if (state.route === 'admin') paintView(renderAdmin); if (state.route === 'settings') paintView(renderSettingsPage);
-    requestAnimationFrame(() => renderMermaid());
+    if (!sameRoute) {
+      if (document.body.classList.contains('player-open')) closePlayer();
+      if (previous && previous !== next) releaseMountedView(next);
+      else if (previous && previous === next) releaseMountedView(next);
+      else if (!previous && preparingRoute && preparingRoute !== next) {
+        // The previous page was still waiting on its on-demand scripts. Drop
+        // its loading placeholder (and half-mounted template) so no stale DOM
+        // is left behind in a hidden view.
+        const oldView = routeView(preparingRoute);
+        if (oldView) { oldView.innerHTML = ''; delete oldView.dataset.shell; delete oldView.dataset.mounted; }
+        try { backgroundWork.release?.(); } catch {}
+        if (!FIREBASE_ROUTES.has(next)) unloadFirebaseIfIdle();
+        if (!AUTH_ROUTES.has(next)) unloadAuthIfIdle();
+        if (window.FlashExtras) {
+          try { window.FlashExtras.unmount?.(); } catch {}
+          unloadFeature('extras');
+        }
+      }
+    }
+    const seq = ++routeSeq;
+    if (sameRoute || !ROUTE_PREP.has(next)) { preparingRoute = ''; finishRoute(next, seq); return; }
+    preparingRoute = next;
+    const target = routeView(next);
+    // The profile template is mounted by prepareRoute before the first await,
+    // so its shell can appear at once without a second full redraw.
+    if (target && next !== 'profile') target.innerHTML = pageLoaderHtml();
+    prepareRoute(next).then((result) => {
+      if (result === 'redirect' || result === 'stale' || seq !== routeSeq || state.route !== next) return;
+      finishRoute(next, seq);
+    }).catch((error) => {
+      if (preparingRoute === next) preparingRoute = '';
+      if (seq !== routeSeq || state.route !== next) return;
+      console.warn('[Flash Games] page load failed:', next, error);
+      if (target) {
+        target.innerHTML = `<div class="empty glass" style="padding:40px 20px;text-align:center"><h3>This page could not load</h3><p>${esc(error?.message || 'Check your connection and try again.')}</p></div>`;
+      }
+    });
   }
   window.FlashRoutes = Object.freeze({ go: (route) => setRoute(route), current: () => state.route });
   function openPanel(id) { const panel = document.getElementById(id); if (panel) panel.hidden = false; refreshIcons(panel || document); }
@@ -2305,7 +2876,25 @@
 
   function geneIcon(zone) { return `<span class="search-zone">${icon(zone === 'LUMIN' ? 'wifi' : zone === 'EAGLECRAFT' ? 'blocks' : 'gamepad-2')}</span>`; }
 
-  function openSearch() { const backdrop = $('#searchBackdrop'); if (!backdrop) return; backdrop.hidden = false; state.searchZone = state.searchZone || 'all'; if ($('#searchInput')) $('#searchInput').value = state.query; state.searchIndex = 0; renderSearchResults(); $('#searchInput')?.focus(); }
+  function openSearch() {
+    const backdrop = $('#searchBackdrop'); if (!backdrop) return;
+    backdrop.hidden = false;
+    state.searchZone = state.searchZone || 'all';
+    if ($('#searchInput')) $('#searchInput').value = state.query;
+    state.searchIndex = 0;
+    renderSearchResults();
+    $('#searchInput')?.focus();
+    // Search asks for the full catalogue and the Eaglercraft list on demand.
+    FlashData.loadGames().then((catalogue) => {
+      const loaded = catalogue?.games || [];
+      if (!loaded.length) return;
+      state.games = loaded;
+      if (!$('#searchBackdrop')?.hidden) renderSearchResults();
+    }).catch(() => {});
+    if (!state.eaglerClients.length) {
+      ensureEaglerClients().then(() => { if (!$('#searchBackdrop')?.hidden) renderSearchResults(); }).catch(() => {});
+    }
+  }
   async function loadInstalled() { state.installed = await FlashGamesStore.getAllCachedGames(); state.favourites = FlashGamesStore.getFavourites(); }
 
   function isEaglerGame(game) {
@@ -2339,10 +2928,163 @@
     ].slice(0, 12)));
   }
 
+  // A tab crash takes the page down before any script can react. Mark the
+  // open game in sessionStorage, which the browser keeps outside the page,
+  // and clear the mark on every normal exit. A mark that survives means the
+  // last session ended without a normal close, usually the browser's crash
+  // page ("Aw, Snap!"), so the next load can name it instead of silently
+  // dropping the player.
+  const PLAYER_LIVE_KEY = 'flashgames.player.live';
+  function markPlayerLive(game) {
+    try {
+      sessionStorage.setItem(PLAYER_LIVE_KEY, JSON.stringify({
+        name: String(game?.name || 'The game'),
+        eagler: isEaglerGame(game),
+        at: Date.now()
+      }));
+    } catch {}
+  }
+  function clearPlayerLive() {
+    try { sessionStorage.removeItem(PLAYER_LIVE_KEY); } catch {}
+  }
+  function takePlayerCrash() {
+    try {
+      const raw = sessionStorage.getItem(PLAYER_LIVE_KEY);
+      sessionStorage.removeItem(PLAYER_LIVE_KEY);
+      const record = raw ? JSON.parse(raw) : null;
+      // An old mark says nothing about this session. Six hours covers a long
+      // play session without resurrecting a crash from days ago.
+      if (!record || Date.now() - Number(record.at || 0) > 6 * 60 * 60 * 1000) return null;
+      return record;
+    } catch { return null; }
+  }
+
+  /* ---------- one heavy client at a time ----------
+   * A running Minecraft client keeps 1–2.5 GB alive in its tab. Two clients
+   * at once can use up an 8 GB computer, and Chrome then ends a tab with
+   * "Aw, Snap!" (error code 5 is out of memory). A tab holds a browser lock
+   * (Web Locks) for as long as its client runs: the browser drops the lock
+   * by itself when the tab, or the own-window client, closes or crashes, and
+   * holding it needs no timer (Chrome slows timers in hidden tabs). Another
+   * tab asks before it starts a second client. Browsers without Web Locks
+   * skip the check.
+   * takeEaglerLock() gives back the held record when this tab has the lock,
+   * 'other' when another tab has it, or 'canceled' when a newer launch in
+   * this tab replaced the request. */
+  const EAGLER_LOCK = 'flashgames.eagler.client';
+  let eaglerHeld = null;
+  function releaseEaglerLock(held = eaglerHeld) {
+    if (!held || typeof held !== 'object') return;
+    if (eaglerHeld === held) eaglerHeld = null;
+    const release = held.release;
+    held.release = null;
+    if (release) { try { release(); } catch {} }
+  }
+  function takeEaglerLock() {
+    releaseEaglerLock();
+    const held = { release: null };
+    const locks = navigator.locks;
+    if (!locks || typeof locks.request !== 'function') return Promise.resolve(held);
+    eaglerHeld = held;
+    return new Promise((resolve) => {
+      locks.request(EAGLER_LOCK, { ifAvailable: true }, (lock) => {
+        if (eaglerHeld !== held) { resolve('canceled'); return undefined; }
+        if (!lock) { eaglerHeld = null; resolve('other'); return undefined; }
+        resolve(held);
+        return new Promise((done) => {
+          held.release = done;
+          if (eaglerHeld !== held) { held.release = null; eaglerHeld = null; done(); }
+        });
+      }).catch(() => {
+        // A browser that cannot use locks must not block play.
+        if (eaglerHeld === held) { eaglerHeld = null; resolve(held); }
+      });
+    });
+  }
+  async function allowHeavyLaunch(game) {
+    if (!isEaglerGame(game)) return true;
+    const taken = await takeEaglerLock();
+    if (taken === 'canceled') return null;              // a newer launch took over
+    if (taken !== 'other') return taken;                // this tab holds the lock
+    const proceed = await new Promise((resolve) => {
+      const shown = confirmDialog(
+        'Another Minecraft client is running',
+        'A Minecraft client is open in another tab of Flash Games. Each client can hold 1 to 2 GB of memory, and two at once can run out of memory and close with "Aw, Snap!". Close the other tab first, or continue anyway.',
+        () => resolve(true), true, () => resolve(false)
+      );
+      if (!shown) resolve(true); // no dialog available: never block a launch
+    });
+    return proceed ? { release: null } : null;          // "Continue anyway": this tab holds no lock
+  }
+
+  // Only the local offline builds were checked for self-reloads (none of them
+  // reloads its own blob URL); remote catalogue clients keep their Blob.
+  function canReleaseBlob(game) {
+    return /(^|\/)offline\//i.test(String(game?.rawUrl || game?.url || ''));
+  }
+  // Once a local Minecraft client's frame has loaded, its Blob is dead weight
+  // beside the running game: the client never reloads its own blob URL
+  // (Restart goes through this app). The full single-file clients are 49–74 MB,
+  // so let the Blob go and rebuild the page from the cached copy on Restart.
+  function armBlobRelease(frame, url) {
+    const onLoad = () => {
+      frame.removeEventListener('load', onLoad);
+      if (state.objectUrl !== url) return;      // replaced or closed meanwhile
+      state.playerBlob = null;
+      state.playerSrc = '';
+      state.objectUrl = null;
+      state.playerCanRebuild = true;
+      try { URL.revokeObjectURL(url); } catch {}
+      ghSync();
+    };
+    frame.addEventListener('load', onLoad);
+  }
+
+  // While a game is open, the site shell is not needed. Take it out of the
+  // document (not just hide it) so the browser does not keep its layout, paint
+  // or DOM work beside the game. Restore it when the player closes.
+  let parkedShell = [];
+  let parkedScroll = null;
+  let parkedRoute = '';
+  const PLAYER_SHELL_SELECTORS = ['header.topbar', '#app', 'nav.bottom-dock', '#dlDock'];
+  function parkSiteShell() {
+    if (parkedShell.length) return;
+    parkedScroll = { x: window.scrollX || 0, y: window.scrollY || 0 };
+    parkedRoute = state.route;
+    for (const selector of PLAYER_SHELL_SELECTORS) {
+      const node = document.querySelector(selector);
+      if (!node?.parentNode) continue;
+      const marker = document.createComment('flash-player-shell');
+      node.parentNode.insertBefore(marker, node);
+      node.remove();
+      parkedShell.push({ node, marker });
+    }
+  }
+  function restoreSiteShell() {
+    if (!parkedShell.length) return;
+    for (const { node, marker } of parkedShell) {
+      if (marker.parentNode) marker.replaceWith(node);
+      else if (!node.parentNode) document.body.appendChild(node);
+    }
+    parkedShell = [];
+    const scroll = parkedScroll, route = parkedRoute;
+    parkedScroll = null; parkedRoute = '';
+    try { paintDownloads(); } catch {}
+    if (!scroll || state.route !== route) return;
+    try { window.scrollTo(scroll.x, scroll.y); } catch {}
+    requestAnimationFrame(() => {
+      if (state.route !== route || document.body.classList.contains('player-open')) return;
+      try { window.scrollTo(scroll.x, scroll.y); } catch {}
+    });
+  }
+
   // Every prepared page runs from a blob URL, as it did before 5.5.3. The Blob
   // itself stays, because setting the same blob URL a second time does not
-  // reload: Restart only needs a fresh URL for the same bytes.
-  function openPlayer(url, game, doc = '') {
+  // reload: Restart only needs a fresh URL for the same bytes. Minecraft
+  // clients are the exception: their Blob is released after load.
+  async function openPlayer(url, game, doc = '', prep = null) {
+    const extras = await ensureExtras().catch(() => null);
+    try { extras?.ensurePlayer?.(); } catch {}
     const frame = $('#gameFrame');
     const overlay = $('#playerOverlay');
     if (!frame || !overlay || (!url && !doc)) return;
@@ -2362,26 +3104,33 @@
     state.objectUrl = null;
     state.playerBlob = null;
     state.playerSrc = '';
+    state.playerCanRebuild = false;
+    state.playerPrep = prep || null;
+    state.playerReloadSeq += 1;              // cancel any restart still preparing
     rememberPlay(game);
+    markPlayerLive(game);
     state.playerGame = game || null;
     // A prepared page loads as a blob, which keeps this origin and its local
     // storage. The full 1.21 / 26.2 / 26.3 clients are 49–74 MB; a blob holds
     // them. state.playerBlob keeps the bytes for the next Restart.
     state.playerUrl = url || game?.rawUrl || game?.url || '';
+    const eagler = isEaglerGame(game);
     let loadUrl = url || '';
     if (doc) {
       // Keep the Blob, not the page text: a restart only needs a new URL.
-      state.playerBlob = new Blob([doc], { type: 'text/html' });
+      // A worker-prepared page arrives as a Blob already, so its bytes are
+      // never decoded to a string on the main thread.
+      state.playerBlob = doc instanceof Blob ? doc : new Blob([doc], { type: 'text/html' });
       loadUrl = URL.createObjectURL(state.playerBlob);
       state.objectUrl = loadUrl;
       state.playerSrc = loadUrl;
+      if (eagler && canReleaseBlob(game)) armBlobRelease(frame, loadUrl);
     } else if (loadUrl.startsWith('blob:')) {
       state.objectUrl = loadUrl;
       state.playerSrc = loadUrl;
     } else {
       state.playerSrc = loadUrl;
     }
-    const eagler = isEaglerGame(game);
     document.body.classList.toggle('eagler-playing', eagler);
     ghBeginGame(game, state.playerUrl);
     frame.removeAttribute('srcdoc');
@@ -2392,6 +3141,7 @@
     ghSync();
     overlay.hidden = false;
     document.body.classList.add('player-open');
+    parkSiteShell();
     window.FlashSocialOverlay?.sync?.();
     focusPlayerFrame();
     requestAnimationFrame(focusPlayerFrame);
@@ -2427,6 +3177,55 @@
       frame.removeAttribute('src');
       frame.src = next;
       if (old && old !== next) { try { URL.revokeObjectURL(old); } catch {} }
+      // Restart before the first load finished: arm the release for this URL.
+      if (isEaglerGame(state.playerGame) && canReleaseBlob(state.playerGame)) armBlobRelease(frame, next);
+      return true;
+    }
+    if (state.playerCanRebuild && state.playerGame) {
+      // The loaded client gave back its Blob. Build a fresh page from the
+      // cached copy with the same launch options (server, relay), then swap it in.
+      const game = state.playerGame;
+      const seq = ++state.playerReloadSeq;
+      const src = state.playerUrl || game.rawUrl || game.url || '';
+      if (loader) loader.hidden = false;
+      (async () => {
+        let blob = null, next = '';
+        try {
+          const prepared = await FlashGamesStore.prepareBlob({ ...game, seVersion: state.playerSeVersion || undefined }, state.playerPrep || undefined);
+          if (prepared) {
+            blob = prepared;
+            next = URL.createObjectURL(blob);
+          } else {
+            const cached = src ? await FlashGamesStore.getCachedGame(src).catch(() => null) : null;
+            const doc = await FlashGamesStore.prepare(cached || game, state.playerPrep || undefined);
+            const freshSe = FlashGamesStore.seVersionFor(src);
+            if (freshSe) state.playerSeVersion = freshSe;
+            blob = new Blob([doc], { type: 'text/html' });
+            next = URL.createObjectURL(blob);
+          }
+        } catch (error) {
+          if (seq === state.playerReloadSeq) {
+            if (loader) loader.hidden = true;
+            toast('Restart failed', error?.message || 'The game could not be reloaded from the cache.', 'error');
+          }
+          return;
+        }
+        if (seq !== state.playerReloadSeq || state.playerGame !== game || !document.body.classList.contains('player-open')) {
+          try { URL.revokeObjectURL(next); } catch {}
+          if (loader) loader.hidden = true;
+          return;
+        }
+        const old = state.objectUrl;
+        state.playerBlob = blob;
+        state.playerSrc = next;
+        state.objectUrl = next;
+        state.playerCanRebuild = false;
+        armBlobRelease(frame, next);
+        frame.removeAttribute('srcdoc');
+        frame.removeAttribute('src');
+        frame.src = next;
+        if (old && old !== next) { try { URL.revokeObjectURL(old); } catch {} }
+      })();
       return true;
     }
     if (state.playerSrc) {
@@ -2460,7 +3259,7 @@
         .catch(() => null)
         || await FlashGamesStore.getCachedGame(`online-${game.luminId}`).catch(() => null);
       if (cached?.html) {
-        openPlayer(cached.rawUrl || game.rawUrl || game.url || '', game, await FlashGamesStore.prepare(cached));
+        await openPlayer(cached.rawUrl || game.rawUrl || game.url || '', game, await FlashGamesStore.prepare(cached));
         return;
       }
       const value = await window.Lumin.getGameUrl(game.luminId);
@@ -2473,7 +3272,7 @@
       const stored = await FlashGamesStore.getCachedGame(game.id).catch(() => null)
         || await FlashGamesStore.getCachedGame(`online-${game.luminId}`).catch(() => null)
         || { ...game, rawUrl: remote, url: remote };
-      openPlayer(stored.rawUrl || game.rawUrl || game.url || '', game, await FlashGamesStore.prepare(stored));
+      await openPlayer(stored.rawUrl || game.rawUrl || game.url || '', game, await FlashGamesStore.prepare(stored));
     } catch (error) {
       toast('Could not play online game', error.message || 'The game could not be cached for local playback.', 'error');
     }
@@ -2626,33 +3425,62 @@
 
   async function playGame(game, options = {}) {
     if (!game) return;
+    // Minecraft launches hold a browser lock until the client stops; session
+    // is true for other games, or null when the user backed out of a warning.
+    const session = await allowHeavyLaunch(game);
+    if (!session) return;
+    // Minecraft launches keep the page lean: the Plus module is site chrome,
+    // not a player dependency, so do not load it for an Eaglercraft client.
+    const eaglerGame = isEaglerGame(game);
+    try { if (window.FlashPlus) { window.FlashPlus.awardGame?.(game); flushPendingPlus(); } } catch {}
+    if (!window.FlashPlus && !eaglerGame) ensurePlus().then((plus) => { try { plus?.awardGame?.(game); } catch {} }).catch(() => {});
+    if (!window.FlashPlus && eaglerGame && !state.pendingPlus.some((item) => item.id === game.id)) {
+      state.pendingPlus.push({ id: game.id, name: game.name });
+    }
+    ensureExtras().then((extras) => { try { extras?.ensurePlayer?.(); } catch {} }).catch(() => {});
     // The Runtime setting: a build plays in the player frame inside this page,
     // or in its own about:blank window. Bedrock is no exception: it launches
     // through exactly the same two paths as every other build.
     if (game.standalone && typeof WebAssembly?.Suspending !== 'function') {
+      releaseEaglerLock(session);
       toast('Update your browser', 'Bedrock needs a current Chrome or Edge with WebAssembly JSPI.', 'error');
       return;
     }
+    // A client that runs in its own window keeps the lock until that window
+    // closes: watch the popup, with a slow check as a fallback.
+    const watchPopup = (win) => {
+      if (!session || typeof session !== 'object' || !win) return;
+      const timer = window.setInterval(() => {
+        if (!win.closed) return;
+        window.clearInterval(timer);
+        releaseEaglerLock(session);
+      }, 1500);
+      try { win.addEventListener('pagehide', () => { window.clearInterval(timer); releaseEaglerLock(session); }, { once: true }); } catch {}
+    };
     if (options.runtime === 'window') {
+      if (session && typeof session === 'object') session.kind = 'window';
       // Horizon is a full page that registers the service worker and fetches
       // its wasm through it. A blank window is not controlled by the worker,
       // so open the page itself.
       const horizonUrl = game.file || game.url;
       if (game.id === 'horizon-26-3' || game.id === 'eagler-horizon-26-3' || /\/horizon\/index\.html(?:[?#]|$)/.test(horizonUrl || '')) {
         const win = window.open(horizonUrl, '_blank');
-        if (!win) toast('Popup blocked', 'Allow popups for this site to open Horizon in its own tab.', 'error');
+        if (win) watchPopup(win);
+        else { releaseEaglerLock(session); toast('Popup blocked', 'Allow popups for this site to open Horizon in its own tab.', 'error'); }
         return;
       }
       // A real about:blank window, filled here so the address bar never
       // exposes the build and a cross-origin file still runs.
       const blank = egBlankWindow();
-      if (!blank) { toast('Popup blocked', 'Allow popups for this site to open a build in its own window.', 'error'); return; }
+      if (!blank) { releaseEaglerLock(session); toast('Popup blocked', 'Allow popups for this site to open a build in its own window.', 'error'); return; }
       const blankDoc = egBlankDocument(blank);
       if (!blankDoc) {
         try { blank.close(); } catch {}
+        releaseEaglerLock(session);
         toast('Blank window unavailable', 'The browser opened the window as a separate tab, so the build could not be written into it.', 'error');
         return;
       }
+      watchPopup(blank);
       try {
         blankDoc.documentElement.innerHTML = '<head><meta charset="utf-8"><title></title></head><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0d08;color:#b9c6b0;font:15px system-ui">Loading...</body>';
       } catch {}
@@ -2661,6 +3489,7 @@
       saveStats();
       const failure = '<head><meta charset="utf-8"><title></title></head><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0d08;color:#c9d6c1;font:16px system-ui;text-align:center"><div><p>This build could not be loaded in a blank window.</p><p style="opacity:.7;font-size:14px">Play it in the player instead, or try again.</p></div></body>';
       const giveUp = () => {
+        releaseEaglerLock(session);
         try { egBlankDocument(blank).documentElement.innerHTML = failure; } catch {}
         toast('Could not open window', 'This build could not be loaded in its own window. Try the player runtime.', 'error');
       };
@@ -2700,41 +3529,70 @@
       // and get the headers its threads need.
       if (!window.crossOriginIsolated) {
         const win = window.open(horizonUrl, '_blank');
-        if (!win) toast('Popup blocked', 'Allow popups for this site to open Horizon in its own tab.', 'error');
+        if (win) watchPopup(win);
+        else { releaseEaglerLock(session); toast('Popup blocked', 'Allow popups for this site to open Horizon in its own tab.', 'error'); }
         return;
       }
-      openPlayer(horizonUrl, game);
+      if (session && typeof session === 'object') session.kind = 'player';
+      await openPlayer(horizonUrl, game);
       return;
     }
     if (game.zone === 'LUMIN') return playOnlineGame(game);
+    if (session && typeof session === 'object') session.kind = 'player';
     try {
       // Cached files are keyed by URL, not by the Eaglercraft client id, so
       // id-only lookups re-downloaded a client that was already installed.
       const source = game.rawUrl || game.url || '';
-      // The URL is the cache key; try it before enumerating by id.
-      let installed = source ? await FlashGamesStore.getCachedGame(source).catch(() => null) : null;
-      if (!installed) installed = await FlashGamesStore.getCachedGame(game.id).catch(() => null);
-      if (!installed) {
+      const absSource = source ? absAsset(source) : '';
+      const findRecord = () => state.installed.find((g) =>
+        (absSource && absAsset(g.rawUrl || g.url) === absSource) || String(g.id) === String(game.id)) || null;
+      let cachedRecord = findRecord();
+      // Existence check only: never read the 50-100 MB page on the main thread
+      // just to find out whether it is installed.
+      let cachedOk = cachedRecord
+        ? await FlashGamesStore.hasCached(cachedRecord.rawUrl || cachedRecord.url || source).catch(() => false)
+        : (source ? await FlashGamesStore.hasCached(source).catch(() => false) : false);
+      if (!cachedOk && game.id) cachedOk = await FlashGamesStore.hasCached(game.id).catch(() => false);
+      if (!cachedOk) {
         toast('Preparing game', `Downloading ${game.name} for local playback…`);
         await trackDownload(game, (progress) => FlashGamesStore.install(game, progress));
-        installed = (source ? await FlashGamesStore.getCachedGame(source).catch(() => null) : null)
-          || await FlashGamesStore.getCachedGame(game.id).catch(() => null);
         state.stats.installs += 1;
         saveStats();
         await loadInstalled();
         rerenderRoute();
+        cachedRecord = findRecord();
       }
+      const prep = {};
+      if (options.server) prep.server = options.server;
+      if (Number.isInteger(options.relayIndex)) prep.relayIndex = options.relayIndex;
+      const prepOpts = Object.keys(prep).length ? prep : null;
       // A cached record is keyed by URL and does not carry the manifest's perf
       // profile, so carry it over from the catalogue entry being launched.
-      const target = installed ? { ...installed, perf: game.perf === true } : game;
-      const doc = await FlashGamesStore.prepare(target, options.server ? { server: options.server } : undefined);
-      openPlayer(target.rawUrl || target.url || game.rawUrl || game.url || '', game, doc);
+      const prepMeta = { ...game, perf: game.perf === true };
+      if (cachedRecord?.seVersion) prepMeta.seVersion = cachedRecord.seVersion;
+      const preparedBlob = await FlashGamesStore.prepareBlob(prepMeta, prepOpts || undefined);
+      if (preparedBlob) {
+        state.playerSeVersion = cachedRecord?.seVersion || '';
+        await openPlayer(source || cachedRecord?.rawUrl || cachedRecord?.url || game.rawUrl || game.url || '', game, preparedBlob, prepOpts);
+        return;
+      }
+      // Fallback: read and prepare the cached page on the main thread.
+      let installed = source ? await FlashGamesStore.getCachedGame(source).catch(() => null) : null;
+      if (!installed) installed = await FlashGamesStore.getCachedGame(game.id).catch(() => null);
+      if (!installed) throw new Error('The cached game could not be read.');
+      const target = { ...installed, perf: game.perf === true };
+      const doc = await FlashGamesStore.prepare(target, prepOpts || undefined);
+      state.playerSeVersion = FlashGamesStore.seVersionFor(target.rawUrl || target.url || game.rawUrl || game.url) || target.seVersion || '';
+      await openPlayer(target.rawUrl || target.url || game.rawUrl || game.url || '', game, doc, prepOpts);
     } catch (error) {
+      releaseEaglerLock(session);
       toast('Could not open game', error.message || 'The game could not be downloaded.', 'error');
     }
   }
 
   function closePlayer() {
+    clearPlayerLive();
+    if (eaglerHeld && eaglerHeld.kind === 'player') releaseEaglerLock(eaglerHeld);
     const overlay = $('#playerOverlay'), frame = $('#gameFrame');
     if (state.gameStartedAt) { state.stats.time += Math.max(0, Date.now() - state.gameStartedAt); state.gameStartedAt = 0; saveStats(); }
     if (frame) { frame.removeAttribute('sandbox'); frame.removeAttribute('srcdoc'); frame.src = 'about:blank'; }
@@ -2742,6 +3600,7 @@
     if (overlay) overlay.hidden = true;
     document.body.classList.remove('player-open');
     document.body.classList.remove('eagler-playing');
+    restoreSiteShell();
     // A call keeps running after the game closes; the Social window and the
     // island still carry the hangup control.
     window.FlashSocialWindow?.close?.();
@@ -2751,7 +3610,7 @@
     if (state.reloadTimer) { window.clearTimeout(state.reloadTimer); state.reloadTimer = 0; }
     if (state.objectUrl) { URL.revokeObjectURL(state.objectUrl); state.objectUrl = null; }
     stopLiveAccessWatch();
-    ghEndGame(); state.playerGame = null; state.playerUrl = ''; state.playerBlob = null; state.playerSrc = ''; ghSync();
+    ghEndGame(); state.playerGame = null; state.playerUrl = ''; state.playerBlob = null; state.playerSrc = ''; state.playerPrep = null; state.playerSeVersion = ''; state.playerCanRebuild = false; state.playerReloadSeq += 1; ghSync();
 
   }
 
@@ -3408,7 +4267,7 @@
     const panel = ghPanel();
     const controls = document.querySelector('.player-controls');
     if (btn && controls && btn.parentElement !== controls) controls.insertBefore(btn, controls.querySelector('[data-player-action="close"]'));
-    const available = isUltraUser() && !!(state.playerBlob || state.playerSrc);
+    const available = isUltraUser() && !!(state.playerBlob || state.playerSrc || state.playerGame);
     if (btn) btn.hidden = !available;
     if (!available && panel) {
       panel.hidden = true;
@@ -3430,6 +4289,38 @@
   async function removeGame(game) { confirmDialog('Remove game?', `${game.name} will be removed from your local library.`, async () => { await FlashGamesStore.deleteCachedGame(game.id); const url = game.rawUrl || game.url; if (url && url !== game.id) await FlashGamesStore.deleteCachedGame(url); await loadInstalled(); toast('Removed', `${game.name} was removed from your library.`, 'success'); rerenderRoute(); refreshPackDetail(); }, true); }
   function toggleFavourite(game) { const enabled = !state.favourites.has(game.id); FlashGamesStore.setFavourite(game.id, enabled); state.favourites = FlashGamesStore.getFavourites(); toast(enabled ? 'Added to favorites' : 'Removed from favorites', game.name, 'success'); rerenderRoute(); }
 
+  let authWired = false;
+  let authUnsub = null;
+  let authFirstDone = false;
+  let authFirstResolve = null;
+  let authFirst = new Promise((resolve) => { authFirstResolve = resolve; });
+
+  function isAdminUser(user, profile = {}) {
+    const role = String(profile?.role || profile?.accountRole || '').toLowerCase();
+    const email = String(user?.email || '').toLowerCase();
+    return role === 'admin' || role === 'owner' || role.includes('admin') || role.includes('owner') || /admin|owner|itsmeh1/.test(email);
+  }
+
+  function wireAuth() {
+    const auth = window.__flashFirebase?.auth;
+    if (!auth || authWired) return;
+    authWired = true;
+    const unsub = auth.onAuthStateChanged(async (user) => {
+      try { await loadUserProfile(user); }
+      finally {
+        if (!authFirstDone) { authFirstDone = true; authFirstResolve?.(true); }
+      }
+    });
+    if (typeof unsub === 'function') authUnsub = unsub;
+  }
+
+  async function waitForAuth(maxMs = 2500) {
+    try { await ensureFirebase(); } catch {}
+    wireAuth();
+    if (authFirstDone) return;
+    await Promise.race([authFirst, new Promise((resolve) => setTimeout(resolve, maxMs))]);
+  }
+
   async function loadUserProfile(user) {
     state.user = user || null; state.profile = {}; state.socialProfile = {}; const db = window.__flashFirebase?.db;
     if (user && db) {
@@ -3442,7 +4333,11 @@
     else await enforceMaintenance();
     watchLiveAccess(user);
   }
-  function updateAdminVisibility() { const allowed = window.FlashAdmin?.isAdmin(state.user, state.profile) === true; $('#adminNav')?.classList.toggle('hidden', !allowed); if (!allowed && state.route === 'admin') setRoute('home'); }
+  function updateAdminVisibility() {
+    const allowed = isAdminUser(state.user, state.profile);
+    $('#adminNav')?.classList.toggle('hidden', !allowed);
+    if (!allowed && state.route === 'admin' && mountedRoute === 'admin') setRoute('home');
+  }
   const ANNOUNCE_KEY = 'flashgames.announce.dismissed';
   function dismissedAnnouncements() {
     try { const v = JSON.parse(localStorage.getItem(ANNOUNCE_KEY) || '[]'); return new Set(Array.isArray(v) ? v.map(String) : []); } catch { return new Set(); }
@@ -3636,7 +4531,7 @@
     refreshIcons(main);
   }
   async function enforceExclusions() {
-    if (!state.user || window.FlashAdmin?.isAdmin(state.user, state.profile)) return false;
+    if (!state.user || isAdminUser(state.user, state.profile)) return false;
     const p = state.profile || {};
     let kickSeen = 0;
     try { kickSeen = Number(localStorage.getItem('flashgames.kick.seen') || 0); } catch {}
@@ -3704,8 +4599,8 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkLiveAccess(); });
 
   async function enforceMaintenance() {
-    if (!state.user || window.FlashAdmin?.isAdmin(state.user, state.profile)) return;
-    const maintenance = await window.FlashAdmin?.readMaintenance(); if (!maintenance?.enabled) return; const main = $('#app'); if (!main) return;
+    if (!state.user || isAdminUser(state.user, state.profile)) return;
+    const maintenance = await window.FlashData?.readMaintenance?.(); if (!maintenance?.enabled) return; const main = $('#app'); if (!main) return;
     const shutdown = String(maintenance.mode || 'maintenance') === 'shutdown';
     main.innerHTML = shutdown
       ? `<section class="maintenance glass shutdown"><div class="maintenance-icon">${icon('power')}</div><h1>Flash Games has been shut down.</h1><p>${esc(maintenance.message || 'The service is temporarily offline. Check back later.')}</p><button class="btn" id="maintenanceRefresh">${icon('power')} Try to power on</button></section>`
@@ -3727,9 +4622,32 @@
     const close = event.target.closest('[data-close]'); if (close) { closePanel(close.dataset.close); return; }
     if (event.target.closest('#openSearch')) { openSearch(); return; }
     if (event.target.closest('#openProfile') || event.target.closest('#mobileProfile')) { setRoute('profile'); return; }
-    if (event.target.closest('.open-modmail, [data-open-modmail]')) { window.FlashSocial?.openModmail?.(); return; }
+    if (event.target.closest('.open-modmail, [data-open-modmail]')) {
+      (async () => {
+        try {
+          const firebase = await ensureFirebase();
+          if (!firebase?.auth?.currentUser) {
+            toast('Sign in to message the moderators', 'Open Profile and sign in first.', 'info');
+            setRoute('profile');
+            return;
+          }
+          const social = await ensureFeature('social');
+          const releaseModalSocial = () => {
+            if (state.route === 'social') return;
+            try { window.FlashSocial?.unmount?.(); } catch {}
+            unloadFeature('social');
+            unloadFirebaseIfIdle();
+            unloadAuthIfIdle();
+          };
+          social?.openModmail?.(releaseModalSocial);
+          // If the modal could not open (no database, etc.), release right away.
+          if (!document.getElementById('modmailBackdrop')) releaseModalSocial();
+        } catch {}
+      })();
+      return;
+    }
     if (event.target.closest('.open-legal, [data-open-legal]')) { openLegal(); return; }
-    if (event.target.closest('.open-diagnostics, #openDiagnostics')) { window.FlashExtras?.openDiagnostics?.(); return; }
+    if (event.target.closest('.open-diagnostics, #openDiagnostics')) { ensureFeature('extras').then((extras) => extras?.openDiagnostics?.()).catch(() => {}); return; }
     if (event.target.closest('#closePlayer')) { closePlayer(); return; }
     const category = event.target.closest('[data-category]'); if (category) { state.category = category.dataset.category; renderStore(); return; }
     const packAction = event.target.closest('[data-pack-action]'); if (packAction) { const packCard = packAction.closest('[data-pack-id]'); if (packCard && packCard.dataset.packId) { if (packAction.dataset.packAction === 'view') openPackDetail(packCard.dataset.packId); else installPackFlow(packCard.dataset.packId); } return; }
@@ -4348,7 +5266,12 @@
       if (!w) return;
       e.preventDefault();
       e.stopPropagation();
-      if (w.type === 'confer') { try { window.FlashSocialWindow?.open?.() || window.FlashConfer?.open?.(); } catch {} return; }
+      if (w.type === 'confer') {
+        const openConfer = () => { try { window.FlashSocialWindow?.open?.() || window.FlashConfer?.open?.(); } catch {} };
+        if (window.FlashSocial) openConfer();
+        else ensureExtras().then(() => ensureSocial()).then(openConfer).catch(() => {});
+        return;
+      }
       if (w.type === 'stopwatch') {
         if (gmStopwatch.on) { gmStopwatch.acc += Date.now() - gmStopwatch.t0; gmStopwatch.on = false; }
         else { gmStopwatch.t0 = Date.now(); gmStopwatch.on = true; }
@@ -4911,7 +5834,7 @@
     bd.querySelector('[data-gmn-later]')?.addEventListener('click', () => { stay(); closeN(); });
     bd.querySelector('[data-gmn-go]')?.addEventListener('click', () => { stay(); closeN(); gmOpenSettingsHighlight(); });
   }
-  setTimeout(noticeGameMode, 3400);
+  if (gmGet('setup', '') !== '1' && gmGet('notice', '') !== '0') setTimeout(noticeGameMode, 3400);
 
   window.GameMode = {
     toggle: gmToggle,
@@ -4928,7 +5851,7 @@
       const currentVersion = state.updates?.version || '0.0.0';
       const latestArticle = state.articles?.[0]?.id || '';
 
-      if (currentVersion !== lastSeenUpdate) {
+      if (currentVersion !== '0.0.0' && currentVersion !== lastSeenUpdate) {
         // Mark the release seen only after the note has had a chance to show.
         // A forced update reloads the page moments after this runs, and
         // setting the key first would swallow the note for good.
@@ -5320,9 +6243,14 @@
     if (registration.waiting) consider(registration.waiting);
     registration.addEventListener('updatefound', () => consider(registration.installing));
 
-    const check = () => { registration.update().catch(() => {}); };
-    setTimeout(check, 3500);
-    setInterval(check, 5 * 60 * 1000);
+    const check = () => {
+      if (document.hidden || navigator.onLine === false) return;
+      registration.update().catch(() => {});
+    };
+    // One idle check instead of a permanent interval. Returning to the tab
+    // checks again, and the browser checks on navigation as usual.
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(check, { timeout: 8000 });
+    else setTimeout(check, 5000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   }
 
@@ -5733,7 +6661,7 @@
     const dlDock = document.createElement('div');
     dlDock.id = 'dlDock'; dlDock.className = 'dl-dock'; dlDock.hidden = true;
     document.body.appendChild(dlDock);
-    document.addEventListener('click', handleClick); document.addEventListener('keydown', handleGlobalKeys); window.addEventListener('hashchange', () => setRoute(location.hash.replace('#', '') || 'home')); window.addEventListener('scroll', syncNavCondense, { passive: true }); window.addEventListener('resize', () => requestAnimationFrame(syncNavCondense), { passive: true }); window.addEventListener('flashgames:library-changed', async () => { await loadInstalled(); rerenderRoute(); renderProfile(); });
+    document.addEventListener('click', handleClick); document.addEventListener('keydown', handleGlobalKeys); window.addEventListener('hashchange', () => setRoute(location.hash.replace('#', '') || 'home')); window.addEventListener('pagehide', (event) => { if (!event.persisted) { clearPlayerLive(); releaseEaglerLock(); } }); window.addEventListener('scroll', syncNavCondense, { passive: true }); window.addEventListener('resize', () => requestAnimationFrame(syncNavCondense), { passive: true }); window.addEventListener('flashgames:library-changed', async () => { await loadInstalled(); rerenderRoute(); renderProfile(); });
     // Initialize mermaid early so it's ready when articles render
     if (window.mermaid) {
       mermaid.initialize({ startOnLoad: false, theme: 'dark', themeVariables: { primaryColor: '#ff5c35', primaryTextColor: '#fff', primaryBorderColor: '#ff5c35', lineColor: '#9aa1b2', secondaryColor: '#1a1a2e', tertiaryColor: '#2a2a3e' }, suppressErrors: true, logLevel: 'error' });
@@ -5744,7 +6672,9 @@
       const games = Array.isArray(event.detail?.games) ? event.detail.games : null;
       if (!games || !games.length || games.length === state.games.length) return;
       state.games = games;
-      if (state.route === 'games') paintView(renderGames); else rerenderRoute();
+      if (state.route === 'games' && mountedRoute === 'games') paintView(renderGames);
+      else if (mountedRoute === state.route) rerenderRoute();
+      if (!$('#searchBackdrop')?.hidden) renderSearchResults();
     });
     // Cloud titles open inside the player, so they are plays like any other.
     window.addEventListener('flashgames:cloud-open', () => {
@@ -5753,12 +6683,38 @@
       if (!state.gameStartedAt) state.gameStartedAt = Date.now();
       saveStats();
     });
-    handleSettings(); handleSearch(); bindProfileEditor(); applyPreferences(); refreshIcons();
-    window.FlashSocial?.init?.();
+    handleSettings(); handleSearch(); applyPreferences(); refreshIcons();
+    window.addEventListener('flashgames:firebase-ready', () => {
+      wireAuth();
+      FlashData.loadAnnouncements().then((list) => { state.announcements = Array.isArray(list) ? list : []; renderAnnouncement(); }).catch(() => {});
+    }, { once: true });
+    if (window.__flashFirebase?.auth) wireAuth();
     initUpdateFlow();
     renderMermaid();
-    setTimeout(noticeOptimizer, 2400);
-    setTimeout(() => openShellTour(false), 1500);
+    try {
+      if (localStorage.getItem('flashgames.optimizer.done') !== '1' && localStorage.getItem('flashgames.optimizer.notice') !== '0') setTimeout(noticeOptimizer, 2400);
+      if (localStorage.getItem('flashgames.design') === 'flash' && !shellTourSeen()) setTimeout(() => openShellTour(false), 1500);
+    } catch {}
+    // The tab ended last time with a game open, usually on the browser's
+    // crash page ("Aw, Snap!"). Name the likely cause before the staff
+    // announcement takes the island queue.
+    const crashedPlayer = takePlayerCrash();
+    if (crashedPlayer) setTimeout(() => {
+      // A note card, not a one-line toast: the explanation and the settings
+      // fix do not fit in the island's preview line.
+      window.FlashIsland?.notify({
+        id: 'player-crash',
+        title: 'The game tab crashed',
+        caption: `${crashedPlayer.name} · session ended`,
+        markdown: 'If you saw "Aw, Snap!", the tab usually ran out of memory. '
+          + (crashedPlayer.eagler
+            ? 'Set **Render Distance** to 4-6 and close other tabs before you join again.'
+            : 'Close other tabs before you try again.'),
+        icon: 'circle-alert',
+        tone: 'bad',
+        timeout: 16000
+      });
+    }, 400);
     // The first seconds belong to the terms gate, the tour and announcements.
     // Retry until the question is settled, so a busy start never hides it.
     let cloakTries = 0;
@@ -5766,17 +6722,24 @@
       if (noticeCloak() || ++cloakTries > 30) return;
       setTimeout(cloakTick, 15000);
     };
-    setTimeout(cloakTick, 12000);
-    ensureEaglerClients().catch(() => {});
+    let cloakAutoWanted = true;
+    try { cloakAutoWanted = localStorage.getItem('flashgames.cloak.auto') !== '0'; } catch {}
+    if (cloakAutoWanted) setTimeout(cloakTick, 12000);
     try {
+      // Startup does local work only: installed-library index and the saved
+      // catalogue/manifest. Network listings, Eaglercraft clients, updates,
+      // Firebase, account tools and every optional page wait for their route.
       await loadInstalled(); state.favourites = FlashGamesStore.getFavourites();
-      const [catalogue, updates] = await Promise.all([FlashData.loadGames(), FlashData.loadUpdates()]); state.games = catalogue.games || []; state.updates = updates; state.articles = updates.articles || [];
+      try {
+        const local = await FlashData.cachedGames?.();
+        state.games = Array.isArray(local?.games) ? local.games : [];
+      } catch {}
+      if (!state.games.length) { try { state.games = await FlashData.localGames(); } catch {} }
       renderProfile(); renderNotifications(); updateAdminVisibility(); setRoute(state.route);
-      checkStartupNotifications();
-      FlashData.loadAnnouncements().then((list) => { state.announcements = Array.isArray(list) ? list : []; renderAnnouncement(); }).catch(() => {});
-      const auth = window.__flashFirebase?.auth; if (auth) auth.onAuthStateChanged((user) => loadUserProfile(user));
-      if (state.games.length === 0) toast('Game catalogue unavailable', 'GitHub could not be reached. Existing installed games are still available.', 'error');
-      if (state.games.length >= 300) toast('Catalogue ready', `${state.games.length.toLocaleString()} games are available.`, 'success');
+      scheduleLucide();
+      const warmNextPages = () => { prefetchFeature('plus'); prefetchFeature('auth'); prefetchFeature('extras'); };
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(warmNextPages, { timeout: 3500 });
+      else setTimeout(warmNextPages, 1600);
     } catch (error) { console.error('Flash Games initialization failed:', error); toast('Startup error', error.message || 'Flash Games could not finish loading.', 'error'); renderHome(); }
   }
 

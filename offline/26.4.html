@@ -793,7 +793,8 @@ Z12aSGrXHoYwXux247w3UelvBftWMZo0Wlbr3iVBUh8E3CfkL+41ZHFc3Qbaqn8YqSFHaWIH21A2KQEL
 			// Local diagnostic A/B controls.
 			(function () {
 				var params = new URLSearchParams(window.location.search);
-				window.__eaglerChunkUnloadHardCap = params.get("chunkunload") === "capped";
+				var cuMode = params.get("chunkunload");
+				window.__eaglerChunkUnloadHardCap = cuMode ? cuMode === "capped" : true;
 			})();
 			// Crash recovery.
 			(function () {
@@ -1043,6 +1044,9 @@ Z12aSGrXHoYwXux247w3UelvBftWMZo0Wlbr3iVBUh8E3CfkL+41ZHFc3Qbaqn8YqSFHaWIH21A2KQEL
 					// Adaptive mesh workers, mesh module compiled at the title screen,
 					// the device's own pixel ratio, the full client.
 					"desktop": { mobile: false, lite: false, meshWorkers: -1, prewarmServerWasm: false, maxPixelRatio: 0 },
+					// Flash Games runs the client inside the site tab: one mesh worker and
+					// a capped pixel ratio keep that tab's memory well below the desktop default.
+					"desktop-embed": { mobile: false, lite: false, meshWorkers: 1, prewarmServerWasm: false, maxPixelRatio: 1.5 },
 					// A computer with 4 GB or less: one mesh worker, the server module compiles
 					// when Singleplayer opens, a pixel ratio of 1, the lite client.
 					"desktop-low": { mobile: false, lite: true, meshWorkers: 1, prewarmServerWasm: false, maxPixelRatio: 1 },
@@ -1052,7 +1056,7 @@ Z12aSGrXHoYwXux247w3UelvBftWMZo0Wlbr3iVBUh8E3CfkL+41ZHFc3Qbaqn8YqSFHaWIH21A2KQEL
 					"mobile-low": { mobile: true, lite: true, meshWorkers: 0, prewarmServerWasm: false, maxPixelRatio: 1 }
 				};
 				// The profile to use after the OS ended a session that ran with this one.
-				var STEP_DOWN = { "mobile": "mobile-low", "desktop": "desktop-low" };
+				var STEP_DOWN = { "mobile": "mobile-low", "desktop": "desktop-low", "desktop-embed": "desktop-low" };
 				// Whether this deployment ships classes-lite.wasm (set by deploy_wasm_web.sh).
 				var LITE_CLIENT_AVAILABLE = false;
 				var JSPI_CLIENT_AVAILABLE = false;
@@ -1116,6 +1120,10 @@ Z12aSGrXHoYwXux247w3UelvBftWMZo0Wlbr3iVBUh8E3CfkL+41ZHFc3Qbaqn8YqSFHaWIH21A2KQEL
 				if (forced) {
 					id = forcedMatch[1];
 					reasons = ["forced by ?device=" + id];
+				}
+				if (!forced && window.__flashMemorySaver === true && id === "desktop") {
+					id = "desktop-embed";
+					reasons.push("Flash Games memory saver");
 				}
 
 				var journal = window.__eaglerCrashJournal;
@@ -1296,7 +1304,10 @@ Z12aSGrXHoYwXux247w3UelvBftWMZo0Wlbr3iVBUh8E3CfkL+41ZHFc3Qbaqn8YqSFHaWIH21A2KQEL
 		function chooseMeshWorkerCount() {
 			var match = /[?&]meshworkers=([1-4])(?:&|$)/.exec(window.location.search);
 			if (match) return Number(match[1]);
-			return -1;
+			// Each mesh worker has its own Wasm-GC Java heap. Extra workers
+			// multiply memory use, so run one at most (none on a 4 GB device).
+			var mem = Number((window.navigator && window.navigator.deviceMemory) || 0);
+			return mem > 0 && mem <= 4 ? 0 : 1;
 		}
 		// The hosted release may point this at a signed bundle on a separate
 		// large-file origin. An empty value keeps the preview download disabled.
@@ -1326,6 +1337,7 @@ Z12aSGrXHoYwXux247w3UelvBftWMZo0Wlbr3iVBUh8E3CfkL+41ZHFc3Qbaqn8YqSFHaWIH21A2KQEL
 				serverWorker: window.location.search.indexOf("singlethread") < 0,
 				meshWorkers: window.location.search.indexOf("singlethread") < 0
 					&& window.location.search.indexOf("nomesh") < 0
+					&& chooseMeshWorkerCount() !== 0
 					&& !(window.__eaglerDeviceProfile && window.__eaglerDeviceProfile.meshWorkers === 0),
 				meshWorkerVerify: false,
 				perfDebug: window.__eaglerPerfEnabled,

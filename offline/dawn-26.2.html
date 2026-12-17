@@ -560,7 +560,8 @@ O8vbCfMNb1sBfdC5DIbZmeAbo1bJxmR1Hd7kkM/OBjUIa0piKABY/B9v2S/oDgJiAafhXQpnB+Oh6p4m
 			// Local diagnostic A/B controls.
 			(function () {
 				var params = new URLSearchParams(window.location.search);
-				window.__eaglerChunkUnloadHardCap = params.get("chunkunload") === "capped";
+				var cuMode = params.get("chunkunload");
+				window.__eaglerChunkUnloadHardCap = cuMode ? cuMode === "capped" : true;
 			})();
 			// Crash recovery.
 			(function () {
@@ -857,7 +858,10 @@ O8vbCfMNb1sBfdC5DIbZmeAbo1bJxmR1Hd7kkM/OBjUIa0piKABY/B9v2S/oDgJiAafhXQpnB+Oh6p4m
 		function chooseMeshWorkerCount() {
 			var match = /[?&]meshworkers=([1-4])(?:&|$)/.exec(window.location.search);
 			if (match) return Number(match[1]);
-			return -1;
+			// Each mesh worker has its own Wasm-GC Java heap. Extra workers
+			// multiply memory use, so run one at most (none on a 4 GB device).
+			var mem = Number((window.navigator && window.navigator.deviceMemory) || 0);
+			return mem > 0 && mem <= 4 ? 0 : 1;
 		}
 		// The hosted release may point this at a signed bundle on a separate
 		// large-file origin. An empty value keeps the preview download disabled.
@@ -883,7 +887,8 @@ O8vbCfMNb1sBfdC5DIbZmeAbo1bJxmR1Hd7kkM/OBjUIa0piKABY/B9v2S/oDgJiAafhXQpnB+Oh6p4m
 			singleThreadMode: true,
 				serverWorker: window.location.search.indexOf("singlethread") < 0,
 				meshWorkers: window.location.search.indexOf("singlethread") < 0
-					&& window.location.search.indexOf("nomesh") < 0,
+					&& window.location.search.indexOf("nomesh") < 0
+					&& chooseMeshWorkerCount() !== 0,
 				meshWorkerVerify: false,
 				perfDebug: window.__eaglerPerfEnabled,
 				chunkUnloadHardCap: window.__eaglerChunkUnloadHardCap,

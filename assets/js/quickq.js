@@ -3936,15 +3936,31 @@
     if (input) input.value = '';
   }
 
+  let uiAbort = null;
   function bind() {
     const view = document.getElementById('quickqView');
     if (!view) return;
-    view.addEventListener('click', handleGameClick);
-    view.addEventListener('change', handleChange);
-    view.addEventListener('input', handleInput);
-    view.addEventListener('submit', handleSubmit);
+    try { uiAbort?.abort(); } catch {}
+    uiAbort = new AbortController();
+    const opts = { signal: uiAbort.signal };
+    view.addEventListener('click', handleGameClick, opts);
+    view.addEventListener('change', handleChange, opts);
+    view.addEventListener('input', handleInput, opts);
+    view.addEventListener('submit', handleSubmit, opts);
+  }
+
+  // Leaving the QuickQ page closes any room, peer connection and microphone
+  // first, then drops this page's DOM listeners and markup. The script itself
+  // is removed by the app, so a fresh copy loads next time it is requested.
+  function unmount() {
+    try { destroyPeer(); } catch {}
+    if (S.botTimer) { clearTimeout(S.botTimer); S.botTimer = 0; }
+    try { uiAbort?.abort(); } catch {}
+    uiAbort = null;
+    const view = document.getElementById('quickqView');
+    if (view) view.innerHTML = '';
   }
 
   bind();
-  window.QuickQ = { render, engines: GAMES, state: () => S };
+  window.QuickQ = { render, engines: GAMES, state: () => S, unmount };
 })();

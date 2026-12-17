@@ -201,6 +201,9 @@
     if (S.threadUnsub) { try { S.threadUnsub(); } catch {} S.threadUnsub = null; }
     if (S.modUnsub) { try { S.modUnsub(); } catch {} S.modUnsub = null; }
     if (S.modAdminUnsub) { try { S.modAdminUnsub(); } catch {} S.modAdminUnsub = null; }
+    if (S.presenceTimer) { clearInterval(S.presenceTimer); S.presenceTimer = null; }
+    if (S.peerWarmTimer) { clearTimeout(S.peerWarmTimer); S.peerWarmTimer = null; }
+    if (S.retentionTimer) { clearTimeout(S.retentionTimer); S.retentionTimer = null; }
   }
 
   function pane(name) { return $(`#socialView [data-social-pane="${name}"]`); }
@@ -675,6 +678,44 @@
     S.peerRetryAt = 0;
   }
 
+  // PeerJS is only needed for calls and chat rooms, so the page loads it the
+  // first time a call starts (or in the background after sign-in) instead of
+  // blocking the first screen on a remote script.
+  let peerLibPromise = null;
+  function loadPeerLibrary() {
+    if (window.Peer) return Promise.resolve(window.Peer);
+    if (peerLibPromise) return peerLibPromise;
+    peerLibPromise = (async () => {
+      const sources = [
+        'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js',
+        'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js'
+      ];
+      for (const src of sources) {
+        try {
+          await new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = src;
+            script.async = true;
+            let timer = 0;
+            const finish = (error) => {
+              clearTimeout(timer);
+              script.onload = script.onerror = null;
+              if (error) { try { script.remove(); } catch {} reject(error); }
+              else resolve();
+            };
+            script.onload = () => finish();
+            script.onerror = () => finish(new Error('script load failed'));
+            timer = setTimeout(() => finish(new Error('script load timed out')), 8000);
+            document.head.appendChild(script);
+          });
+          if (window.Peer) return window.Peer;
+        } catch {}
+      }
+      throw new Error('PeerJS could not be loaded');
+    })().catch((error) => { peerLibPromise = null; throw error; });
+    return peerLibPromise;
+  }
+
   function ensurePeer() {
     if (S.peer && !S.peer.destroyed) return S.peer;
     if (S.peer?.destroyed) S.peer = null;
@@ -740,6 +781,7 @@
   }
 
   async function waitForPeer(timeout = PEER_WAIT_MS) {
+    if (!window.Peer) await loadPeerLibrary().catch(() => null);
     if (!window.Peer) {
       if (!S.peerMissing) {
         S.peerMissing = true;
@@ -1410,7 +1452,7 @@
     }, () => {}));
   }
 
-  function openModmailModal() {
+  function openModmailModal(onClose) {
     const user = auth()?.currentUser;
     if (!user) {
       window.FlashUI?.toast?.('Sign in to message the moderators', 'Open Profile and sign in first.', 'info');
@@ -1459,6 +1501,7 @@
       try { unsub?.(); } catch {}
       document.removeEventListener('keydown', onKey, true);
       wrap.remove();
+      try { onClose?.(); } catch {}
     };
     const onKey = (event) => { if (event.key === 'Escape') { event.preventDefault(); close(); } };
     document.addEventListener('keydown', onKey, true);
@@ -2044,6 +2087,9 @@
     if (!target) return;
     if (target.dataset.shell === '3' && target.querySelector('[data-social-pane]')) return;
     target.dataset.shell = '3';
+    try { S.uiAbort?.abort(); } catch {}
+    S.uiAbort = new AbortController();
+    const uiOpts = { signal: S.uiAbort.signal };
     S.railHtml = '';
     S.messagesHtml = '';
     S.paneDirty = new Set(['messages', 'friends', 'modmail']);
@@ -2101,7 +2147,7 @@
       }
       const group = event.target.closest('[data-social-action="new-group"]');
       if (group) { newGroup(); return; }
-    });
+    }, uiOpts);
   }
 
   function gateHtml() {
@@ -2124,14 +2170,20 @@
     await ensureProfile(user);
     // Warm the signalling socket in the background so the first call does not
     // spend its ring-up time waiting for PeerJS.
-    setTimeout(() => { if (!S.call) ensurePeer(); }, 900);
+    if (S.peerWarmTimer) clearTimeout(S.peerWarmTimer);
+    S.peerWarmTimer = setTimeout(() => {
+      S.peerWarmTimer = null;
+      if (S.call) return;
+      loadPeerLibrary().then(() => { if (!S.call) ensurePeer(); }).catch(() => {});
+    }, 900);
     watchFriends();
     watchThreads();
     watchRings();
     watchModmail();
     heartbeat();
-    S.presenceTimer = S.presenceTimer || setInterval(() => { heartbeat(); if (S.tab === 'friends') loadPresence().then(paintFriends); }, 60000);
-    setTimeout(() => runRetention().catch(() => {}), 6000);
+    if (!S.presenceTimer) S.presenceTimer = setInterval(() => { heartbeat(); if (S.tab === 'friends') loadPresence().then(paintFriends); }, 60000);
+    if (S.retentionTimer) clearTimeout(S.retentionTimer);
+    S.retentionTimer = setTimeout(() => { S.retentionTimer = null; runRetention().catch(() => {}); }, 6000);
   }
 
   function mount(root) {
@@ -2157,11 +2209,12 @@
   /* ───────────────────────── boot ───────────────────────── */
 
   let authBound = false;
+  let authUnsub = null;
   function bindAuth() {
     const a = auth();
     if (!a || authBound) return;
     authBound = true;
-    a.onAuthStateChanged(async (user) => {
+    const unsub = a.onAuthStateChanged(async (user) => {
       if (!user) {
         clearListeners();
         if (S.call) endLocalCall();
@@ -2182,6 +2235,50 @@
       if ($('#socialView')) mount();
       else bootForUser(user);
     });
+    if (typeof unsub === 'function') authUnsub = unsub;
+  }
+
+  // Leaving the Social page closes every live listener, timer, call track and
+  // PeerJS socket, clears the view markup, and detaches the module so the next
+  // visit starts clean. The app removes the script tag and global after this.
+  function unmount() {
+    try { clearListeners(); } catch {}
+    try {
+      if (S.call) leaveCall();
+      else endLocalCall();
+    } catch {}
+    try { dropPeer(); } catch {}
+    try { S.uiAbort?.abort(); } catch {}
+    S.uiAbort = null;
+    S.ringing = '';
+    S.ringingData = null;
+    announceCallState();
+    window.FlashIsland?.endCall?.();
+    try { document.querySelector('#modmailBackdrop [data-modmail-close]')?.click(); } catch {}
+    document.getElementById('modmailBackdrop')?.remove();
+    document.querySelectorAll('audio[id^="call-audio-"]').forEach((audio) => {
+      try { audio.pause(); audio.srcObject = null; audio.src = ''; audio.remove(); } catch {}
+    });
+    if (authUnsub) { try { authUnsub(); } catch {} authUnsub = null; }
+    authBound = false;
+    S.mounted = false;
+    S.user = null;
+    S.threads = [];
+    S.friends = [];
+    S.requests = [];
+    S.threadId = '';
+    S.messages = [];
+    S.profiles.clear();
+    S.presence.clear();
+    S.threadsBooted = false;
+    S.modBooted = false;
+    S.messagesHtml = '';
+    S.railHtml = '';
+    S.call = null;
+    S.calls.clear();
+    S.remoteStreams.clear();
+    const view = document.getElementById('socialView');
+    if (view) { view.innerHTML = ''; delete view.dataset.shell; }
   }
 
   if (document.readyState === 'loading') {
@@ -2193,6 +2290,7 @@
 
   window.FlashSocial = Object.freeze({
     mount,
+    unmount,
     init: () => { bindAuth(); if (auth()?.currentUser) mount(); },
     refreshProfile,
     openThread,

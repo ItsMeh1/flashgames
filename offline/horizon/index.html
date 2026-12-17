@@ -13,10 +13,17 @@
     pointer-events: none; white-space: pre-line;
   }
   #status:empty { display: none; }
+  #notice {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    padding: 10px 16px; background: rgba(97, 63, 0, .94); color: #ffe9b8;
+    font: 13px/1.45 system-ui, sans-serif; text-align: center;
+  }
+  #notice[hidden] { display: none; }
 </style>
 </head>
 <body>
 <div id="status">Starting…</div>
+<div id="notice" hidden></div>
 <script>
   // The 68 MB WebAssembly is stored gzipped and served by the app's service
   // worker, which adds the encoding header. That worker also sends the

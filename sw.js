@@ -3,13 +3,15 @@
  * real download progress to open pages, takes over, and reports ready so the
  * app can show its forced update screen and reload. */
 const RELEASE = { version: '5.5.5', build: '1' };
-const CACHE_NAME = 'flashgames-v89';
+const CACHE_NAME = 'flashgames-v95';
+// Only the startup shell is installed up front. Every optional page, feature
+// script, stylesheet and data file is cached by the runtime handler the first
+// time that route asks for it.
 const APP_SHELL = [
-  './', './index.html', './assets/css/styles.css', './assets/css/quickq.css', './assets/css/chat.css', './assets/css/shell.css', './assets/css/experience.css',
-  './assets/js/eagler-gpu.js', './assets/js/core.js', './assets/js/app.js', './assets/js/admin.js', './assets/js/auth.js', './assets/js/extras.js', './assets/js/quickq.js', './assets/js/social.js', './assets/js/island.js', './assets/js/heavy-core.js', './assets/js/heavy-worker.js',
-  './assets/vendor/lucide.min.js',
-  './assets/data/legal.json', './manifest.json', './assets/data/update.json', './assets/data/offline.json',
-  './eagler/clients.json',
+  './', './index.html',
+  './assets/css/styles.css', './assets/css/shell.css', './assets/css/experience.css',
+  './assets/js/eagler-gpu.js', './assets/js/heavy-core.js', './assets/js/core.js', './assets/js/island.js', './assets/js/app.js',
+  './assets/data/legal.json', './manifest.json', './assets/data/offline.json',
   './offline/logo.png'
 ];
 
@@ -41,21 +43,39 @@ async function broadcast(message) {
   } catch (_) {}
 }
 
+// One open promise per cache: every intercepted request used to reopen the
+// same cache, which added work to every script and image on the page.
+const openCaches = new Map();
+function cacheFor(name) {
+  let pending = openCaches.get(name);
+  if (!pending) {
+    pending = caches.open(name).catch((error) => { openCaches.delete(name); throw error; });
+    openCaches.set(name, pending);
+  }
+  return pending;
+}
+
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
-    const c = await caches.open(CACHE_NAME);
-    let done = 0;
-    await broadcast({ type: 'FLASH_UPDATE_PROGRESS', pct: 1, total: APP_SHELL.length });
-    // Sequential so the percentage means something on a slow connection.
-    for (const asset of APP_SHELL) {
-      try {
-        const url = new URL(asset, self.registration.scope).href;
-        const res = await fetch(url, { cache: 'no-store' });
-        if (res.ok) await c.put(url, res.clone());
-      } catch (_) {}
-      done += 1;
-      await broadcast({ type: 'FLASH_UPDATE_PROGRESS', pct: Math.round((done / APP_SHELL.length) * 100), done, total: APP_SHELL.length });
-    }
+    const c = await cacheFor(CACHE_NAME);
+    const total = APP_SHELL.length;
+    let next = 0, done = 0;
+    await broadcast({ type: 'FLASH_UPDATE_PROGRESS', pct: 1, total });
+    // Fetch a few shell files at once: one after another made a first visit
+    // wait on the sum of every request. Progress still reports each finish.
+    const lane = async () => {
+      while (next < total) {
+        const asset = APP_SHELL[next++];
+        try {
+          const url = new URL(asset, self.registration.scope).href;
+          const res = await fetch(url, { cache: 'no-store' });
+          if (res.ok) await c.put(url, res.clone());
+        } catch (_) {}
+        done += 1;
+        await broadcast({ type: 'FLASH_UPDATE_PROGRESS', pct: Math.round((done / total) * 100), done, total });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, total) }, lane));
     await broadcast({ type: 'FLASH_UPDATE_INSTALLED', version: RELEASE.version, build: RELEASE.build });
     await self.skipWaiting();
   })());
@@ -80,7 +100,7 @@ self.addEventListener('message', (e) => {
   if (data.type !== 'FLASHGAMES_CACHE_SYNC') return;
   const assets = Array.isArray(data.assets) ? data.assets : APP_SHELL;
   e.waitUntil((async () => {
-    const c = await caches.open(CACHE_NAME);
+    const c = await cacheFor(CACHE_NAME);
     await Promise.allSettled(assets.map(async (a) => {
       try {
         const u = new URL(a, self.registration.scope).href;
@@ -112,6 +132,24 @@ const HORIZON_WASM = /\/offline\/horizon\/pkg\/horizon-client_bg\.wasm$/;
 // Only the big, content-hashed payload. The page, build.json and main.js
 // keep the normal rules, so a rebuild is picked up and the page is isolated.
 const HORIZON_PATH = /\/offline\/horizon\/(?:pkg|fs)\//;
+// The page's own scripts: worker.js (the game's threads).
+const HORIZON_SCRIPT = /\/offline\/horizon\/[^/]+\.js$/;
+// A dedicated worker script is a nested resource: Chrome checks its response
+// for the document's COEP. A response this worker rebuilds carries no header
+// of its own, so the check fails (coep-frame-resource-needs-coep-header) and
+// the game's threads never start. The page is isolated as credentialless.
+const HORIZON_ISO = {
+  'Cross-Origin-Embedder-Policy': 'credentialless',
+  'Cross-Origin-Resource-Policy': 'same-origin'
+};
+function horizonIsolated(res) {
+  if (!res || res.status === 0) return res;
+  try {
+    const headers = new Headers(res.headers);
+    for (const name of Object.keys(HORIZON_ISO)) headers.set(name, HORIZON_ISO[name]);
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  } catch (_) { return res; }
+}
 
 const BEDROCK_CACHE = 'bedrock-paks';
 const BEDROCK_BASE = new URL('offline/bedrock/', self.registration.scope).pathname;
@@ -181,9 +219,9 @@ self.addEventListener('fetch', (e) => {
   const u = new URL(r.url);
   if (u.origin !== self.location.origin) return;
   e.respondWith((async () => {
-    const c = await caches.open(CACHE_NAME);
+    const c = await cacheFor(CACHE_NAME);
     if (HORIZON_WASM.test(u.pathname)) {
-      const parts = await caches.open(PARTS_CACHE);
+      const parts = await cacheFor(PARTS_CACHE);
       // The wasm's ?v= is its content hash. Keep it in the gzip's cache key,
       // so a rebuilt wasm is not paired with the older gzip.
       const gz = new URL(u.pathname + '.gz', u.origin);
@@ -207,17 +245,30 @@ self.addEventListener('fetch', (e) => {
       // dropped for the same reason: the body below is plain wasm.
       headers.delete('Content-Encoding');
       headers.delete('Content-Length');
-      const bytes = new Uint8Array(await hit.arrayBuffer());
-      const gzipped = bytes[0] === 0x1f && bytes[1] === 0x8b;
-      const body = gzipped
-        ? new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
-        : new Blob([bytes]).stream();
-      return new Response(body, { status: 200, headers });
+      // Streamed through the decoder, not buffered: the page compiles the
+      // module from the first chunks instead of waiting for all 68 MB. Only
+      // the first bytes of a copy are read, to tell gzip from a raw file.
+      const reader = hit.clone().body.getReader();
+      const first = await reader.read();
+      reader.cancel().catch(() => {});
+      const gzipped = !!first.value && first.value[0] === 0x1f && first.value[1] === 0x8b;
+      const body = gzipped ? hit.body.pipeThrough(new DecompressionStream('gzip')) : hit.body;
+      return horizonIsolated(new Response(body, { status: 200, headers }));
+    }
+    if (HORIZON_SCRIPT.test(u.pathname)) {
+      try {
+        const net = await fetch(r, { cache: 'no-store' });
+        if (net.ok) c.put(r.url, net.clone()).catch(() => {});
+        return horizonIsolated(net);
+      } catch (_) {
+        const hit = await c.match(r).catch(() => null);
+        return hit ? horizonIsolated(hit) : new Response('Offline', { status: 503 });
+      }
     }
     if (HORIZON_PATH.test(u.pathname)) {
-      const parts = await caches.open(PARTS_CACHE);
+      const parts = await cacheFor(PARTS_CACHE);
       const hit = await parts.match(u.href).catch(() => null);
-      if (hit) return hit;
+      if (hit) return horizonIsolated(hit);
       try {
         const net = await fetch(r, { cache: 'no-store' });
         if (net.ok) {
@@ -227,13 +278,13 @@ self.addEventListener('fetch', (e) => {
             try { if (k.url !== u.href && new URL(k.url).pathname === u.pathname) parts.delete(k); } catch {}
           })).catch(() => {});
         }
-        return net;
+        return horizonIsolated(net);
       } catch (_) {
         return new Response('Offline', { status: 503 });
       }
     }
     if (PARTS_PATH.test(u.pathname)) {
-      const parts = await caches.open(PARTS_CACHE);
+      const parts = await cacheFor(PARTS_CACHE);
       const hit = await parts.match(u.href).catch(() => null);
       if (hit) return hit;
       try {
@@ -278,10 +329,41 @@ self.addEventListener('fetch', (e) => {
       try { return await fetch(r); }
       catch (_) { return new Response('Offline', { status: 503 }); }
     }
-    // Shell assets: app code always goes network-first so users never run
-    // stale JS; the cache is only the offline fallback.
-    const staleShell = /\.(js|mjs|css|json)$/i.test(u.pathname) && u.origin === self.location.origin;
+    // The Eaglercraft manifest opens that page: serve the last copy at once,
+    // then refresh it in the background so a repeat visit never waits on it.
+    if (/\/eagler\/clients\.json$/.test(u.pathname)) {
+      const hit = await c.match(r).catch(() => null);
+      const refresh = fetch(r, { cache: 'no-store' }).then(async (n) => {
+        if (n && n.ok) await c.put(r.url, n.clone());
+        return n;
+      }).catch(() => null);
+      if (hit) { e.waitUntil(refresh); return hit; }
+      const fresh = await refresh;
+      if (fresh && fresh.ok) return fresh;
+      return (await c.match(r, { ignoreSearch: true })) || fresh || new Response('Offline', { status: 503 });
+    }
+    // Shell assets: app code and HTML always go network-first so users never
+    // run stale JS or old pages; the cache is only the offline fallback. A
+    // request marked no-store (game refreshes) skips the cached copy too.
+    const staleShell = (/\.(js|mjs|css|json|html?)$/i.test(u.pathname) || r.cache === 'no-store') && u.origin === self.location.origin;
     if (staleShell) {
+      // Versioned scripts and styles (?v=...) never change under the same
+      // URL. A repeat visit gets the cached copy at once and the worker
+      // refreshes it in the background. A new ?v= is a miss, so it waits for
+      // the fresh file instead of running the old one.
+      const versionedCode = /\.(?:js|mjs|css)$/i.test(u.pathname) && /[?&]v=/.test(u.search) && r.cache !== 'no-store';
+      if (versionedCode) {
+        const hit = await c.match(r).catch(() => null);
+        if (hit) {
+          e.waitUntil((async () => {
+            try {
+              const n = await fetch(r, { cache: 'no-store' });
+              if (n.ok) await c.put(r.url, n.clone());
+            } catch (_) {}
+          })());
+          return hit;
+        }
+      }
       let fresh = null;
       let answered = null;
       try {

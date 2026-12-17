@@ -1,0 +1,17 @@
+// Flash Games — leaderboard rule.
+//
+// The leaderboard reads one small public row per player from `fg_leaderboard`.
+// Account documents in `users` stay private: they hold the email.
+//
+// Paste this block inside your existing
+//   match /databases/{database}/documents { ... }
+// block in the Firebase console (Firestore → Rules), then publish.
+// With the Firebase CLI: firebase deploy --only firestore:rules
+//
+// Until this rule is live, the leaderboard shows only the local player and a
+// short "not available yet" note.
+
+match /fg_leaderboard/{uid} {
+  allow read: if true;
+  allow write: if request.auth != null && request.auth.uid == uid;
+}

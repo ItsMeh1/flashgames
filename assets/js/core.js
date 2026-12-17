@@ -4,6 +4,78 @@
 (() => {
   'use strict';
 
+  // Firebase is an account-only dependency. Its three SDK files are large, so
+  // they load the first time an account page asks for them, not on every visit.
+  window.__flashFirebase = window.__flashFirebase || null;
+  const firebaseConfig = {
+    apiKey: 'AIzaSyBprG8pYZ1WQNh2wt0kih3P7Z3nIxhnU5k',
+    authDomain: 'mobify-5b3c9.firebaseapp.com',
+    projectId: 'mobify-5b3c9',
+    storageBucket: 'mobify-5b3c9.firebasestorage.app',
+    messagingSenderId: '454093361079',
+    appId: '1:454093361079:web:ab1e1093a91a705be3a232'
+  };
+  const FIREBASE_SDK = [
+    'https://www.gstatic.com/firebasejs/11.0.1/firebase-app-compat.js',
+    'https://www.gstatic.com/firebasejs/11.0.1/firebase-auth-compat.js',
+    'https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore-compat.js'
+  ];
+  let firebasePromise = null;
+
+  function initFirebaseFromGlobal() {
+    if (window.__flashFirebase) return window.__flashFirebase;
+    if (!window.firebase) return null;
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+      window.__flashFirebase = { firebase, app: firebase.app(), auth: firebase.auth(), db: firebase.firestore() };
+      window.dispatchEvent(new Event('flashgames:firebase-ready'));
+      return window.__flashFirebase;
+    } catch (e) {
+      console.error('Flash Games Firebase initialization failed:', e);
+      return null;
+    }
+  }
+
+  function loadFirebaseScript(src, timeoutMs = 7000) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.async = true;
+      script.dataset.flashFirebase = '1';
+      let done = false;
+      const finish = (error) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        script.onload = script.onerror = null;
+        if (error) { try { script.remove(); } catch {} reject(error); }
+        else resolve();
+      };
+      const timer = setTimeout(() => finish(new Error('Firebase SDK timed out')), timeoutMs);
+      script.onload = () => finish();
+      script.onerror = () => finish(new Error('Firebase SDK failed to load'));
+      document.head.appendChild(script);
+    });
+  }
+
+  function ensureFirebase() {
+    if (window.__flashFirebase) return Promise.resolve(window.__flashFirebase);
+    if (firebasePromise) return firebasePromise;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(null);
+    firebasePromise = (async () => {
+      try {
+        if (!window.firebase) await loadFirebaseScript(FIREBASE_SDK[0]);
+        if (!window.firebase?.auth) await loadFirebaseScript(FIREBASE_SDK[1]);
+        if (!window.firebase?.firestore) await loadFirebaseScript(FIREBASE_SDK[2]);
+        return initFirebaseFromGlobal();
+      } catch (error) {
+        console.warn('Flash Games Firebase load failed:', error?.message || error);
+        return null;
+      } finally { firebasePromise = null; }
+    })();
+    return firebasePromise;
+  }
+
   const GAME_CACHE = 'flashgames.catalogue.v8';
   const LEGACY_CATALOGUES = ['flashgames.catalogue.v7', 'flashgames.catalogue.v6', 'flashgames.catalogue.v5', 'flashgames.catalogue.v4', 'flashgames.catalogue.v3'];
   const CACHE_NAME = 'flash-games-cache';
@@ -298,6 +370,14 @@
     return refreshPromise;
   }
 
+  // Fast local read for the first screen: bundled games and the saved
+  // catalogue only. It never touches the network; the full listing loads when
+  // the Games page or search asks for it.
+  async function cachedGames() {
+    const [local, cached] = await Promise.all([loadLocalManifest(), Promise.resolve(readCachedCatalogue())]);
+    return { games: mergeGames(local, cached), source: 'cache+manifest' };
+  }
+
   function loadGames(force = false) {
     if (cataloguePromise && !force) return cataloguePromise;
     if (force) return refreshCatalogue();
@@ -361,9 +441,26 @@
     } catch { return []; }
   }
 
+  async function readMaintenance() {
+    const store = window.__flashFirebase?.db;
+    if (!store) return { enabled: false, message: '', mode: 'maintenance' };
+    try {
+      const snap = await store.collection('settings').doc('maintenance').get();
+      if (snap.exists) {
+        const data = snap.data() || {};
+        return { enabled: !!data.enabled, message: data.message || '', mode: data.mode === 'shutdown' ? 'shutdown' : 'maintenance' };
+      }
+    } catch {}
+    return { enabled: false, message: '', mode: 'maintenance' };
+  }
+
   window.FlashData = {
     esc, prettyName, normalizeGame,
     loadGames, loadUpdates, loadNotifications, loadAnnouncements,
+    localGames: loadLocalManifest,
+    cachedGames,
+    ensureFirebase,
+    readMaintenance,
     syncGames: () => loadGames(true),
     getCachedCatalogue: () => ({ games: readCachedCatalogue(), source: 'cache' }),
     getSyncMeta: () => readSyncMeta() || {},
@@ -434,16 +531,23 @@
       return Array.isArray(v) ? v : [];
     } catch { return []; }
   }
-  function metaFor(url) {
+  function metaIndex(list = metaList()) {
+    const byUrl = new Map();
+    for (const item of list) {
+      const key = clean(item?.url || item?.rawUrl);
+      if (key && !byUrl.has(key)) byUrl.set(key, item);
+    }
+    return byUrl;
+  }
+  function metaFor(url, index) {
     const n = clean(url);
-    const list = metaList();
-    const direct = list.find((m) => clean(m?.url || m?.rawUrl) === n);
+    const map = index || metaIndex();
+    const direct = map.get(n);
     if (direct) return direct;
     // Same-origin cache keys are absolute; metadata is kept relative.
     const m = /\/offline\/([^/]+\.html?)(\?.*)?$/i.exec(n);
     if (m) {
-      const rel = `./offline/${m[1]}`;
-      const found = list.find((item) => clean(item?.url || item?.rawUrl) === rel);
+      const found = map.get(`./offline/${m[1]}`);
       if (found) return found;
     }
     return {};
@@ -523,6 +627,20 @@
     return `${n} B`;
   }
 
+  // The archive used to keep every build at the repository root. It moved
+  // them into builds/; repair old manifests, cached clients and installed
+  // records so links written before the move keep working.
+  const EAGLER_RAW_ROOT = 'https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/';
+  function repairEaglerRawUrl(value) {
+    const v = clean(value);
+    if (!v.startsWith(EAGLER_RAW_ROOT)) return v;
+    const rest = v.slice(EAGLER_RAW_ROOT.length);
+    if (!rest || /^(?:builds|extras|launcher|tools|\.github)\//i.test(rest)) return v;
+    const path = rest.split(/[?#]/, 1)[0];
+    if (!/\.html?$/i.test(path)) return v;
+    return `${EAGLER_RAW_ROOT}builds/${rest}`;
+  }
+
   function mirrorUrls(source) {
     const ladder = [];
     const gh = /^https?:\/\/raw\.githubusercontent\.com\/([^?#]+)/i.exec(source);
@@ -550,20 +668,35 @@
   /* fp.js is the preferred proxy tunnel. It is lazy-loaded only after direct
    * and CDN paths fail, so the 2.2 MB page engine never slows normal loads. */
   let flashProxyLoader = null;
+  let flashProxyGen = 0;
   function loadFlashProxy() {
     if (window.Flash && typeof window.Flash.request === 'function') return Promise.resolve(window.Flash);
     if (flashProxyLoader) return flashProxyLoader;
+    const gen = flashProxyGen;
     flashProxyLoader = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = './assets/js/fp.js';
       script.async = true;
-      script.onload = () => (window.Flash && typeof window.Flash.request === 'function')
-        ? resolve(window.Flash)
-        : reject(new Error('fp.js loaded without its Flash API.'));
+      script.dataset.flashFp = '1';
+      script.onload = () => {
+        if (gen !== flashProxyGen) { script.remove(); reject(new Error('fp.js load cancelled.')); return; }
+        if (window.Flash && typeof window.Flash.request === 'function') resolve(window.Flash);
+        else reject(new Error('fp.js loaded without its Flash API.'));
+      };
       script.onerror = () => reject(new Error('fp.js could not be loaded.'));
       document.head.appendChild(script);
-    }).catch((error) => { flashProxyLoader = null; throw error; });
+    }).catch((error) => { if (gen === flashProxyGen) flashProxyLoader = null; throw error; });
     return flashProxyLoader;
+  }
+  function unloadFlashProxy() {
+    flashProxyGen += 1;
+    flashProxyLoader = null;
+    try {
+      const Flash = window.Flash;
+      if (Flash && Flash._session && typeof Flash._session.close === 'function') Flash._session.close();
+    } catch {}
+    document.querySelectorAll('script[data-flash-fp]').forEach((script) => script.remove());
+    try { delete window.Flash; } catch { try { window.Flash = undefined; } catch {} }
   }
 
   // Large bodies are decoded in the shared worker; small ones inline. The
@@ -649,7 +782,7 @@
 
   async function downloadHtml(url, opts = {}) {
     const on = (typeof opts === 'function' ? opts : (opts && opts.onProgress) || (() => {}));
-    const source = clean(url);
+    const source = repairEaglerRawUrl(clean(url));
     if (!source) throw new Error('This game has no source URL.');
     // Fast path: already installed → climb straight out of the cache. A
     // `refresh` call skips it, so a repaired page replaces an older copy.
@@ -695,10 +828,17 @@
     const cdnMirrors = ghRaw ? mirrors.filter((m) => /cdn\.jsdelivr\.net/i.test(m)) : [];
     const steps = [];
     const pushUrl = (u, viaEngine = false) => { if (u && !steps.some((x) => x.url === u && x.viaEngine === viaEngine)) steps.push({ url: u, viaEngine }); };
-    // CDN copy first when the canonical file is on GitHub raw — it is
-    // closer to the player, always CORS-ready, and rarely rate-limited.
-    for (const u of cdnMirrors) pushUrl(u);
-    pushUrl(source);
+    // Eaglercraft builds are mostly larger than jsDelivr's 20 MB file limit,
+    // and raw GitHub answers with CORS, so the archive's raw URL goes first.
+    // Other GitHub raw files keep the CDN mirror first.
+    const eaglerArchive = ghRaw && source.startsWith(EAGLER_RAW_ROOT);
+    if (eaglerArchive) {
+      pushUrl(source);
+      for (const u of cdnMirrors) pushUrl(u);
+    } else {
+      for (const u of cdnMirrors) pushUrl(u);
+      pushUrl(source);
+    }
     for (const m of mirrors) if (!cdnMirrors.includes(m)) pushUrl(m);
     let ladder = steps.map((step) => () => fetchPlain(step.url));
     if (!localFile) {
@@ -783,8 +923,18 @@
     await migrateIndexedDb().catch(() => {});
     migrateStaleIds();
     const cache = await cacheHandle();
-    const keys = await cache.keys();
-    return keys.map((req) => toRecord(req.url, metaFor(req.url))).filter((g) => g.rawUrl);
+    const [keys, meta] = await Promise.all([cache.keys(), Promise.resolve(metaList())]);
+    const index = metaIndex(meta);
+    return keys.map((req) => toRecord(req.url, metaFor(req.url, index))).filter((g) => g.rawUrl);
+  }
+
+  async function hasCached(url) {
+    const source = clean(url);
+    if (!source) return false;
+    try {
+      const cache = await cacheHandle();
+      return !!(await cache.match(source));
+    } catch { return false; }
   }
 
   async function getCachedGame(id) {
@@ -803,7 +953,7 @@
   // read the cache instead of downloading the page again. Bump this when the
   // SE page changes in a way a cached copy must pick up. The parts keep their
   // own VERSION, so a page-only repair does not re-download the asset pack.
-  const SE_PAGE_VERSION = '20261210-se4';
+  const SE_PAGE_VERSION = '20261217-se6';
   const SE_PAGE_RE = /\/offline\/[^/]+-fast\.html(?:$|[?#])/i;
   const isSePage = (url) => SE_PAGE_RE.test(clean(url));
 
@@ -829,123 +979,28 @@
     );
   }
 
-  /* Blob documents have no useful directory: a relative `ruffle.js`, SWF or
-   * texture resolves against the blob URL instead of the site it came from.
-   * That is what made cached Ruffle pages die before the player even loaded.
-   * Keep the provider's URL as the document base, and give Ruffle's player the
-   * script-access setting its older portal wrappers assume. */
-  const PERF_CLIENT_FILE = /\/offline\/26\.3-stable(?:-fast)?\.html(?:$|[?#])/i;
-
-  /** Pre-boot shim for clients flagged `perf` (currently 26.3 Stable): the
-   *  build sizes its canvas from devicePixelRatio, so a 2x screen draws four
-   *  times the pixels for no visible gain. Cap the effective ratio to a
-   *  ~1.5 MP budget on HiDPI screens (1–1.5) and recompute it on resize.
-   *  The floor is 1, so ordinary 1x displays stay native, and ?hd=1 opts out.
-   *  The same script is baked into both 26.3 Stable pages (the parts build the
-   *  site ships and the local single-file copy): keep them in sync. Its own
-   *  ?scale= does the same, but a cached copy plays from a blob URL where
-   *  query strings do not exist. */
-  function perfBootScript() {
-    return '<script>(function(){try{if(/[?&]hd=1(?:&|$)/.test(location.search))return;var d=window.devicePixelRatio||1,P=1500000,R=1.5,N=1;function r(){var p=Math.max(1,window.innerWidth)*Math.max(1,window.innerHeight);return Math.min(d,R,Math.max(N,Math.sqrt(P/p)));}if(r()<d-0.01)Object.defineProperty(window,"devicePixelRatio",{configurable:true,get:r});}catch(e){}})</script>';
-  }
-
-  /* Graphics API default: the 26.2/26.3 clients ship "Prefer Vulkan
-   * (Experimental)" (the engine's WebGPU backend: Vulkan, D3D12 or Metal
-   * underneath) behind ?webgpu. Enable it so they draw through the modern
-   * pipeline instead of WebGL2; ?webgl=1 opts out and the engine reloads
-   * into WebGL2 by itself if the device fails. Only 26.x has the backend. */
-  function webgpuBootScript() {
-    return '<script>(function(){try{if(!(navigator.gpu&&typeof navigator.gpu.requestAdapter==="function"))return;if(/[?&](?:webgl|webgl2)=1(?:&|$)/.test(location.search))return;var P=URLSearchParams.prototype,has=P.has;P.has=function(k){if(String(k)==="webgpu"&&!has.call(this,"webgpu"))return !(has.call(this,"webgl")||has.call(this,"webgl2"));return has.call(this,k);};}catch(e){}})</script>';
-  }
-
-  /** Turns the game's music and sound off when the Eaglercraft panel's
-   *  Enhanced Music/Sounds switch is off. The setting is read inside the game
-   *  document (same origin), so it covers the cached blob and the plain file. */
-  function egAudioBootScript() {
-    return '<script>(function(){try{if(localStorage.getItem("flashgames.eagler.music")!=="off")return;var mute=function(el){try{el.muted=true;el.volume=0;}catch(e){}};var play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){mute(this);return play.apply(this,arguments);};document.addEventListener("DOMContentLoaded",function(){var list=document.querySelectorAll("audio");for(var i=0;i<list.length;i++)mute(list[i]);},{once:true});new MutationObserver(function(records){records.forEach(function(record){var nodes=record.addedNodes;for(var i=0;i<nodes.length;i++){var node=nodes[i];if(node&&node.nodeType===1&&String(node.tagName).toUpperCase()==="AUDIO")mute(node);}});}).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}})</script>';
-  }
+  // The 1.21 SE build's Wisp relays, in the order its launch options list
+  // them. The Bayside launch probes these and passes the index of a live one.
+  const EAGLER_WISP_RELAYS = [
+    'wss://relay.deev.is/',
+    'wss://relay.lax1dude.net/',
+    'wss://relay.shhnowisnottheti.me/'
+  ];
+  try { window.FlashEaglerRelays = EAGLER_WISP_RELAYS; } catch {}
 
   function gameDocumentHtml(html, source, game, opts) {
-    let doc = String(html || '');
-    if (!doc) return doc;
-    let base = '';
-    // document.baseURI first: the cloak runs the app in an about:blank window
-    // whose own <base> points at the real site, and location.href (about:blank)
-    // cannot resolve a relative source. Without this the injected <base> was
-    // missing and a blob SE page looked for its parts under blob: (1.21 showed
-    // "Failed to download EPW file", the 26.x builds stayed on the splash).
-    try { base = new URL(String(source || ''), document.baseURI || location.href).href; } catch {}
-    const boot = [];
-    // A launch can name a server to join. The build reads this before its own
-    // options object is built, so the address is in place when it boots.
-    if (opts && opts.server) boot.push(`<script>window.__flashJoinServer=${JSON.stringify(String(opts.server)).replace(/</g, '\\u003c')};</script>`);
-    if (base && !/<base\b/i.test(doc)) boot.push(`<base href="${base.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`);
-    // The SE loaders resolve their part files against document.baseURI. Give
-    // them the same absolute build URL even if a <base> is ever stripped.
-    if (base) boot.push(`<script>window.__flashGameBase=${JSON.stringify(base).replace(/</g, '\\u003c')};</script>`);
-    // A build that ships its own relative <base href="./"> resolves it against
-    // about:blank in a blank tab, which breaks every relative asset. Make it
-    // absolute against the build's own URL.
-    if (base) {
-      doc = doc.replace(/(<base\b[^>]*?href\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i, (match, lead, dq, sq, bare) => {
-        const href = dq ?? sq ?? bare ?? '';
-        if (!href || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(href)) return match;
-        const quote = dq !== undefined ? '"' : sq !== undefined ? "'" : '"';
-        try { return lead + quote + new URL(href, base).href.split('"').join('%22') + quote; } catch { return match; }
-      });
-    }
-    if ((game?.perf || PERF_CLIENT_FILE.test(String(source || ''))) && !/P=1500000/.test(doc)) boot.push(perfBootScript());
-    if (!/flashgames\.eagler\.music/.test(doc)) boot.push(egAudioBootScript());
-    if ((/\/offline\/26\.[23](?:[^/]*)\.html(?:$|[?#])/i.test(String(source || ''))
-      || /\/minecraft-web\.html(?:$|[?#])/i.test(String(source || '')))
-      && !/URLSearchParams\.prototype/.test(doc)) boot.push(webgpuBootScript());
-    // Eaglercraft keeps its own renderer and VSync settings. Do not inject
-    // context overrides here: forcing WebGL 2 or context attributes changed
-    // the client's frame pacing and made the WASM builds slower.
-    // Eaglercraft's shell builds T.base with new URL(".", location.href). A blob:
-    // document (how installed games play) has no URL base, so that threw before
-    // bootFailed existed and the page sat on the loading bar. Standalone files
-    // carry the same repair; cached copies built before it get it here.
-    doc = doc.replace(
-      'T.base = new URL(".", location.href).href;',
-      'T.base = (function(){try{return new URL(".", document.baseURI || location.href).href;}catch(e){return String(location.href||"").replace(/[#?].*$/,"");}})();'
-    );
-    // ArchMC (2026-12) refuses the legacy "socket-v1" subprotocol in the
-    // WebSocket upgrade: a bare wss://arch.mc socket opens, the same URL
-    // offering socket-v1 closes 1006 before the game sends anything. The stock
-    // ArchMC build (which reports 26.2) offers no subprotocol, which is why it
-    // still joins. Strip the offer for arch.mc only; cached copies built
-    // before the fix get it here.
-    doc = doc.replace(
-      'var socket = protocols === undefined ? new NativeWebSocket(url) : new NativeWebSocket(url, protocols);',
-      'var __h = String(url).replace(/^wss?:\\/\\//i, "").split(/[\\/:?#]/)[0].toLowerCase(); var __pl = [].concat(protocols == null ? [] : protocols).filter(function (p) { return !(p === "socket-v1" && (__h === "arch.mc" || /\\.arch\\.mc$/.test(__h))); }); var socket = __pl.length === 0 ? new NativeWebSocket(url) : new NativeWebSocket(url, __pl);'
-    );
-    // The 26.3 Stable pages used to draw a floating "Build: 26.3 / 26.2"
-    // switch over the game. It was page chrome no other client carried, so
-    // the offline files no longer ship it; copies cached before that change
-    // still contain the script that draws it, and the library plays from
-    // those copies. Keep this repair so they lose the switch too.
-    if (PERF_CLIENT_FILE.test(String(source || '')) && doc.includes('Multi-server build switch')) {
-      doc = doc.replace(/<script>\s*\/\* Multi-server build switch:[\s\S]*?<\/script>\s*/, '');
-    }
-    if (boot.length) {
-      const block = '\n' + boot.join('\n');
-      if (/<head(\s[^>]*)?>/i.test(doc)) doc = doc.replace(/<head(\s[^>]*)?>/i, (m) => m + block);
-      else if (/<html(\s[^>]*)?>/i.test(doc)) doc = doc.replace(/<html(\s[^>]*)?>/i, (m) => m + block);
-      else doc = block + '\n' + doc;
-    }
-    if (/RufflePlayer|ruffle-rs|\bruffle\b/i.test(doc) && !/allowScriptAccess/i.test(doc)) {
-      const ruffleBoot = '<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({allowScriptAccess:true,autoplay:"on",unmuteOverlay:"hidden"},window.RufflePlayer.config||{});</script>';
-      if (/<head(\s[^>]*)?>/i.test(doc)) doc = doc.replace(/<head(\s[^>]*)?>/i, (m) => m + '\n' + ruffleBoot);
-      else doc = ruffleBoot + '\n' + doc;
-    }
-    return doc;
+    // heavy-core.js keeps the single copy of this repair pass, so the page and
+    // the background worker cannot apply different rules. It loads before
+    // this file, so a missing helper means the page did not load correctly.
+    const helper = window.FlashHeavyCore;
+    if (!helper?.prepareDocument) throw new Error('The game document helper did not load. Reload the page and try again.');
+    return helper.prepareDocument(html, source, game, opts, document.baseURI || location.href);
   }
 
   const seRefreshed = new Set();
 
   async function prepareGame(game, opts) {
-    const source = clean(game?.rawUrl || game?.url || game?.id);
+    const source = repairEaglerRawUrl(clean(game?.rawUrl || game?.url || game?.id));
     if (!source) throw new Error('This game has no source URL.');
     // The caller often already holds the record it just read; re-reading a
     // 100 MB body only to rebuild the same blob doubles peak memory and adds
@@ -976,7 +1031,40 @@
     return gameDocumentHtml(record.html, record.rawUrl || source, game, opts);
   }
 
+  // Build the prepared page in the background worker from the cached copy.
+  // Returns null when there is no usable worker/cached copy so callers can
+  // fall back to the main-thread path. Large cached clients never block the UI.
+  async function prepareBlob(game, opts) {
+    const source = repairEaglerRawUrl(clean(game?.rawUrl || game?.url));
+    if (!source) return null;
+    let seVersion = game?.seVersion;
+    if (isSePage(source) && !seVersion) seVersion = metaFor(source)?.seVersion || '';
+    if (isSePage(source) && seVersion !== SE_PAGE_VERSION) return null;
+    const work = window.FlashBackgroundWork;
+    if (!work) return null;
+    try {
+      const base = document.baseURI || location.href;
+      const abs = new URL(source, base).href;
+      const meta = {};
+      for (const key of ['id', 'name', 'category', 'zone', 'description', 'perf']) {
+        if (game && game[key] !== undefined) meta[key] = game[key];
+      }
+      const cleanOpts = opts && typeof opts === 'object'
+        ? {
+            ...(opts.server ? { server: String(opts.server) } : {}),
+            ...(Number.isInteger(opts.relayIndex) ? { relayIndex: opts.relayIndex } : {})
+          }
+        : null;
+      const result = await work.run('prepare', {
+        source: abs, cacheName: CACHE_NAME, game: meta, opts: cleanOpts, base
+      });
+      return result && result.blob instanceof Blob ? result.blob : null;
+    } catch { return null; }
+  }
+
   async function launchGame(game, opts) {
+    const blob = await prepareBlob(game, opts);
+    if (blob) return URL.createObjectURL(blob);
     return URL.createObjectURL(new Blob([await prepareGame(game, opts)], { type: 'text/html' }));
   }
 
@@ -985,6 +1073,8 @@
     // open a build top-level in a blank tab instead of the player frame.
     documentHtml: (html, source, game, opts) => gameDocumentHtml(html, source, game, opts),
     prepare: prepareGame,
+    prepareBlob, hasCached,
+    seVersionFor: (url) => metaFor(url)?.seVersion || '',
     getAllCachedGames, getCachedGame,
     install: installGame, installCustom,
     launch: launchGame,
@@ -1516,9 +1606,14 @@
     ensure: () => loadEngine().then(() => window.FlashBridge.status(), () => window.FlashBridge.status()),
     prewarm() {
       // Cloud playback uses fp.js/Flash.attach, not the legacy fetch engine.
-      // Warm that engine while the Cloud view is open so Play is instant.
+      // Warm that engine only on the unlocked Cloud view, and drop it again
+      // when the view closes so its 2.2 MB parser and WASM are not kept around.
+      const gen = flashProxyGen;
       return loadFlashProxy()
-        .then((Flash) => Flash.init())
+        .then((Flash) => Flash.init().then(() => {
+          if (gen !== flashProxyGen) throw new Error('Cloud engine was released.');
+          return Flash;
+        }))
         .then(() => window.FlashBridge.status(), () => window.FlashBridge.status());
     },
     fetchText: (url, timeoutMs = 12000) => engineFetchText(url, timeoutMs),
@@ -1536,9 +1631,13 @@
       cloudState.url = '';
       cloudState.framed = '';
       try { resetCloudFlash(); } catch {}
-      try { document.getElementById('cloudBar')?.classList.add('cloud-bar-hide'); } catch {}
+      try { document.getElementById('cloudBar')?.remove(); } catch {}
       try { disarmHandoff(); } catch {}
       try { clearBlobs(); } catch {}
+      try { unloadFlashProxy(); } catch {}
+      bridge.engine = null;
+      bridge.engineAttempt = null;
+      bridge.engineError = '';
     },
     open: openCloud
   });
@@ -1661,6 +1760,7 @@
   const EAGLER_BUNDLED = [
     { id: 'bedrock', name: 'Eaglercraft Bedrock', version: 'Bedrock', file: './offline/bedrock/cronus.html', image: './offline/official/logos/bedrock.png', description: 'The Bedrock edition in your browser: the same menus, worlds, controls and add-ons as on phones and consoles. It runs in the player like every other build, with worlds saved on this device.', tags: ['Bedrock', 'WASM', 'Add-ons'], featured: true, standalone: true, logo: true, logoLight: true },
     { id: '26.4', name: '26.4 SE', version: '26.4', file: './offline/26.4-fast.html', image: './offline/official/versions/mc-26.4.jpg', description: "The newest Minecraft version as a Speed Edition build: the client and its assets stream in from a sibling folder, and the game starts while they arrive. Nothing is held in the page, so it starts sooner and keeps less memory than the single file.", tags: ['WASM', '26.4', 'Speed Edition'], featured: true },
+    { id: 'flashclient-v1', name: 'FlashClient v1', version: '26.4', file: './offline/flashclient-v1-fast.html', image: './offline/official/versions/mc-26.4.jpg', description: "Our own 26.4 build, tuned for speed: parts stream from disk and HiDPI screens draw about 1 MP. Joins servers that accept 26.4; Bayside 1.21.11 needs its 1.21 build.", tags: ['26.4', 'FlashClient', 'WASM', 'Speed Edition'], featured: true, group: 'group-flashclient', groupName: 'FlashClient' },
     { id: '26.3', name: '26.3 SE', version: '26.3', file: './offline/26.3-fast.html', image: './offline/official/versions/mc-26.3.jpg', description: "The latest Minecraft version, as a Speed Edition build: the runtime streams in parts, so it starts sooner and holds far less memory than the single file. It still runs on ArchMC.", tags: ['WASM', 'ArchMC 26.2', 'Vulkan'], featured: true },
     { id: 'lunar-26-2', name: 'Lunar 26.2', version: '26.2', file: './offline/lunar-26.2.html', image: './offline/official/versions/mc-26.2-lunar.jpg', description: "Lunar Client as an unofficial 26.2 port by the Chromium Client team: its own title screen, HUD and mods, with worlds saved on this device.", tags: ['WASM', '26.2', 'Lunar', 'Mods'], featured: true, group: 'group-26-2', groupName: '26.2' },
     { id: 'dawn-26-2', name: 'Dawn 26.2', version: '26.2', file: './offline/dawn-26.2.html', image: './offline/official/versions/mc-26.2-dawn.jpg', description: "Dawn Client as an unofficial 26.2 port by the Chromium Client team. It runs in the player like every other build, with worlds saved on this device.", tags: ['WASM', '26.2', 'Dawn', 'Mods'], featured: true, group: 'group-26-2', groupName: '26.2' },
@@ -1679,7 +1779,7 @@
   function resolveEaglerPath(value) {
     const v = clean(value);
     if (!v) return '';
-    if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return v;      // absolute http(s)/data/etc
+    if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return /^https?:/i.test(v) ? repairEaglerRawUrl(v) : v; // absolute http(s)/data/etc
     if (v.startsWith('./') || v.startsWith('/') || v.startsWith('../')) return v; // explicit from app root
     return `./eagler/${v.replace(/^\/+/, '')}`;       // relative to ./eagler/
   }
@@ -1716,13 +1816,49 @@
     };
   }
 
+  // Move library cache entries saved under the archive's old root URLs to
+  // the new builds/ URLs, and keep their metadata pointing at the same key.
+  // This is local-only, so installed clients stay playable offline.
+  let eaglerMigration = null;
+  function migrateLegacyEaglerCache() {
+    if (eaglerMigration) return eaglerMigration;
+    eaglerMigration = (async () => {
+      let cache;
+      try { cache = await cacheHandle(); } catch { return; }
+      let keys = [];
+      try { keys = await cache.keys(); } catch { return; }
+      const list = metaList();
+      let metaChanged = false;
+      for (const req of keys) {
+        const fixed = repairEaglerRawUrl(req.url);
+        if (fixed === req.url) continue;
+        try {
+          const old = await cache.match(req);
+          if (!old) continue;
+          if (!(await cache.match(fixed))) await cache.put(fixed, old);
+          await cache.delete(req);
+        } catch { continue; }
+        for (const m of list) {
+          if (!m || typeof m !== 'object') continue;
+          if (clean(m.url) === req.url) { m.url = fixed; metaChanged = true; }
+          if (clean(m.rawUrl) === req.url) { m.rawUrl = fixed; metaChanged = true; }
+        }
+      }
+      if (metaChanged) { try { localStorage.setItem(META_KEY, JSON.stringify(list)); } catch {} }
+    })().catch(() => {});
+    return eaglerMigration;
+  }
+
   let eaglerPromise = null;
 
   function loadEaglerClients() {
     if (eaglerPromise) return eaglerPromise;
     eaglerPromise = (async () => {
+      await migrateLegacyEaglerCache();
       try {
-        const r = await fetch(`${EAGLER_MANIFEST_URL}?v=${Date.now()}`, { cache: 'no-store', headers: { Accept: 'application/json' } });
+        // No cache-buster: the worker serves the saved manifest at once and
+        // refreshes it in the background, so the page opens without a wait.
+        const r = await fetch(EAGLER_MANIFEST_URL, { headers: { Accept: 'application/json' } });
         if (r.ok) {
           const data = await r.json();
           const parsed = (Array.isArray(data) ? data : data.clients || []).map(normalizeEaglerClient).filter(Boolean);
@@ -1751,6 +1887,7 @@
 
   window.FlashEagler = Object.freeze({
     load: loadEaglerClients,
+    migrate: migrateLegacyEaglerCache,
     defaults: () => EAGLER_BUNDLED.map(normalizeEaglerClient).filter(Boolean),
     normalize: normalizeEaglerClient
   });

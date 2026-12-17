@@ -8,6 +8,10 @@
   const icon = (n) => `<i data-lucide="${n}"></i>`;
   const toast = (t, m, type = 'info') => window.FlashUI?.toast?.(t, m, type);
   const icons = (root = document) => { try { window.lucide?.createIcons?.({ root, attrs: { 'stroke-width': 1.5 } }); } catch {} };
+  // One signal covers every page-level listener this module adds, so leaving
+  // the page can remove the script, globals and listeners together.
+  const uiAbort = new AbortController();
+  const uiOpts = { signal: uiAbort.signal };
 
   /* ---------- player: loader + controls ---------- */
 
@@ -24,13 +28,13 @@
       loader.className = 'game-loader';
       loader.innerHTML = '<div class="game-spinner" aria-hidden="true"></div><strong>Loading game…</strong><span>Preparing local playback.</span>';
       shell.appendChild(loader);
-      frame.addEventListener('load', () => { loader.hidden = true; });
+      frame.addEventListener('load', () => { loader.hidden = true; }, uiOpts);
       document.addEventListener('click', (e) => {
         if (e.target.closest('[data-game-action="play"]')) {
           loader.hidden = false;
           setTimeout(() => { loader.hidden = true; }, 15000);
         }
-      });
+      }, uiOpts);
     }
 
     if (!shell.querySelector('.player-controls')) {
@@ -124,6 +128,13 @@
   function openSocialWindow() {
     const view = document.getElementById('socialView');
     if (!view) return;
+    if (!window.FlashSocial) {
+      const ready = window.FlashFeatures?.ensureSocial?.() || window.FlashFeatures?.ensure?.('social');
+      if (ready) {
+        ready.then(() => { if (!document.getElementById('socialWindow')) openSocialWindow(); }).catch(() => {});
+        return;
+      }
+    }
     let win = document.getElementById('socialWindow');
     if (win) {
       win.hidden = false;
@@ -335,7 +346,7 @@
     if (existing && existing.stream === stream) return existing;
     if (existing) { try { existing.source.disconnect(); } catch {} voiceMeter.entries.delete(uid); }
     if (!stream?.getAudioTracks?.().length) return null;
-    if (!voiceMeter.ctx) {
+    if (!voiceMeter.ctx || voiceMeter.ctx.state === 'closed') {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
       try { voiceMeter.ctx = new Ctx(); } catch { return null; }
@@ -412,6 +423,14 @@
     if (voiceMeter.timer) { window.clearInterval(voiceMeter.timer); voiceMeter.timer = 0; }
     voiceMeter.entries.forEach((entry) => { try { entry.source.disconnect(); } catch {} });
     voiceMeter.entries.clear();
+    // The meter owns this context. Releasing the entries alone left the audio
+    // hardware open after every call, and Chrome stops handing out contexts
+    // once enough of them are alive. Close it and let the next call make one.
+    const ctx = voiceMeter.ctx;
+    voiceMeter.ctx = null;
+    if (ctx) {
+      try { ctx.close()?.catch?.(() => {}); } catch {}
+    }
   }
 
   function refocusGame() {
@@ -492,13 +511,20 @@
     if (view && app && win.contains(view)) app.appendChild(view);
     win.remove();
     document.querySelector('[data-player-action="social"]')?.classList.remove('active');
+    // A Social window opened over a game belongs to that game. Once it closes
+    // outside the Social page, its listeners and script are released too.
+    if (window.FlashRoutes?.current?.() !== 'social') {
+      try { window.FlashSocial?.unmount?.(); } catch {}
+      try { window.FlashFeatures?.unload?.('social'); } catch {}
+      try { window.FlashFeatures?.releaseFirebase?.(); } catch {}
+    }
     updateCallOverlay();
     return true;
   }
 
-  window.addEventListener('flash:social-call', updateCallOverlay);
-  window.addEventListener('resize', clampCallBar);
-  document.addEventListener('fullscreenchange', () => { window.setTimeout(clampCallBar, 60); });
+  window.addEventListener('flash:social-call', updateCallOverlay, uiOpts);
+  window.addEventListener('resize', clampCallBar, uiOpts);
+  document.addEventListener('fullscreenchange', () => { window.setTimeout(clampCallBar, 60); }, uiOpts);
 
   function wireConferWindow(win, opts = {}) {
     // All movement runs through translate3d (GPU composite), left/top stay at
@@ -661,7 +687,7 @@
       return;
     }
     toast('Cloud unavailable', 'The cloud engine could not be loaded on this device.', 'warn');
-  }, true);
+  }, { capture: true, signal: uiOpts.signal });
 
   /* ---------- diagnostics (settings → Diagnostics) ---------- */
 
@@ -994,12 +1020,26 @@
 
   /* ---------- boot ---------- */
 
+  // Remove everything this module added to the shared player shell and page,
+  // then abort its listeners. The app drops the script tag and global too.
+  function unmount() {
+    try { stopVoiceMeter(); } catch {}
+    try { uiAbort.abort(); } catch {}
+    try { closeSocialWindow(); } catch {}
+    document.getElementById('diagBackdrop')?.remove();
+    document.getElementById('customInstallBackdrop')?.remove();
+    document.getElementById('conferWindow')?.remove();
+    document.getElementById('socialCallOverlay')?.remove();
+    document.querySelectorAll('.player-notch, .player-controls, [data-game-loader]').forEach((node) => node.remove());
+    const close = document.getElementById('closePlayer');
+    if (close) close.hidden = false;
+  }
+
   function boot() {
     ensurePlayer();
     /* From URL + Sync live in the unified options bar now (app.js). */
-    setInterval(() => { ensurePlayer(); ensureModerationTools(); }, 1500);
   }
-  window.FlashExtras = { openCustom, openDiagnostics };
+  window.FlashExtras = { openCustom, openDiagnostics, ensurePlayer, ensureModerationTools, unmount };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
   else boot();
 })();

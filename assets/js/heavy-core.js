@@ -308,7 +308,136 @@
     return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
   }
 
-  const api = { inspect, binaryInfo, search, fuzzyScore, zoneOk, decodeBody, decodeText };
+  /* ───────────────────── prepared game documents ───────────────────── */
+
+  const PERF_CLIENT_FILE = /\/offline\/26\.3-stable(?:-fast)?\.html(?:$|[?#])/i;
+  // Every Minecraft client in ./offline/ is a heavy Wasm build. Flash Games
+  // prepares their pages, so they can all get the same pixel budget and the
+  // memory-saving flags before their boot scripts run.
+  function looksEagler(source, game, doc) {
+    const file = String(source || '');
+    // The document itself is the reliable marker: every Eaglercraft build
+    // (SE, Lunar, Dawn, Astra, WurstX, PixelClient, Bedrock, older clients)
+    // carries its name in the page. Names and URLs are only a fallback.
+    if (/eaglercraft|__eagler|__eagFastParts/i.test(String(doc || ''))) return true;
+    if (/\/offline\/bedrock\//i.test(file)) return true;
+    const label = [game?.zone, game?.category, game?.name, game?.rawUrl, game?.url, file].filter(Boolean).join(' ');
+    return /eaglercraft|eagler|oneclient|flashclient|pixelclient|astraclient|wurstx|shadownet|tuff[ _-]?client|resent[ _-]?client|lunar[-_ ]?26|dawn[-_ ]?26/i.test(label)
+      || /\/offline\/(?:26\.[234]|1\.\d+|oneclient|astra\d*|wurstx|lunar-|dawn-)[^/]*\.html?(?:$|[?#])/i.test(file);
+  }
+  const EAGLER_WISP_RELAYS = [
+    'wss://relay.deev.is/',
+    'wss://relay.lax1dude.net/',
+    'wss://relay.shhnowisnottheti.me/'
+  ];
+
+  function perfBootScript() {
+    return '<script>(function(){try{if(/[?&]hd=1(?:&|$)/.test(location.search))return;var d=window.devicePixelRatio||1,P=1500000,R=1.5,N=1;function r(){var p=Math.max(1,window.innerWidth)*Math.max(1,window.innerHeight);return Math.min(d,R,Math.max(N,Math.sqrt(P/p)));}if(r()<d-0.01)Object.defineProperty(window,"devicePixelRatio",{configurable:true,get:r});}catch(e){}})</script>';
+  }
+
+  function eaglerMemoryBootScript() {
+    // A cached copy of an older Eaglercraft page assigns the hard-cap flag
+    // from its own URL parameter after this script runs. Make the window
+    // property return true unless the launch explicitly contains chunkunload=,
+    // so the cap also applies to pages cached before this release.
+    return '<script>window.__flashMemorySaver=true;(function(){try{if(!/[?&]chunkunload=/.test(location.search))Object.defineProperty(window,"__eaglerChunkUnloadHardCap",{configurable:true,get:function(){return true;},set:function(){}});}catch(e){window.__eaglerChunkUnloadHardCap=true;}})();</script>';
+  }
+
+  function applyEaglerRepairs(doc) {
+    // Launch-time repairs for cached copies of older Eaglercraft pages. They
+    // run on the cached text, so no large re-download is needed.
+    if (doc.includes('function chooseMeshWorkerCount')) {
+      doc = doc.replace(/(function chooseMeshWorkerCount\(\)\s*\{[\s\S]{0,500}?)return\s+-1;/, (match, head) => head + 'var mem=Number((window.navigator&&window.navigator.deviceMemory)||0);return mem>0&&mem<=4?0:1;');
+    }
+    if (doc.includes('var compressed = (function () { var x = new XMLHttpRequest(); x.open(')) {
+      doc = doc.replace('var compressed = (function () { var x = new XMLHttpRequest(); x.open(', 'var compressed = (function () { var x = new OriginalXHR(); x.open(');
+    }
+    return doc;
+  }
+
+  function webgpuBootScript() {
+    return '<script>(function(){try{if(!(navigator.gpu&&typeof navigator.gpu.requestAdapter==="function"))return;if(/[?&](?:webgl|webgl2)=1(?:&|$)/.test(location.search))return;var P=URLSearchParams.prototype,has=P.has;P.has=function(k){if(String(k)==="webgpu"&&!has.call(this,"webgpu"))return !(has.call(this,"webgl")||has.call(this,"webgl2"));return has.call(this,k);};}catch(e){}})</script>';
+  }
+
+  function tunnelLogBootScript() {
+    return '<script>(function(){try{var Native=window.WebSocket;if(!Native||Native.__flashTunnelLog)return;function Wrapped(url,protocols){var ws=protocols===undefined?new Native(url):new Native(url,protocols);if(!/^wss:\\/\\//i.test(String(url)))return ws;var started=Date.now();var rec={url:String(url),at:started,opened:0,closed:0,code:null,reason:""};(window.__flashTunnels=window.__flashTunnels||[]).push(rec);ws.addEventListener("open",function(){rec.opened=Date.now();});ws.addEventListener("close",function(e){var lived=Math.round((Date.now()-started)/1000);rec.closed=Date.now();rec.code=e.code;rec.reason=e.reason||"";try{console.warn("[flash tunnel] closed",String(url),"code",e.code,"reason",e.reason||"(none)","after",lived+"s");}catch(x){}});return ws;}Wrapped.prototype=Native.prototype;try{Object.assign(Wrapped,Native);}catch(x){}Wrapped.__flashTunnelLog=true;window.WebSocket=Wrapped;}catch(e){}})()</script>';
+  }
+
+  function egAudioBootScript() {
+    return '<script>(function(){try{if(localStorage.getItem("flashgames.eagler.music")!=="off")return;var mute=function(el){try{el.muted=true;el.volume=0;}catch(e){}};var play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){mute(this);return play.apply(this,arguments);};document.addEventListener("DOMContentLoaded",function(){var list=document.querySelectorAll("audio");for(var i=0;i<list.length;i++)mute(list[i]);},{once:true});new MutationObserver(function(records){records.forEach(function(record){var nodes=record.addedNodes;for(var i=0;i<nodes.length;i++){var node=nodes[i];if(node&&node.nodeType===1&&String(node.tagName).toUpperCase()==="AUDIO")mute(node);}});}).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}})</script>';
+  }
+
+  // The pure HTML repair pass for a cached game document. The page runs it
+  // inline as a fallback; heavy-worker runs the same function so a large
+  // cached page is read and rebuilt without blocking the main thread.
+  function prepareDocument(html, source, game, opts, baseURI) {
+    let doc = String(html || '');
+    if (!doc) return doc;
+    let base = '';
+    try { base = new URL(String(source || ''), baseURI || 'about:blank').href; } catch {}
+    const boot = [];
+    if (opts && opts.server) {
+      boot.push(`<script>window.__flashJoinServer=${JSON.stringify(String(opts.server)).replace(/</g, '\\u003c')};</script>`);
+      boot.push(tunnelLogBootScript());
+    }
+    if (opts && Number.isInteger(opts.relayIndex) && opts.relayIndex >= 0 && opts.relayIndex <= 2) {
+      const relayUrl = EAGLER_WISP_RELAYS[opts.relayIndex];
+      if (relayUrl && doc.includes(relayUrl)) {
+        boot.push(`<script>window.__flashRelayIndex=${opts.relayIndex};</script>`);
+        doc = doc.replace(
+          'var relayId = Math.floor(Math.random() * 3);',
+          'var relayId = (typeof window.__flashRelayIndex === "number" ? window.__flashRelayIndex : Math.floor(Math.random() * 3));'
+        );
+      }
+    }
+    if (base && !/<base\b/i.test(doc)) boot.push(`<base href="${base.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`);
+    if (base) boot.push(`<script>window.__flashGameBase=${JSON.stringify(base).replace(/</g, '\\u003c')};</script>`);
+    if (base) {
+      doc = doc.replace(/(<base\b[^>]*?href\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i, (match, lead, dq, sq, bare) => {
+        const href = dq ?? sq ?? bare ?? '';
+        if (!href || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(href)) return match;
+        const quote = dq !== undefined ? '"' : sq !== undefined ? "'" : '"';
+        try { return lead + quote + new URL(href, base).href.split('"').join('%22') + quote; } catch { return match; }
+      });
+    }
+    const eagler = looksEagler(source, game, doc);
+    if (eagler) doc = applyEaglerRepairs(doc);
+    // Eaglercraft builds draw at the device's full pixel ratio and keep large
+    // worlds in memory. Cap the canvas near 1.5 MP and turn on the client's
+    // hard chunk-unload cap so one client does not grow to many gigabytes in
+    // the site tab. ?hd=1 and ?chunkunload=off still opt out for a launch.
+    if ((eagler || game?.perf || PERF_CLIENT_FILE.test(String(source || ''))) && !/P=1500000/.test(doc)) boot.push(perfBootScript());
+    if (eagler) boot.push(eaglerMemoryBootScript());
+    if (!/flashgames\.eagler\.music/.test(doc)) boot.push(egAudioBootScript());
+    if ((/\/offline\/26\.[23](?:[^/]*)\.html(?:$|[?#])/i.test(String(source || ''))
+      || /\/minecraft-web\.html(?:$|[?#])/i.test(String(source || '')))
+      && !/URLSearchParams\.prototype/.test(doc)) boot.push(webgpuBootScript());
+    doc = doc.replace(
+      'T.base = new URL(".", location.href).href;',
+      'T.base = (function(){try{return new URL(".", document.baseURI || location.href).href;}catch(e){return String(location.href||"").replace(/[#?].*$/,"");}})();'
+    );
+    doc = doc.replace(
+      'var socket = protocols === undefined ? new NativeWebSocket(url) : new NativeWebSocket(url, protocols);',
+      'var __h = String(url).replace(/^wss?:\\/\\//i, "").split(/[\\/:?#]/)[0].toLowerCase(); var __pl = [].concat(protocols == null ? [] : protocols).filter(function (p) { return !(p === "socket-v1" && (__h === "arch.mc" || /\\.arch\\.mc$/.test(__h))); }); var socket = __pl.length === 0 ? new NativeWebSocket(url) : new NativeWebSocket(url, __pl);'
+    );
+    if (PERF_CLIENT_FILE.test(String(source || '')) && doc.includes('Multi-server build switch')) {
+      doc = doc.replace(/<script>\s*\/\* Multi-server build switch:[\s\S]*?<\/script>\s*/, '');
+    }
+    if (boot.length) {
+      const block = '\n' + boot.join('\n');
+      if (/<head(\s[^>]*)?>/i.test(doc)) doc = doc.replace(/<head(\s[^>]*)?>/i, (m) => m + block);
+      else if (/<html(\s[^>]*)?>/i.test(doc)) doc = doc.replace(/<html(\s[^>]*)?>/i, (m) => m + block);
+      else doc = block + '\n' + doc;
+    }
+    if (/RufflePlayer|ruffle-rs|\bruffle\b/i.test(doc) && !/allowScriptAccess/i.test(doc)) {
+      const ruffleBoot = '<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({allowScriptAccess:true,autoplay:"on",unmuteOverlay:"hidden"},window.RufflePlayer.config||{});</script>';
+      if (/<head(\s[^>]*)?>/i.test(doc)) doc = doc.replace(/<head(\s[^>]*)?>/i, (m) => m + '\n' + ruffleBoot);
+      else doc = ruffleBoot + '\n' + doc;
+    }
+    return doc;
+  }
+
+  const api = { inspect, binaryInfo, search, fuzzyScore, zoneOk, decodeBody, decodeText, prepareDocument };
   if (typeof window !== 'undefined') window.FlashHeavyCore = api;
   else self.FlashHeavyCore = api;
 })();

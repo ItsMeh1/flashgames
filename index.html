@@ -10,14 +10,12 @@
 <title>Flash Games</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./offline/logo.png">
-<script src="./assets/vendor/lucide.min.js"></script>
-  <script>window.lucide = window.lucide || { createIcons() {} };</script>
+<link rel="preload" href="./assets/fonts/satoshi.woff2" as="font" type="font/woff2" crossorigin>
+<script>window.lucide = window.lucide || { createIcons() {}, __flashFallback: true };</script>
 <script>(() => { const root = document.documentElement; try { const ui = localStorage.getItem('flashgames.ui'); const savedDesign = localStorage.getItem('flashgames.design'); root.dataset.ui = ui === 'classic' ? 'classic' : 'v2'; root.dataset.design = ['legacy', 'flash', 'latest'].includes(savedDesign) ? savedDesign : (ui === 'classic' ? 'legacy' : 'latest'); const theme = localStorage.getItem('flashgames.theme') || 'dark'; root.dataset.theme = theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme; const accent = localStorage.getItem('flashgames.accent'); if (/^#[0-9a-f]{6}$/i.test(accent || '')) { root.style.setProperty('--accent', accent); root.style.setProperty('--accent-rgb', [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16)).join(', ')); } const bg = localStorage.getItem('flashgames.bg'); if (/^#[0-9a-f]{6}$/i.test(bg || '')) { root.style.setProperty('--bg', bg); root.classList.add('has-custom-bg'); } } catch { root.dataset.ui = 'v2'; } })();</script>
-<link rel="stylesheet" href="./assets/css/styles.css?v=20261213-bayside6">
-<link rel="stylesheet" href="./assets/css/quickq.css?v=20261202-matchstats9">
-<link rel="stylesheet" href="./assets/css/chat.css">
-<link rel="stylesheet" href="./assets/css/shell.css?v=20261206-browse5">
-<link rel="stylesheet" href="./assets/css/experience.css?v=20261201-modmail3">
+<link rel="stylesheet" href="./assets/css/styles.css?v=20261216-lazy1">
+<link rel="stylesheet" href="./assets/css/shell.css?v=20261216-lazy1">
+<link rel="stylesheet" href="./assets/css/experience.css?v=20261216-lazy1">
 <script>if (!window.__CLOAKED__ && 'serviceWorker' in navigator) window.__swReg = navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => null);</script>
 </head>
 <body>
@@ -27,6 +25,7 @@
     <nav class="desktop-nav" aria-label="Primary">
       <button class="nav-item" data-route="eagler"><i data-lucide="blocks"></i><span>Eaglercraft</span></button>
       <button class="nav-item" data-route="games"><i data-lucide="gamepad-2"></i><span>Games</span></button>
+      <button class="nav-item" data-route="leaderboard"><i data-lucide="trophy"></i><span>Leaderboard</span></button>
       <button class="nav-item" data-route="quickq"><i data-lucide="swords"></i><span>QuickQ</span></button>
       <button class="nav-item" data-route="ai"><i data-lucide="sparkles"></i><span>AI</span></button>
       <button class="nav-item" data-route="browse"><i data-lucide="compass"></i><span>Browse</span></button>
@@ -54,24 +53,28 @@
   <section class="view" id="socialView" data-view="social"></section>
   <section class="view" id="cloudView" data-view="cloud"></section>
   <section class="view" id="updatesView" data-view="updates"></section>
+  <section class="view" id="leaderboardView" data-view="leaderboard"></section>
   <section class="view" id="adminView" data-view="admin"></section>
-  <section class="view" id="profileView" data-view="profile">
+  <section class="view" id="profileView" data-view="profile"></section>
+  <section class="view" id="settingsView" data-view="settings"></section>
+</main>
+<template id="profileTemplate">
     <div class="profile-page">
-      <header class="profile-top">
+      <div class="fp-hero">
         <span class="avatar profile-avatar" id="profileAvatar"><img src="./offline/logo.png" alt=""></span>
-        <div class="profile-identity">
-          <h1 id="profileName">Sign in</h1>
-          <p class="profile-sub"><span id="profileHandle" hidden></span><span id="profileEmail">Your Firebase profile will appear here.</span></p>
-          <p class="profile-bio" id="profileBio" hidden></p>
-        </div>
-        <button class="btn profile-edit-btn" id="profileEditBtn" type="button" hidden><i data-lucide="pencil"></i><span>Edit</span></button>
-      </header>
-      <div class="profile-stats" id="profileStats" hidden>
-        <div><strong id="profileGames">0</strong><span>Games</span></div>
-        <div><strong id="profileFavs">0</strong><span>Favorites</span></div>
-        <div><strong id="profileTotal">0</strong><span>Catalogue</span></div>
-        <div><strong id="profileJoined">—</strong><span>Joined</span></div>
+        <div class="fp-badge-slot" id="profileBadge"></div>
+        <h1 id="profileName">Sign in</h1>
+        <p class="profile-sub"><span id="profileHandle" hidden></span><span id="profileEmail">Your Firebase profile will appear here.</span></p>
+        <p class="profile-bio" id="profileBio" hidden></p>
+        <button class="fp-live-bio" id="profileAddBio" type="button" hidden><i data-lucide="plus"></i> Add Bio</button>
       </div>
+      <div class="fp-cards" id="profileStats" hidden>
+        <div class="fp-card"><i data-lucide="flame"></i><strong id="profileStreak">0</strong><small>Day streak</small></div>
+        <div class="fp-card"><i data-lucide="zap"></i><strong id="profileXp">0</strong><small>XP total</small></div>
+        <div class="fp-card"><span id="profileLeagueGlyph"></span><strong id="profileLeague">Wooden</strong><small>League</small></div>
+      </div>
+      <p class="fp-profile-meta"><span><b id="profileGames">0</b> games</span><span><b id="profileFavs">0</b> favourites</span><span><b id="profileTotal">0</b> in catalogue</span><span>Joined <b id="profileJoined">—</b></span></p>
+      <div style="display:flex;justify-content:center;margin:0 0 14px"><button class="btn profile-edit-btn" id="profileEditBtn" type="button" hidden><i data-lucide="pencil"></i><span>Edit profile</span></button></div>
       <form class="profile-edit-form" id="profileEditForm" hidden>
         <label><span>Display name</span><input id="profileEditName" maxlength="32" autocomplete="nickname"></label>
         <label><span>Handle</span><input id="profileEditHandle" maxlength="20" autocomplete="off" spellcheck="false" placeholder="username"></label>
@@ -85,13 +88,14 @@
         <p class="panel-note" id="authStatus">Firebase account data is used when you sign in.</p>
       </div>
     </div>
-  </section>
-  <section class="view" id="settingsView" data-view="settings"></section>
-</main>
+</template>
 <nav class="bottom-dock glass" aria-label="Mobile navigation">
   <button class="dock-item" data-route="eagler"><i data-lucide="blocks"></i><span>Mine</span></button>
   <button class="dock-item" data-route="games"><i data-lucide="store"></i><span>Games</span></button>
+  <button class="dock-item" data-route="leaderboard"><i data-lucide="trophy"></i><span>Ranks</span></button>
   <button class="dock-item" data-route="quickq"><i data-lucide="swords"></i><span>QuickQ</span></button>
+  <button class="dock-item" data-route="ai"><i data-lucide="sparkles"></i><span>AI</span></button>
+  <button class="dock-item" data-route="browse"><i data-lucide="compass"></i><span>Browse</span></button>
   <button class="dock-item" data-route="social"><i data-lucide="users"></i><span>Social</span></button>
   <button class="dock-item" data-route="settings"><i data-lucide="settings-2"></i><span>Settings</span></button>
     <button class="dock-item" id="mobileProfile"><i data-lucide="user-round"></i><span>Profile</span></button>
@@ -171,30 +175,10 @@
     <iframe id="gameFrame" title="Game" tabindex="0" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write"></iframe>
   </div>
 </div>
-<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore-compat.js"></script>
-<script>
-window.__flashFirebase = null;
-(() => {
-  const c = { apiKey: 'AIzaSyBprG8pYZ1WQNh2wt0kih3P7Z3nIxhnU5k', authDomain: 'mobify-5b3c9.firebaseapp.com', projectId: 'mobify-5b3c9', storageBucket: 'mobify-5b3c9.firebasestorage.app', messagingSenderId: '454093361079', appId: '1:454093361079:web:ab1e1093a91a705be3a232' };
-  if (!window.firebase) return;
-  try {
-    if (!firebase.apps.length) firebase.initializeApp(c);
-    window.__flashFirebase = { firebase, app: firebase.app(), auth: firebase.auth(), db: firebase.firestore() };
-  } catch (e) { console.error('Flash Games Firebase initialization failed:', e); }
-})();
-</script>
-<script src="./assets/js/eagler-gpu.js"></script>
-<script src="./assets/js/core.js?v=20261213-bayside6"></script>
-<script src="./assets/js/admin.js"></script>
-<script src="./assets/js/auth.js"></script>
-<script src="./assets/js/extras.js?v=20261212-callface2"></script>
-<script src="./assets/js/quickq.js?v=20261202-matchstats9"></script>
-<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
-<script src="./assets/js/island.js"></script>
-<script src="./assets/js/social.js?v=20261212-callface2"></script>
-<script src="./assets/js/heavy-core.js"></script>
-<script src="./assets/js/app.js?v=20261213-bayside6"></script>
+<script defer src="./assets/js/eagler-gpu.js"></script>
+<script defer src="./assets/js/heavy-core.js?v=20261216-perf2"></script>
+<script defer src="./assets/js/core.js?v=20261216-lazy1"></script>
+<script defer src="./assets/js/island.js"></script>
+<script defer src="./assets/js/app.js?v=20261217-p2"></script>
 </body>
 </html>

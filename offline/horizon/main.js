@@ -10,14 +10,64 @@ const status = document.getElementById("status");
 // Whether this browser can draw the game; says why not on the page.
 async function webgpu() {
     if (!navigator.gpu) {
-        status.textContent = `Horizon needs WebGPU, which this browser doesn't offer.`;
+        status.textContent = window.isSecureContext
+            ? "Horizon needs WebGPU, which this browser doesn't offer. Use a current Chrome or Edge."
+            : "Horizon needs WebGPU, which this page can't use because it is not on a secure (https) address.";
         return false;
     }
-    if (!(await navigator.gpu.requestAdapter().catch(() => null))) {
-        status.textContent = "Horizon needs WebGPU, and this browser offers it but found no GPU to use " +
-            `(it may be switched off, or the graphics driver not supported).`;
+    const gpu = navigator.gpu;
+    // A browser can expose the WebGPU API and still return no adapter: the
+    // first request can come back empty with hardware acceleration off, a
+    // blocked driver, a remote desktop session, or the dual-GPU quirk.
+    // Retry with each preference before deciding there is no GPU.
+    const tries = [
+        undefined,
+        { powerPreference: "high-performance" },
+        { powerPreference: "low-power" },
+        { forceFallbackAdapter: true }
+    ];
+    let adapter = null;
+    for (const options of tries) {
+        try {
+            adapter = options === undefined
+                ? await gpu.requestAdapter()
+                : await gpu.requestAdapter(options);
+        } catch (e) {
+            adapter = null;
+        }
+        if (adapter) break;
+    }
+    if (!adapter) {
+        status.textContent = "This browser exposes WebGPU, but it did not give Horizon a GPU adapter.\n" +
+            "That usually means hardware acceleration is off or blocked for this browser " +
+            "(a graphics driver, a blocklist entry, remote desktop or a virtual machine), " +
+            "not that the computer has no GPU.\n\n" +
+            "To fix it:\n" +
+            "1. Turn on \"Use graphics acceleration when available\" in browser settings, then fully restart the browser.\n" +
+            "2. Update the browser, the operating system and the graphics driver.\n" +
+            "3. Open chrome://gpu (or edge://gpu) and check that WebGPU is not disabled there.\n" +
+            "4. In a remote desktop or virtual machine, run Horizon on the local computer instead.";
         return false;
     }
+    // The game asks for its own adapter later. Give it the one this check
+    // found, so a request that failed once cannot leave the game empty-handed.
+    try {
+        const original = gpu.requestAdapter.bind(gpu);
+        const wrapper = async function (options) {
+            if (adapter) return adapter;
+            return original(options);
+        };
+        const targets = [gpu, Object.getPrototypeOf(gpu)];
+        for (const target of targets) {
+            if (!target) continue;
+            try {
+                Object.defineProperty(target, "requestAdapter", { configurable: true, writable: true, value: wrapper });
+                break;
+            } catch (e) {
+                try { target.requestAdapter = wrapper; break; } catch (e2) {}
+            }
+        }
+    } catch (e) {}
     return true;
 }
 
@@ -248,19 +298,67 @@ async function served() {
     if (!window.crossOriginIsolated) throw new Error("the page can't share memory with the game's threads");
     const files = await versioned();
     status.textContent = "Loading the game…";
+    // The module and the resource archive travel together: the archive is as
+    // large as the module, and neither is useful before the other is here.
+    const boot = download(files.boot, "Downloading resources");
+    const manifest = fetch(files.manifest).then((r) => r.text());
     const glue = await import(files.glue);
     // Runs the game's main, which only registers the game to start.
     await glue.default({ module_or_path: files.wasm });
-    const gz = await download(files.boot, "Downloading resources");
+    const gz = await boot;
     const tar = new Uint8Array(
         await new Response(gz.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-    const manifest = await (await fetch(files.manifest)).text();
-    return { glue, tar, manifest, base: "fs/res/" };
+    return { glue, tar, manifest: await manifest, base: "fs/res/" };
+}
+
+// The game reads some resources later, on its own, from tarballs the manifest
+// lists outside the boot archive (`../worldgen.tar.gz`). A prepared pack can
+// lack one: the launcher's worldgen bundle is optional. Ask once, here, so a
+// pack that is missing a bundle says so on this screen instead of failing
+// inside a world with three console errors.
+function externalBundles(manifest) {
+    const targets = new Set();
+    for (const line of manifest.split("\n")) {
+        const target = line.split("\t")[2];
+        if (target) targets.add(target.split("?")[0]);
+    }
+    return [...targets];
+}
+
+async function missingBundles(manifest) {
+    const missing = [];
+    await Promise.all(externalBundles(manifest).map(async (target) => {
+        const url = new URL(target, new URL("fs/res/", location.href));
+        const ok = await fetch(url, { method: "HEAD", cache: "no-store" })
+            .then((response) => response.ok)
+            .catch(() => false);
+        if (!ok) missing.push(target.replace(/^\.\.\//, ""));
+    }));
+    return missing;
+}
+
+// One line, kept on screen: a missing bundle is a fact about this copy of the
+// game, not a fault in the browser, so it must not look like a crash later.
+function showNotice(text) {
+    let notice = document.getElementById("notice");
+    if (!notice) {
+        notice = document.createElement("div");
+        notice.id = "notice";
+        document.body.appendChild(notice);
+    }
+    notice.textContent = text;
+    notice.hidden = false;
 }
 
 async function main() {
     if (!(await webgpu())) return;
     const { glue, tar, manifest, base } = await served();
+    const missing = await missingBundles(manifest);
+    if (missing.length) {
+        showNotice("Single-player worlds are off in this copy: the game needs " +
+            `${missing.join(" and ")} in fs/, which is missing. Everything else runs. ` +
+            "The launcher makes it with `horizon-prepare`.");
+    }
     status.textContent = "Installing resources…";
     const t0 = performance.now();
     const installed = glue.horizon_install_tar(ROOT, tar);

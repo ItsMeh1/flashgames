@@ -2,7 +2,7 @@
   "title": "Eaglercraft",
   "subtitle": "Every client from the All of Eaglercraft archive — one library, one click.",
   "generatedFrom": "https://github.com/MilkdromedaStudios/all-of-eaglercraft/blob/main/filename-map.json",
-  "updatedAt": "2026-12-04",
+  "updatedAt": "2026-12-16",
   "clients": [
     {
       "id": "bedrock",
@@ -351,7 +351,7 @@
       "id": "up-1-21-11-17-wasm",
       "name": "1.21.11 17 WASM",
       "version": "1.21.11",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/1.21.11%2017%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/1.21.11%2017%20WASM.html",
       "image": "",
       "description": "Community Eaglercraft client for 1.21.11 — WASM build.",
       "tags": [
@@ -367,7 +367,7 @@
       "id": "up-3tern4l-client-v2-1",
       "name": "3TERN4L Client V2.1",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/3TERN4L%20Client%20V2.1.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/3TERN4L%20Client%20V2.1.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -382,7 +382,7 @@
       "id": "up-actx-wasm-v1-8-0",
       "name": "ActX WASM v1.8.0",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/ActX%20WASM%20v1.8.0.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/ActX%20WASM%20v1.8.0.html",
       "image": "",
       "description": "Community Eaglercraft client — WASM build.",
       "tags": [
@@ -398,7 +398,7 @@
       "id": "up-alpha-1-0-1-01-js",
       "name": "Alpha 1.0.1 01 JS",
       "version": "1.0.1",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Alpha%201.0.1%2001%20JS.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Alpha%201.0.1%2001%20JS.html",
       "image": "",
       "description": "A piece of Eaglercraft history — Alpha 1.0.1 01 JS.",
       "tags": [
@@ -415,7 +415,7 @@
       "id": "up-archmc-eaglercraft-26-2",
       "name": "ArchMC Eaglercraft 26.2",
       "version": "26.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/ArchMC%20Eaglercraft%2026.2.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/ArchMC%20Eaglercraft%2026.2.html",
       "image": "",
       "description": "Minecraft 26.2 build from the All of Eaglercraft archive.",
       "tags": [
@@ -431,7 +431,7 @@
       "id": "up-archmc-eaglercraft-26-3",
       "name": "ArchMC Eaglercraft 26.3",
       "version": "26.3",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/ArchMC%20Eaglercraft%2026.3.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/ArchMC%20Eaglercraft%2026.3.html",
       "image": "",
       "description": "Minecraft 26.3 build from the All of Eaglercraft archive.",
       "tags": [
@@ -447,7 +447,7 @@
       "id": "up-astra-1-8-new",
       "name": "Astra 1.8 New",
       "version": "1.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Astra%201.8%20New.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Astra%201.8%20New.html",
       "image": "",
       "description": "Community Eaglercraft client for 1.8 — JavaScript build.",
       "tags": [
@@ -464,7 +464,7 @@
       "id": "up-astra-js",
       "name": "Astra JS",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Astra%20JS.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Astra%20JS.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -479,7 +479,7 @@
       "id": "up-astra-wasm",
       "name": "Astra WASM",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Astra%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Astra%20WASM.html",
       "image": "",
       "description": "Community Eaglercraft client — WASM build.",
       "tags": [
@@ -494,7 +494,7 @@
       "id": "up-auraclientbeta",
       "name": "AuraClientBeta",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/AuraClientBeta.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/AuraClientBeta.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -510,7 +510,7 @@
       "id": "up-autoclient",
       "name": "AutoClient",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/AutoClient.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/AutoClient.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -525,7 +525,7 @@
       "id": "up-best-hacked-minecraft-no-ai",
       "name": "Best Hacked Minecraft No AI",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Best%20Hacked%20Minecraft%20No%20AI.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Best%20Hacked%20Minecraft%20No%20AI.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -540,7 +540,7 @@
       "id": "up-camo-client",
       "name": "Camo Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Camo%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Camo%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -555,7 +555,7 @@
       "id": "up-archimedes-client",
       "name": "Archimedes Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Archimedes%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Archimedes%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -570,7 +570,7 @@
       "id": "up-codercraft",
       "name": "CoderCraft",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/CoderCraft.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/CoderCraft.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -585,7 +585,7 @@
       "id": "up-dragonx-client",
       "name": "DragonX Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/DragonX%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/DragonX%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -600,7 +600,7 @@
       "id": "up-gx-client",
       "name": "GX Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/GX%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/GX%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -615,7 +615,7 @@
       "id": "up-justin-client",
       "name": "Justin Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Justin%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Justin%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -630,7 +630,7 @@
       "id": "up-kerosene-client",
       "name": "Kerosene Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Kerosene%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Kerosene%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -645,7 +645,7 @@
       "id": "up-lambda-client",
       "name": "Lambda Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Lambda%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Lambda%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -660,7 +660,7 @@
       "id": "up-mega-client",
       "name": "Mega Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Mega%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Mega%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -675,7 +675,7 @@
       "id": "up-clminceraft-i-notmine-v6",
       "name": "clMinceraft I NotMine V6",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/clMinceraft%20I%20NotMine%20V6.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/clMinceraft%20I%20NotMine%20V6.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -690,7 +690,7 @@
       "id": "up-nit-client",
       "name": "Nit Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Nit%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Nit%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -705,7 +705,7 @@
       "id": "up-nova-client",
       "name": "Nova Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Nova%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Nova%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -720,7 +720,7 @@
       "id": "up-pi-client",
       "name": "Pi Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Pi%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Pi%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -735,7 +735,7 @@
       "id": "up-prism-client",
       "name": "Prism Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Prism%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Prism%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -750,7 +750,7 @@
       "id": "up-reborn-client",
       "name": "Reborn Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Reborn%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Reborn%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -765,7 +765,7 @@
       "id": "up-solar-client",
       "name": "Solar Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Solar%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Solar%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -780,7 +780,7 @@
       "id": "up-uwu-client",
       "name": "UwU Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/UwU%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/UwU%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -795,7 +795,7 @@
       "id": "up-wurst-client",
       "name": "Wurst Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Wurst%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Wurst%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -811,7 +811,7 @@
       "id": "up-zeta-client",
       "name": "Zeta Client",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Zeta%20Client.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Zeta%20Client.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -826,7 +826,7 @@
       "id": "up-deathclient-1-4-1-1-8-intl",
       "name": "DeathClient 1.4.1 1.8 Intl",
       "version": "1.4.1",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/DeathClient%201.4.1%201.8%20Intl.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/DeathClient%201.4.1%201.8%20Intl.html",
       "image": "",
       "description": "Community Eaglercraft client for 1.4.1 — JavaScript build.",
       "tags": [
@@ -844,7 +844,7 @@
       "id": "up-deathclient-1-4-1-1-8-wasm",
       "name": "DeathClient 1.4.1 1.8 WASM",
       "version": "1.4.1",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/DeathClient%201.4.1%201.8%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/DeathClient%201.4.1%201.8%20WASM.html",
       "image": "",
       "description": "Community Eaglercraft client for 1.4.1 — WASM build.",
       "tags": [
@@ -861,7 +861,7 @@
       "id": "up-demon",
       "name": "demon",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/demon.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/demon.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -876,7 +876,7 @@
       "id": "up-dragonx-intl-v6",
       "name": "DragonX Intl V6",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/DragonX%20Intl%20V6.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/DragonX%20Intl%20V6.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -889,25 +889,10 @@
       "groupName": "Clients"
     },
     {
-      "id": "up-dragonx-v4",
-      "name": "DragonX V4",
-      "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/DragonX%20V4.html",
-      "image": "",
-      "description": "Community Eaglercraft client — JavaScript build.",
-      "tags": [
-        "JS"
-      ],
-      "featured": false,
-      "category": "Clients",
-      "group": "group-clients",
-      "groupName": "Clients"
-    },
-    {
       "id": "up-dragonx-outspect",
       "name": "DragonX Outspect",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/DragonX%20Outspect.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/DragonX%20Outspect.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -922,7 +907,7 @@
       "id": "up-eaglercraft-1-11-2",
       "name": "Eaglercraft 1.11.2",
       "version": "1.11.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.11.2.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%201.11.2.html",
       "image": "",
       "description": "Minecraft 1.11.2 build from the All of Eaglercraft archive.",
       "tags": [
@@ -938,7 +923,7 @@
       "id": "up-eaglercraft-1-12-en",
       "name": "Eaglercraft 1.12 EN",
       "version": "1.12",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.12%20EN.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%201.12%20EN.html",
       "image": "",
       "description": "Minecraft 1.12 build from the All of Eaglercraft archive.",
       "tags": [
@@ -954,7 +939,7 @@
       "id": "up-eaglercraft-1-12-intl",
       "name": "Eaglercraft 1.12 Intl",
       "version": "1.12",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.12%20Intl.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%201.12%20Intl.html",
       "image": "",
       "description": "Minecraft 1.12 build from the All of Eaglercraft archive.",
       "tags": [
@@ -971,7 +956,7 @@
       "id": "up-eaglercraft-1-12-2-wasm",
       "name": "Eaglercraft 1.12.2 WASM",
       "version": "1.12.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.12.2%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%201.12.2%20WASM.html",
       "image": "",
       "description": "Minecraft 1.12.2 WASM build from the archive.",
       "tags": [
@@ -987,7 +972,7 @@
       "id": "up-eaglercraft-1-13-2-en",
       "name": "Eaglercraft 1.13.2 EN",
       "version": "1.13.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.13.2%20EN.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%201.13.2%20EN.html",
       "image": "",
       "description": "Minecraft 1.13.2 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1003,7 +988,7 @@
       "id": "up-eaglercraft-1-14-aether",
       "name": "Eaglercraft 1.14 Aether",
       "version": "1.14",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.14%20Aether.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%201.14%20Aether.html",
       "image": "",
       "description": "Minecraft 1.14 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1020,7 +1005,7 @@
       "id": "up-eaglercraft-1-14-4-wasm",
       "name": "Eaglercraft 1.14.4 WASM",
       "version": "1.14.4",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.14.4%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%201.14.4%20WASM.html",
       "image": "",
       "description": "Minecraft 1.14.4 WASM build from the archive.",
       "tags": [
@@ -1036,7 +1021,7 @@
       "id": "up-eaglercraft-1-15-2-js-en",
       "name": "Eaglercraft 1.15.2 JS EN",
       "version": "1.15.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.15.2%20JS%20EN.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%201.15.2%20JS%20EN.html",
       "image": "",
       "description": "Minecraft 1.15.2 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1052,7 +1037,7 @@
       "id": "up-eaglercraft-1-15-2-wasm",
       "name": "Eaglercraft 1.15.2 WASM",
       "version": "1.15.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.15.2%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%201.15.2%20WASM.html",
       "image": "",
       "description": "Minecraft 1.15.2 WASM build from the archive.",
       "tags": [
@@ -1068,7 +1053,7 @@
       "id": "up-eaglercraft-1-4-7",
       "name": "Eaglercraft 1.4.7",
       "version": "1.4.7",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.4.7.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%201.4.7.html",
       "image": "",
       "description": "Minecraft 1.4.7 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1084,7 +1069,7 @@
       "id": "up-eaglercraft-ir-1-12-2",
       "name": "Eaglercraft IR 1.12.2",
       "version": "1.12.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%201.12.2.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%201.12.2.html",
       "image": "",
       "description": "Minecraft 1.12.2 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1100,7 +1085,7 @@
       "id": "up-eaglercraft-ir-1-12-2-wasm",
       "name": "Eaglercraft IR 1.12.2 WASM",
       "version": "1.12.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%201.12.2%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%201.12.2%20WASM.html",
       "image": "",
       "description": "Minecraft 1.12.2 WASM build from the archive.",
       "tags": [
@@ -1116,7 +1101,7 @@
       "id": "up-eaglercraft-ir-1-2-5",
       "name": "Eaglercraft IR 1.2.5",
       "version": "1.2.5",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%201.2.5.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%201.2.5.html",
       "image": "",
       "description": "Minecraft 1.2.5 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1132,7 +1117,7 @@
       "id": "up-eaglercraft-ir-1-5-2",
       "name": "Eaglercraft IR 1.5.2",
       "version": "1.5.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%201.5.2.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%201.5.2.html",
       "image": "",
       "description": "Minecraft 1.5.2 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1148,7 +1133,7 @@
       "id": "up-eaglercraft-ir-1-6-4",
       "name": "Eaglercraft IR 1.6.4",
       "version": "1.6.4",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%201.6.4.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%201.6.4.html",
       "image": "",
       "description": "Minecraft 1.6.4 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1164,7 +1149,7 @@
       "id": "up-eaglercraft-ir-1-8-8",
       "name": "Eaglercraft IR 1.8.8",
       "version": "1.8.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%201.8.8.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%201.8.8.html",
       "image": "",
       "description": "Minecraft 1.8.8 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1181,7 +1166,7 @@
       "id": "up-eaglercraft-ir-1-8-8-wasm",
       "name": "Eaglercraft IR 1.8.8 WASM",
       "version": "1.8.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%201.8.8%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%201.8.8%20WASM.html",
       "image": "",
       "description": "Minecraft 1.8.8 WASM build from the archive.",
       "tags": [
@@ -1198,7 +1183,7 @@
       "id": "up-eaglercraft-ir-a1-2-6",
       "name": "Eaglercraft IR a1.2.6",
       "version": "a1.2.6",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%20a1.2.6.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%20a1.2.6.html",
       "image": "",
       "description": "Minecraft a1.2.6 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1215,7 +1200,7 @@
       "id": "up-eaglercraft-ir-b1-1",
       "name": "Eaglercraft IR b1.1",
       "version": "b1.1",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%20b1.1.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%20b1.1.html",
       "image": "",
       "description": "Minecraft b1.1 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1232,7 +1217,7 @@
       "id": "up-eaglercraft-ir-b1-3",
       "name": "Eaglercraft IR b1.3",
       "version": "b1.3",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%20b1.3.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%20b1.3.html",
       "image": "",
       "description": "Minecraft b1.3 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1249,7 +1234,7 @@
       "id": "up-eaglercraft-ir-b1-7-3",
       "name": "Eaglercraft IR b1.7.3",
       "version": "b1.7.3",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%20b1.7.3.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%20b1.7.3.html",
       "image": "",
       "description": "Minecraft b1.7.3 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1267,7 +1252,7 @@
       "id": "up-eaglercraft-ir-c0-30-wasm",
       "name": "Eaglercraft IR c0.30 WASM",
       "version": "c0.30",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%20c0.30%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%20c0.30%20WASM.html",
       "image": "",
       "description": "Minecraft c0.30 WASM build from the archive.",
       "tags": [
@@ -1284,7 +1269,7 @@
       "id": "up-eaglercraft-ir-pixelclient-1-8-8-wasm",
       "name": "Eaglercraft IR PixelClient 1.8.8 WASM",
       "version": "1.8.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%20PixelClient%201.8.8%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%20PixelClient%201.8.8%20WASM.html",
       "image": "",
       "description": "Minecraft 1.8.8 WASM build from the archive.",
       "tags": [
@@ -1301,7 +1286,7 @@
       "id": "up-eaglercraft-ir-winston-horror",
       "name": "Eaglercraft IR Winston Horror",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20IR%20Winston%20Horror.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20IR%20Winston%20Horror.html",
       "image": "",
       "description": "Classic Eaglercraft build from the All of Eaglercraft archive.",
       "tags": [
@@ -1316,7 +1301,7 @@
       "id": "up-eaglercraft-explore",
       "name": "Eaglercraft Explore",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20Explore.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20Explore.html",
       "image": "",
       "description": "Classic Eaglercraft build from the All of Eaglercraft archive.",
       "tags": [
@@ -1331,7 +1316,7 @@
       "id": "up-eaglercraft-lite",
       "name": "Eaglercraft Lite",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20Lite.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20Lite.html",
       "image": "",
       "description": "Classic Eaglercraft build from the All of Eaglercraft archive.",
       "tags": [
@@ -1346,7 +1331,7 @@
       "id": "up-eaglercraft-magic",
       "name": "Eaglercraft Magic",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20Magic.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20Magic.html",
       "image": "",
       "description": "Classic Eaglercraft build from the All of Eaglercraft archive.",
       "tags": [
@@ -1362,7 +1347,7 @@
       "id": "up-eaglercraft-skyfactory",
       "name": "Eaglercraft Skyfactory",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20Skyfactory.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20Skyfactory.html",
       "image": "",
       "description": "Classic Eaglercraft build from the All of Eaglercraft archive.",
       "tags": [
@@ -1378,7 +1363,7 @@
       "id": "up-eaglercraft-tech",
       "name": "Eaglercraft Tech",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20Tech.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20Tech.html",
       "image": "",
       "description": "Classic Eaglercraft build from the All of Eaglercraft archive.",
       "tags": [
@@ -1394,7 +1379,7 @@
       "id": "up-eaglercraft-ultimate",
       "name": "Eaglercraft Ultimate",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20Ultimate.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20Ultimate.html",
       "image": "",
       "description": "Classic Eaglercraft build from the All of Eaglercraft archive.",
       "tags": [
@@ -1410,7 +1395,7 @@
       "id": "up-eaglercraft-vanilla",
       "name": "Eaglercraft Vanilla",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20Vanilla.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20Vanilla.html",
       "image": "",
       "description": "Classic Eaglercraft build from the All of Eaglercraft archive.",
       "tags": [
@@ -1425,7 +1410,7 @@
       "id": "up-eaglercraft-wasm-jspi-explore",
       "name": "Eaglercraft WASM JSPI Explore",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Explore.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20WASM%20JSPI%20Explore.html",
       "image": "",
       "description": "WASM build from the archive.",
       "tags": [
@@ -1440,7 +1425,7 @@
       "id": "up-eaglercraft-wasm-jspi-lite",
       "name": "Eaglercraft WASM JSPI Lite",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Lite.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20WASM%20JSPI%20Lite.html",
       "image": "",
       "description": "WASM build from the archive.",
       "tags": [
@@ -1455,7 +1440,7 @@
       "id": "up-eaglercraft-wasm-jspi-magic",
       "name": "Eaglercraft WASM JSPI Magic",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Magic.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20WASM%20JSPI%20Magic.html",
       "image": "",
       "description": "WASM build from the archive.",
       "tags": [
@@ -1471,7 +1456,7 @@
       "id": "up-eaglercraft-wasm-jspi-skyfactory",
       "name": "Eaglercraft WASM JSPI Skyfactory",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Skyfactory.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20WASM%20JSPI%20Skyfactory.html",
       "image": "",
       "description": "WASM build from the archive.",
       "tags": [
@@ -1487,7 +1472,7 @@
       "id": "up-eaglercraft-wasm-jspi-tech",
       "name": "Eaglercraft WASM JSPI Tech",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Tech.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20WASM%20JSPI%20Tech.html",
       "image": "",
       "description": "WASM build from the archive.",
       "tags": [
@@ -1503,7 +1488,7 @@
       "id": "up-eaglercraft-wasm-jspi-ultimate",
       "name": "Eaglercraft WASM JSPI Ultimate",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Ultimate.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20WASM%20JSPI%20Ultimate.html",
       "image": "",
       "description": "WASM build from the archive.",
       "tags": [
@@ -1519,7 +1504,7 @@
       "id": "up-eaglercraft-wasm-jspi-vanilla",
       "name": "Eaglercraft WASM JSPI Vanilla",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20WASM%20JSPI%20Vanilla.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20WASM%20JSPI%20Vanilla.html",
       "image": "",
       "description": "WASM build from the archive.",
       "tags": [
@@ -1534,7 +1519,7 @@
       "id": "up-eaglercraft-weird-chest-thing",
       "name": "Eaglercraft Weird Chest Thing",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20Weird%20Chest%20Thing.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20Weird%20Chest%20Thing.html",
       "image": "",
       "description": "Classic Eaglercraft build from the All of Eaglercraft archive.",
       "tags": [
@@ -1549,7 +1534,7 @@
       "id": "up-eaglercraft-1-16-u3",
       "name": "Eaglercraft 1.16 u3",
       "version": "1.16",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.16%20u3.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%201.16%20u3.html",
       "image": "",
       "description": "Minecraft 1.16 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1565,7 +1550,7 @@
       "id": "up-eaglercraft-1-17",
       "name": "Eaglercraft 1.17",
       "version": "1.17",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%201.17.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%201.17.html",
       "image": "",
       "description": "Minecraft 1.17 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1581,7 +1566,7 @@
       "id": "up-eaglercraft-26-2-modded",
       "name": "Eaglercraft 26.2 Modded",
       "version": "26.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%2026.2%20Modded.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%2026.2%20Modded.html",
       "image": "",
       "description": "Minecraft 26.2 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1598,7 +1583,7 @@
       "id": "up-eaglercraft-26-2-u2",
       "name": "Eaglercraft 26.2 u2",
       "version": "26.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%2026.2%20u2.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%2026.2%20u2.html",
       "image": "",
       "description": "Minecraft 26.2 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1614,7 +1599,7 @@
       "id": "up-eaglercraft-custom-1-12-2-beta",
       "name": "Eaglercraft Custom 1.12.2 Beta",
       "version": "1.12.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eaglercraft%20Custom%201.12.2%20Beta.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eaglercraft%20Custom%201.12.2%20Beta.html",
       "image": "",
       "description": "Minecraft 1.12.2 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1631,7 +1616,7 @@
       "id": "up-eaglercraftx-1-13-wasm",
       "name": "EaglercraftX 1.13 WASM",
       "version": "1.13",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.13%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftX%201.13%20WASM.html",
       "image": "",
       "description": "Minecraft 1.13 WASM build from the archive.",
       "tags": [
@@ -1647,7 +1632,7 @@
       "id": "up-eaglercraftx-1-7-10-en",
       "name": "EaglercraftX 1.7.10 EN",
       "version": "1.7.10",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.7.10%20EN.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftX%201.7.10%20EN.html",
       "image": "",
       "description": "Minecraft 1.7.10 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1664,7 +1649,7 @@
       "id": "up-eaglercraftx-1-7-10-wasm",
       "name": "EaglercraftX 1.7.10 WASM",
       "version": "1.7.10",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.7.10%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftX%201.7.10%20WASM.html",
       "image": "",
       "description": "Minecraft 1.7.10 WASM build from the archive.",
       "tags": [
@@ -1681,7 +1666,7 @@
       "id": "up-eaglercraftx-1-8-en",
       "name": "EaglercraftX 1.8 EN",
       "version": "1.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.8%20EN.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftX%201.8%20EN.html",
       "image": "",
       "description": "Minecraft 1.8 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1698,7 +1683,7 @@
       "id": "up-eaglercraftx-1-8-en-2",
       "name": "EaglercraftX 1.8 EN (2)",
       "version": "1.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.8%20EN%20(2).html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftX%201.8%20EN%20(2).html",
       "image": "",
       "description": "Minecraft 1.8 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1715,7 +1700,7 @@
       "id": "up-eaglercraftx-1-8-en-copy",
       "name": "EaglercraftX 1.8 EN copy",
       "version": "1.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.8%20EN%20copy.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftX%201.8%20EN%20copy.html",
       "image": "",
       "description": "Minecraft 1.8 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1732,7 +1717,7 @@
       "id": "up-eaglercraftx-1-8-intl",
       "name": "EaglercraftX 1.8 Intl",
       "version": "1.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.8%20Intl.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftX%201.8%20Intl.html",
       "image": "",
       "description": "Minecraft 1.8 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1750,7 +1735,7 @@
       "id": "up-eaglercraftx-1-8-intl-2",
       "name": "EaglercraftX 1.8 Intl (2)",
       "version": "1.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.8%20Intl%20(2).html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftX%201.8%20Intl%20(2).html",
       "image": "",
       "description": "Minecraft 1.8 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1768,7 +1753,7 @@
       "id": "up-eaglercraftx-1-8-wasm",
       "name": "EaglercraftX 1.8 WASM",
       "version": "1.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.8%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftX%201.8%20WASM.html",
       "image": "",
       "description": "Minecraft 1.8 WASM build from the archive.",
       "tags": [
@@ -1785,7 +1770,7 @@
       "id": "up-eaglercraftx-194",
       "name": "EaglercraftX 194",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%20194.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftX%20194.html",
       "image": "",
       "description": "Classic Eaglercraft build from the All of Eaglercraft archive.",
       "tags": [
@@ -1800,7 +1785,7 @@
       "id": "up-eaglercraftz-1-20-u4-beta-intl",
       "name": "EaglercraftZ 1.20 u4 Beta Intl",
       "version": "1.20",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftZ%201.20%20u4%20Beta%20Intl.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftZ%201.20%20u4%20Beta%20Intl.html",
       "image": "",
       "description": "Minecraft 1.20 build from the All of Eaglercraft archive.",
       "tags": [
@@ -1818,7 +1803,7 @@
       "id": "up-eaglercraftz-1-20u3-intl",
       "name": "EaglercraftZ 1.20u3 Intl",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftZ%201.20u3%20Intl.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftZ%201.20u3%20Intl.html",
       "image": "",
       "description": "Classic Eaglercraft build from the All of Eaglercraft archive.",
       "tags": [
@@ -1834,7 +1819,7 @@
       "id": "up-eaglercraftz-1-20u3-wasm",
       "name": "EaglercraftZ 1.20u3 WASM",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftZ%201.20u3%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftZ%201.20u3%20WASM.html",
       "image": "",
       "description": "WASM build from the archive.",
       "tags": [
@@ -1849,7 +1834,7 @@
       "id": "up-eaglercreate-fast-wasm",
       "name": "EaglerCreate fast WASM",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglerCreate%20fast%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglerCreate%20fast%20WASM.html",
       "image": "",
       "description": "Community Eaglercraft client — WASM build.",
       "tags": [
@@ -1865,7 +1850,7 @@
       "id": "up-eaglerforge-v1-1-8-en",
       "name": "EaglerForge v1 1.8 EN",
       "version": "1.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglerForge%20v1%201.8%20EN.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglerForge%20v1%201.8%20EN.html",
       "image": "",
       "description": "Community Eaglercraft client for 1.8 — JavaScript build.",
       "tags": [
@@ -1883,7 +1868,7 @@
       "id": "up-eaglerforge-v1-1-8-intl",
       "name": "EaglerForge v1 1.8 Intl",
       "version": "1.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglerForge%20v1%201.8%20Intl.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglerForge%20v1%201.8%20Intl.html",
       "image": "",
       "description": "Community Eaglercraft client for 1.8 — JavaScript build.",
       "tags": [
@@ -1901,7 +1886,7 @@
       "id": "up-eaglerlite-v1-7-2",
       "name": "EaglerLite v1.7.2",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglerLite%20v1.7.2.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglerLite%20v1.7.2.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -1917,7 +1902,7 @@
       "id": "up-eagler-modpack-1-12-2-new",
       "name": "Eagler Modpack 1.12.2 New",
       "version": "1.12.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eagler%20Modpack%201.12.2%20New.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eagler%20Modpack%201.12.2%20New.html",
       "image": "",
       "description": "Community Eaglercraft client for 1.12.2 — JavaScript build.",
       "tags": [
@@ -1934,7 +1919,7 @@
       "id": "up-eaglymc-u6-js",
       "name": "EaglyMC u6 JS",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglyMC%20u6%20JS.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglyMC%20u6%20JS.html",
       "image": "",
       "description": "Classic Eaglercraft build from the All of Eaglercraft archive.",
       "tags": [
@@ -1949,7 +1934,7 @@
       "id": "up-eaglymc-u6-wasm",
       "name": "EaglyMC u6 WASM",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglyMC%20u6%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglyMC%20u6%20WASM.html",
       "image": "",
       "description": "WASM build from the archive.",
       "tags": [
@@ -1964,7 +1949,7 @@
       "id": "up-eclient-1-5-2",
       "name": "eClient 1 5 2",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/eClient%201%205%202.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/eClient%201%205%202.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -1979,7 +1964,7 @@
       "id": "up-eclipse-wasm",
       "name": "Eclipse WASM",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Eclipse%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Eclipse%20WASM.html",
       "image": "",
       "description": "Community Eaglercraft client — WASM build.",
       "tags": [
@@ -1994,7 +1979,7 @@
       "id": "up-eclipseclient-1-19-js",
       "name": "EclipseClient 1.19 JS",
       "version": "1.19",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EclipseClient%201.19%20JS.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EclipseClient%201.19%20JS.html",
       "image": "",
       "description": "Community Eaglercraft client for 1.19 — JavaScript build.",
       "tags": [
@@ -2007,27 +1992,10 @@
       "groupName": "1.19"
     },
     {
-      "id": "up-entropyx-1-8",
-      "name": "EntropyX 1.8",
-      "version": "1.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EntropyX%201.8.html",
-      "image": "",
-      "description": "Community Eaglercraft client for 1.8 — JavaScript build.",
-      "tags": [
-        "JS",
-        "1.8",
-        "PVP"
-      ],
-      "featured": false,
-      "category": "Clients",
-      "group": "1.8.8",
-      "groupName": "1.8.8"
-    },
-    {
       "id": "up-entropyx-1-8-wasm",
       "name": "EntropyX 1.8 WASM",
       "version": "1.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EntropyX%201.8%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EntropyX%201.8%20WASM.html",
       "image": "",
       "description": "Community Eaglercraft client for 1.8 — WASM build.",
       "tags": [
@@ -2044,7 +2012,7 @@
       "id": "up-evilcraft-1-21-11",
       "name": "EVILcraft 1.21.11",
       "version": "1.21.11",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EVILcraft%201.21.11.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EVILcraft%201.21.11.html",
       "image": "",
       "description": "Community Eaglercraft client for 1.21.11 — JavaScript build.",
       "tags": [
@@ -2060,7 +2028,7 @@
       "id": "up-immersive-engineering-1-12-new",
       "name": "Immersive Engineering 1.12 New",
       "version": "1.12",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/Immersive%20Engineering%201.12%20New.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/Immersive%20Engineering%201.12%20New.html",
       "image": "",
       "description": "Community Eaglercraft client for 1.12 — JavaScript build.",
       "tags": [
@@ -2077,7 +2045,7 @@
       "id": "up-jei-biomes-o-plenty-1-8-8",
       "name": "JEI Biomes O Plenty 1.8.8",
       "version": "1.8.8",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/JEI%20Biomes%20O%20Plenty%201.8.8.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/JEI%20Biomes%20O%20Plenty%201.8.8.html",
       "image": "",
       "description": "Community Eaglercraft client for 1.8.8 — JavaScript build.",
       "tags": [
@@ -2095,7 +2063,7 @@
       "id": "up-eaglercraftx-1-20-6-wasm",
       "name": "EaglercraftX 1.20.6 WASM",
       "version": "1.20.6",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EaglercraftX%201.20.6%20WASM.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EaglercraftX%201.20.6%20WASM.html",
       "image": "",
       "description": "Minecraft 1.20.6 WASM build from the archive.",
       "tags": [
@@ -2111,7 +2079,7 @@
       "id": "up-eb-client-nextgen-cu7",
       "name": "EB Client Nextgen CU7",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/EB%20Client%20Nextgen%20CU7.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/EB%20Client%20Nextgen%20CU7.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -2126,7 +2094,7 @@
       "id": "up-liquidbounce",
       "name": "LiquidBounce",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/LiquidBounce.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/LiquidBounce.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -2142,7 +2110,7 @@
       "id": "up-ravena-notanorange",
       "name": "RavenA NotAnOrange",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/RavenA%20NotAnOrange.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/RavenA%20NotAnOrange.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -2158,7 +2126,7 @@
       "id": "up-ravenbs",
       "name": "RavenBS",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/RavenBS.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/RavenBS.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -2174,7 +2142,7 @@
       "id": "up-tungsahur1-21-11",
       "name": "TungSahur1.21.11",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/TungSahur1.21.11.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/TungSahur1.21.11.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -2189,7 +2157,7 @@
       "id": "up-v1-0-7-js-1",
       "name": "v1.0.7 JS 1",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/v1.0.7%20JS%201.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/v1.0.7%20JS%201.html",
       "image": "",
       "description": "Community Eaglercraft client — JavaScript build.",
       "tags": [
@@ -2204,7 +2172,7 @@
       "id": "up-v1-0-7-wasm-1",
       "name": "v1.0.7 WASM 1",
       "version": "",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/v1.0.7%20WASM%201.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/v1.0.7%20WASM%201.html",
       "image": "",
       "description": "Community Eaglercraft client — WASM build.",
       "tags": [
@@ -2219,7 +2187,7 @@
       "id": "up-wispcraft-eaglercraft-26-2-u2",
       "name": "WispCraft Eaglercraft 26.2 u2",
       "version": "26.2",
-      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/WispCraft%20Eaglercraft%2026.2%20u2.html",
+      "file": "https://raw.githubusercontent.com/MilkdromedaStudios/all-of-eaglercraft/main/builds/WispCraft%20Eaglercraft%2026.2%20u2.html",
       "image": "",
       "description": "Minecraft 26.2 build from the All of Eaglercraft archive.",
       "tags": [
