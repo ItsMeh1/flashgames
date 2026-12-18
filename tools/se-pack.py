@@ -24,17 +24,15 @@ Usage:
   tools/se-pack.py offline/26.2.html offline/26.2-fast.html
   tools/se-pack.py offline/1.21.html offline/1.21-fast.html
   tools/se-pack.py Chromium-Client-vanilla.html offline/chromium-26.2-fast.html chromium-packs.js
-  tools/se-pack.py vbv-client-v-3-1-0.html offline/vbv-26.2-fast.html
 All modes are detected from the source: inline payload scripts, a
-`chromium-boot-v1` marker, a VBV pack index, or one `eaglercraftXOpts.assetsURI`
-data: URL.
+`chromium-boot-v1` marker, or one `eaglercraftXOpts.assetsURI` data: URL.
 
-Chromium Client and VBV Client share the raw-Brotli mode: their wasm payloads
-stay raw Brotli streams (no extra gzip pass), a payload over 60 MB is split into
-chunks below GitHub's 100 MB file limit, and the page boots as soon as the wasm
-parts are in memory while the big pack keeps loading in parallel. Chromium also
-needs a `chromium-packs.js` file (3rd argument) next to the parts so the
-built-in resource packs still install.
+Chromium Client uses the raw-Brotli mode: its wasm payloads stay raw Brotli
+streams (no extra gzip pass), a payload over 60 MB is split into chunks below
+GitHub's 100 MB file limit, and the page boots as soon as the wasm parts are in
+memory while the big pack keeps loading in parallel. Chromium also needs a
+`chromium-packs.js` file (3rd argument) next to the parts so the built-in
+resource packs still install.
 """
 import base64
 import gzip
@@ -354,8 +352,8 @@ def pack_inline(src_path, out_path, fallback):
     return os.path.getsize(out_path), parts_dir, written, moved
 
 
-# Inline-payload clients (Chromium Client, VBV Client) share the same payload
-# ids and names, so one Speed Edition mode handles both.
+# Chromium Client's inline payloads share one set of ids and names, so one
+# Speed Edition mode handles them.
 FAST_PARTS = {
     "eag-inline-wasm-br": "classes.wasm.br",
     "eag-inline-mesh-wasm-br": "mesh-worker.wasm.br",
@@ -365,7 +363,6 @@ FAST_PARTS = {
 }
 FAST_WASM = ["eag-inline-wasm-br", "eag-inline-mesh-wasm-br", "eag-inline-server-wasm-br"]
 CHROMIUM_VERSION = "20261217-chr1"
-VBV_VERSION = "20261217-vbv1"
 # GitHub rejects files over 100 MB, so a payload over this is split into equal
 # chunks under that limit and streamed into one buffer in the browser.
 FAST_CHUNK_LIMIT = 60 * 1000 * 1000
@@ -640,7 +637,7 @@ def gate_fast_boot(page):
     return page[:start] + held + page[end + len("</script>"):], 1
 
 
-def pack_inline_fast(src_path, out_path, *, version, label, packs_path=None, notice=None):
+def pack_inline_fast(src_path, out_path, *, version, label, packs_path=None):
     """Raw Brotli parts, chunked asset pack, early wasm start for inline-payload clients."""
     src = open(src_path, "rb").read()
     parts_dir = parts_folder(out_path)
@@ -691,11 +688,6 @@ def pack_inline_fast(src_path, out_path, *, version, label, packs_path=None, not
     page = page[:script_start] + loader + page[script_start:]
 
     text = page.decode("utf-8", "surrogateescape")
-    if notice:
-        # Keep the notice right after the doctype so the page stays in standards mode.
-        match = re.match(r"\s*<!DOCTYPE html>", text, re.I)
-        at = match.end() if match else 0
-        text = text[:at] + "\n<!-- " + notice + " -->" + text[at:]
     text = patch_fast_decode(text)
     asset_id = "eag-inline-assets"
     if asset_id in chunks:
@@ -727,16 +719,6 @@ def pack_inline_chromium(src_path, out_path, packs_path=None):
         raise SystemExit(f"{src_path}: Chromium needs the built-in resource packs script (3rd argument)")
     return pack_inline_fast(src_path, out_path, version=CHROMIUM_VERSION, label="Chromium Client", packs_path=packs_path)
 
-
-VBV_NOTICE = (
-    "VBV Client v3.1.0 by melonman106, GNU GPL v3.0. "
-    "Source: https://github.com/melonman106/Eagler-26.2-Client . "
-    "Modified for Flash Games Speed Edition on 2026-12-17: payloads moved to part files and loaded by a new loader (tools/se-pack.py)."
-)
-
-
-def pack_inline_vbv(src_path, out_path):
-    return pack_inline_fast(src_path, out_path, version=VBV_VERSION, label="VBV Client", notice=VBV_NOTICE)
 
 
 BR_LOADER = '''<script type="text/javascript">
@@ -1016,9 +998,7 @@ def main(argv):
     if b"eag-inline-" in head and b"data-raw-size" not in head and b"<!-- chromium-boot-v1 -->" not in head:
         head += source.read(400000)
     source.close()
-    if b'id="vbv-pack-index"' in head:
-        size, parts_dir, written, moved = pack_inline_vbv(src_path, out_path)
-    elif b"<!-- chromium-boot-v1 -->" in head:
+    if b"<!-- chromium-boot-v1 -->" in head:
         size, parts_dir, written, moved = pack_inline_chromium(src_path, out_path, packs_path)
     elif b"eag-inline-" in head and b"data-raw-size" in head:
         size, parts_dir, written, moved = pack_inline_br(src_path, out_path, fallback)

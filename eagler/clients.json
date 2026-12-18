@@ -77,24 +77,23 @@
       "groupName": "26.2"
     },
     {
-      "id": "vbv-26-2",
-      "name": "VBV Client 26.2",
-      "version": "26.2",
-      "file": "./offline/vbv-26.2-fast.html",
-      "image": "./offline/official/logos/vbv.png",
-      "description": "VBV Client for Minecraft 26.2: a modded WASM build with 20+ native mods, including an experimental Litematica port for schematics (ghost view and Place blocks), a world map, AppleSkin, Jade and OptiFine resource-pack support. A Speed Edition build: the wasm starts first and the 86 MB asset pack streams in two chunks, so a second launch reads it from disk.",
+      "id": "schematica-18",
+      "name": "Schematica 1.8.8",
+      "version": "1.8.8",
+      "file": "./offline/schematica-1.8.8.html",
+      "image": "./offline/official/logos/schematica.png",
+      "description": "Schematica ported into EaglercraftX 1.8.8 by DhyeyBG: import and export .schematic builds, and show a see-through ghost overlay to build them. It reads .schematic files only, so convert .litematic files first. A small 15 MB single-file WASM-GC build with no account that used about 100 MB of JS heap in testing.",
       "tags": [
         "WASM",
-        "26.2",
-        "VBV",
+        "1.8.8",
         "Mods",
         "Schematics",
-        "Litematica"
+        "Schematica"
       ],
       "featured": true,
-      "se": true,
-      "group": "group-26-2",
-      "groupName": "26.2"
+      "logo": true,
+      "group": "schematica",
+      "groupName": "Schematica"
     },
     {
       "id": "lunar-26-2",
