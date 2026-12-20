@@ -1,7 +1,27 @@
 {
   "version": "5.5.5",
-  "build": "1",
+  "build": "2",
   "releases": [
+    {
+      "version": "5.5.5",
+      "build": "2",
+      "date": "December 19, 2026",
+      "description": "Build 2 adds the Incari Client to the Eaglercraft library, playable in the player and offline.",
+      "changes": [
+        {
+          "type": "add",
+          "text": "Incari Client is now in the Eaglercraft library, under Modded. Incari is an open-source Eaglercraft client on Minecraft 26.4: join servers from 1.8 up, play singleplayer in the tab, and use 28 PvP and quality-of-life modules."
+        },
+        {
+          "type": "add",
+          "text": "Incari plays in the player like the other builds, from Incari\u2019s own single-file download. The site ships it as a small page plus a parts folder (offline/incari-parts, about 106 MB): the parts stream in on the first launch, then stay on this device for offline play."
+        },
+        {
+          "type": "add",
+          "text": "The Incari card uses the official Incari logo, and its panel links to incariclient.org."
+        }
+      ]
+    },
     {
       "version": "5.5.5",
       "build": "1",

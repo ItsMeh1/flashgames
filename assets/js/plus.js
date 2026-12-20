@@ -422,8 +422,7 @@
     { r: 'games', label: 'Games', icon: 'gamepad-2' },
     { r: 'leaderboard', label: 'Leaderboard', icon: 'trophy' },
     { r: 'quickq', label: 'QuickQ', icon: 'swords' },
-    { r: 'ai', label: 'AI', icon: 'sparkles' },
-    { r: 'browse', label: 'Browse', icon: 'compass' },
+    { r: 'tools', label: 'Tools', icon: 'wrench' },
     { r: 'social', label: 'Social', icon: 'users' },
     { r: 'cloud', label: 'Cloud', icon: 'cloud' },
     { r: 'updates', label: 'Updates', icon: 'history' },
@@ -435,6 +434,38 @@
   if (!Array.isArray(nav.items) || !nav.items.length) nav = defaultNav();
 
   const navSave = () => writeJSON(NKEY, nav);
+  // Saved navbars from before the Tools hub still list AI and Browse. Merge
+  // them into one Tools button in place, so nobody keeps dead buttons or
+  // loses the whole bar to a missing page.
+  (() => {
+    let changed = false;
+    let haveTools = false;
+    const fix = (list) => {
+      const out = [];
+      for (const item of list) {
+        if (!item || typeof item !== 'object') { changed = true; continue; }
+        if (item.t === 'route' && (item.r === 'ai' || item.r === 'browse')) {
+          changed = true;
+          if (!haveTools) { out.push({ t: 'route', r: 'tools' }); haveTools = true; }
+          continue;
+        }
+        if (item.t === 'route' && item.r === 'tools') {
+          if (haveTools) { changed = true; continue; }
+          haveTools = true;
+        }
+        if (item.t === 'group' && Array.isArray(item.kids)) {
+          const kids = fix(item.kids);
+          if (kids.length !== item.kids.length || kids.some((kid, index) => kid !== item.kids[index])) { item.kids = kids; changed = true; }
+          if (!item.kids.length && out.every((x) => x.r !== 'tools')) { /* keep an emptied group out of the bar */ }
+        }
+        out.push(item);
+      }
+      return out;
+    };
+    nav.items = fix(nav.items);
+    if (!haveTools) { nav.items.push({ t: 'route', r: 'tools' }); changed = true; }
+    if (changed) navSave();
+  })();
   const navLimits = () => ({ max: plan().navMax, groups: plan().groups });
   const countTop = () => nav.items.length;
 
@@ -478,7 +509,8 @@
     bar.appendChild(admin);
     icons(bar);
     const active = (window.FlashRoutes?.current?.() || 'home');
-    $$('[data-route]', bar).forEach((btn) => btn.classList.toggle('active', btn.dataset.route === active));
+    const activeKey = active === 'tools' || active.startsWith('tools-') ? 'tools' : active;
+    $$('[data-route]', bar).forEach((btn) => btn.classList.toggle('active', btn.dataset.route === activeKey));
   }
 
   function paintChrome() {

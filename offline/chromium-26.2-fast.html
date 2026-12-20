@@ -116,9 +116,9 @@ animation:cbRise .7s .35s cubic-bezier(.2,.8,.2,1) both;}
  /* ---- step 2: compiling WebAssembly (the shell logs into window.__log) ---- */
  function onLog(m) {
   m = String(m);
-  if (m.indexOf("compileStreaming path OK") >= 0) setTarget(0.44, "Starting the engine\u2026");
-  else if (m.indexOf("Wasm compiled") >= 0 || m.indexOf("Wasm + shared") >= 0) setTarget(0.48, "Starting the engine\u2026");
-  else if (m.indexOf("wasm compiled + instantiated") >= 0) setTarget(0.5, "Starting Minecraft 26.2\u2026");
+  if (m.indexOf("compileStreaming path OK") >= 0) setTarget(0.36, "Starting the engine\u2026");
+  else if (m.indexOf("Wasm compiled") >= 0 || m.indexOf("Wasm + shared") >= 0) setTarget(0.40, "Starting the engine\u2026");
+  else if (m.indexOf("wasm compiled + instantiated") >= 0) setTarget(0.44, "Starting Minecraft 26.2\u2026");
   else if (m.indexOf("SHELL_ERR") >= 0 || m.indexOf("E:[shell]") === 0) crashed();
  }
  var logArr;
@@ -136,11 +136,15 @@ animation:cbRise .7s .35s cubic-bezier(.2,.8,.2,1) both;}
  function bootWrap(pct, text) {
   try { if (bootFn) bootFn(pct, text); } catch (e) {}
   if (typeof pct === "number") {
-   var t = String(text || "");
-   if (/^Downloading assets|^Decompressing/i.test(t)) t = "Loading textures and sounds\u2026";
-   else if (/^Initializing filesystem|filesystem/i.test(t)) t = "Opening your worlds\u2026";
-   else if (!t || /Chromium Client|^Starting Minecraft/i.test(t)) t = "Starting Minecraft 26.2\u2026";
-   setTarget(0.5 + Math.max(0, Math.min(100, pct)) / 100 * 0.1, t); cap = 0.63;
+   var n = Math.max(0, Math.min(100, pct));
+   var raw = String(text || "");
+   var t = raw;
+   if (/^Downloading assets/i.test(raw)) t = raw.replace(/^Downloading assets/, "Downloading textures and sounds");
+   else if (/^Decompressing/i.test(raw)) t = "Loading textures and sounds\u2026";
+   else if (/^Initializing filesystem|filesystem/i.test(raw)) t = "Opening your worlds\u2026";
+   else if (!raw || /Chromium Client/i.test(raw)) t = "Starting Minecraft 26.2\u2026";
+   var v = n <= 30 ? 0.30 + (n / 30) * 0.18 : n <= 60 ? 0.48 + ((n - 30) / 30) * 0.15 : 0.63 + ((n - 60) / 40) * 0.01;
+   setTarget(v, t); cap = 0.64;
   }
  }
 
@@ -154,9 +158,9 @@ animation:cbRise .7s .35s cubic-bezier(.2,.8,.2,1) both;}
  var watch = setInterval(function () {
   if (removed) { clearInterval(watch); return; }
   if (document.querySelector("._eaglercraftX_crash_element") || window.__err) { crashed(); return; }
-  if (window.__eaglerGameReady === true && !readyAt) { readyAt = Date.now(); cap = 0.7; setTarget(0.64, "Loading resources\u2026"); }
+  if (window.__eaglerGameReady === true && !readyAt) { readyAt = Date.now(); cap = 0.99; setTarget(0.92, "Opening the title screen\u2026"); }
   /* older builds without the bridge: reveal the game shortly after it is ready */
-  if (readyAt && !lastBridge && Date.now() - readyAt > 6000) finish();
+  if (readyAt && !lastBridge && Date.now() - readyAt > 2000) finish();
   if (readyAt && Date.now() - readyAt > 240000) finish();
  }, 200);
 
@@ -908,6 +912,8 @@ vNCw0YbQuNGP0JjQvdGE0L7RgNC80LDRhtC40Y/QoNC10YHQv9GD0LHQu9C40LrQuNC60L7Qu9C40YfQ
 			console.error = function () { push("E:", arguments); _e.apply(console, arguments); };
 			console.warn = function () { push("W:", arguments); _w.apply(console, arguments); };
 			window.addEventListener("error", function (ev) {
+				var __em = String((ev && ev.message) || "") + " " + String((ev && ev.filename) || "") + " " + String((ev && ev.error && (ev.error.stack || ev.error.message)) || "");
+				if (/epoxy|closure invoked recursively|after being dropped|wbindgen/i.test(__em)) { try { window.__log.push("W:ignored tunnel error"); } catch (x) {} return; }
 				window.__err = "ERROR: " + (ev && ev.message) + " @ " + (ev && ev.filename) + ":" + (ev && ev.lineno);
 				window.__log.push("WINERR:" + window.__err);
 				// Preserve named Wasm frames for uncaught traps.
@@ -1181,16 +1187,17 @@ vNCw0YbQuNGP0JjQvdGE0L7RgNC80LDRhtC40Y/QoNC10YHQv9GD0LHQu9C40LrQuNC60L7Qu9C40YfQ
 					if (have && have === "packs-2026-10-19a") ready = Promise.resolve();
 				} catch (e) { }
 				if (!ready) ready = new Promise(function (resolve) {
-					var finished = false;
+					var released = false, finished = false;
+					function release() { if (!released) { released = true; resolve(); } }
 					function done(ok) {
 						if (finished) return;
 						finished = true;
 						var v = window.__chromiumPackData && window.__chromiumPackData.version;
 						if (ok && v) { try { localStorage.setItem(KEY, v); } catch (e) { } }
 						window.__chromiumPackData = null;
-						resolve();
+						release();
 					}
-					setTimeout(function () { done(false); }, 45000); // never hold the game back for long
+					setTimeout(release, 6000); // start the game even if the packs are still arriving
 					var s = document.createElement("script");
 					s.src = new URL("chromium-26.2-parts/chromium-packs.js?v=20261217-chr1", window.__flashGameBase || document.baseURI).href;
 					s.onerror = function () { log("chromium-packs.js not found next to the client; no built-in packs"); done(false); };

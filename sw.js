@@ -2,8 +2,8 @@
  * A cache-name bump is the release. When a new worker installs, it streams
  * real download progress to open pages, takes over, and reports ready so the
  * app can show its forced update screen and reload. */
-const RELEASE = { version: '5.5.5', build: '1' };
-const CACHE_NAME = 'flashgames-v103';
+const RELEASE = { version: '5.5.5', build: '2' };
+const CACHE_NAME = 'flashgames-v115';
 // Only the startup shell is installed up front. Every optional page, feature
 // script, stylesheet and data file is cached by the runtime handler the first
 // time that route asks for it.
@@ -87,7 +87,7 @@ self.addEventListener('activate', (e) => {
     // NOTE: game-library caches are never deleted here (only old app shells).
     // `eg-player` held documents for the retired staged-delivery path.
     await Promise.all(keys
-      .filter((k) => (k.startsWith('flashgames-') && k !== CACHE_NAME) || k === 'eg-player')
+      .filter((k) => (k.startsWith('flashgames-') && k !== CACHE_NAME && k !== 'flashgames-bedrock-v1') || k === 'eg-player')
       .map((k) => caches.delete(k)));
     await self.clients.claim();
     await broadcast({ type: 'FLASH_UPDATE_READY', version: RELEASE.version, build: RELEASE.build, label: `v${RELEASE.version} #${RELEASE.build}` });

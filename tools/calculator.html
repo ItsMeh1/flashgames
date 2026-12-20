@@ -1,0 +1,1096 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Scientific Calculator · Tools</title>
+<style>
+@font-face { font-family: satoshi; src: url("../assets/fonts/satoshi.woff2") format("woff2"); font-display: swap; font-weight: 400 700; }
+:root {
+  color-scheme: dark;
+  --bg: #08090d; --surface: #10141b; --surface-2: #161b24; --surface-3: #1e2531;
+  --text: #f5f6f8; --text-muted: #c9cdd8; --muted: #9aa2b1; --faint: #6b7283;
+  --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.16);
+  --accent: #ff5c35; --accent-rgb: 255,92,53;
+  --good: #34d399; --bad: #f87171; --warn: #fbbf24;
+  --sans: "Satoshi", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f7fa; --surface: #ffffff; --surface-2: #f1f3f8; --surface-3: #e6e9f0;
+  --text: #13161d; --text-muted: #343a46; --muted: #5c6474; --faint: #8b92a1;
+  --line: rgba(20,25,40,.09); --line-strong: rgba(20,25,40,.18);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow-y: auto; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app { max-width: 1180px; margin: 0 auto; padding: 18px 18px 64px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+.brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.brand-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: rgba(var(--accent-rgb), .14); color: var(--accent); border: 1px solid rgba(var(--accent-rgb), .25); flex: none; }
+.brand-mark svg { width: 20px; height: 20px; }
+.brand strong { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.015em; line-height: 1.25; }
+.brand small { display: block; color: var(--muted); font-size: 12px; }
+.tabs { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.tab { border: 0; background: transparent; color: var(--muted); padding: 7px 15px; border-radius: 9px; font-size: 13px; font-weight: 550; transition: background .15s ease, color .15s ease; }
+.tab:hover { color: var(--text); }
+.tab.active { background: var(--surface-3); color: var(--text); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
+.calc-layout { display: grid; grid-template-columns: minmax(0, 470px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.calc-card { padding: 16px; }
+.display { position: relative; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 12px; }
+.bar-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.angle-btn { height: 38px; padding: 0 13px; border-radius: 11px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 650; letter-spacing: .04em; transition: color .15s ease, border-color .15s ease; }
+.angle-btn:hover { color: var(--text); border-color: var(--line-strong); }
+.expr { display: block; width: 100%; border: 0; outline: none; background: transparent; color: var(--text); font-family: var(--mono); font-size: clamp(22px, 3.4vw, 30px); line-height: 1.3; text-align: right; padding: 2px 0; caret-color: var(--accent); }
+.expr::placeholder { color: var(--faint); }
+.result { min-height: 30px; text-align: right; font-family: var(--mono); font-size: clamp(18px, 2.6vw, 23px); line-height: 1.35; color: var(--muted); overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.result::-webkit-scrollbar { display: none; }
+.result.final { color: var(--text); font-weight: 600; }
+.result.error { color: var(--bad); font-size: 14px; font-family: var(--sans); font-weight: 500; white-space: normal; }
+.memory-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 8px; }
+.memory-row button { height: 30px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 650; letter-spacing: .02em; transition: background .12s ease, color .12s ease, border-color .12s ease; }
+.memory-row button:hover { color: var(--text); background: var(--surface-2); border-color: var(--line-strong); }
+.keypad { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
+.key { height: 48px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--text); font-size: 15.5px; font-weight: 500; display: grid; place-items: center; padding: 0 4px; transition: background .1s ease, border-color .1s ease, transform .06s ease; user-select: none; -webkit-user-select: none; }
+.key:hover { border-color: var(--line-strong); background: var(--surface-3); }
+.key:active { transform: scale(.97); }
+.key.fn { color: var(--text-muted); font-size: 14px; }
+.key.util { color: var(--muted); font-size: 13px; font-weight: 600; }
+.key.op { color: var(--accent); font-size: 19px; font-weight: 600; background: rgba(var(--accent-rgb), .08); border-color: rgba(var(--accent-rgb), .18); }
+.key.op:hover { background: rgba(var(--accent-rgb), .15); }
+.key.eq { background: var(--accent); border-color: transparent; color: #fff; font-size: 20px; font-weight: 600; }
+.key.eq:hover { filter: brightness(1.08); background: var(--accent); }
+.key.active-mode { background: rgba(var(--accent-rgb), .16); border-color: rgba(var(--accent-rgb), .4); color: var(--accent); }
+.key.ac { color: var(--bad); font-weight: 600; }
+.history-card { padding: 16px 16px 10px; min-height: 220px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.card-head h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .01em; color: var(--text-muted); }
+.ghost-btn { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 8px; height: 28px; padding: 0 10px; font-size: 11.5px; font-weight: 550; }
+.ghost-btn:hover { color: var(--text); border-color: var(--line-strong); }
+.history-list { display: flex; flex-direction: column; gap: 2px; max-height: 480px; overflow-y: auto; }
+.history-item { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; width: 100%; text-align: right; border: 0; background: transparent; padding: 9px 10px; border-radius: 10px; }
+.history-item:hover { background: var(--surface-2); }
+.history-item .h-expr { color: var(--muted); font-family: var(--mono); font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-item .h-res { font-family: var(--mono); font-size: 16px; font-weight: 600; color: var(--text); }
+.history-empty { padding: 28px 12px; text-align: center; color: var(--faint); font-size: 12.5px; line-height: 1.6; }
+.history-empty strong { display: block; color: var(--muted); font-weight: 550; margin-bottom: 2px; }
+.graph-layout { display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 16px; align-items: stretch; min-height: min(72vh, 660px); }
+.graph-side { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.fn-list { display: flex; flex-direction: column; gap: 7px; }
+.fn-row { display: flex; align-items: center; gap: 7px; }
+.fn-dot { width: 22px; height: 22px; flex: none; border-radius: 7px; border: 0; padding: 0; position: relative; background: transparent; }
+.fn-dot::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 30%, transparent); }
+.fn-dot[aria-pressed="false"]::after { background: transparent; box-shadow: inset 0 0 0 2px var(--faint); }
+.fn-eq { color: var(--muted); font-family: var(--mono); font-size: 13px; flex: none; }
+.fn-input { flex: 1; min-width: 0; height: 38px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); padding: 0 10px; font-family: var(--mono); font-size: 13px; outline: none; }
+.fn-input:focus { border-color: var(--accent); }
+.fn-input.bad { border-color: color-mix(in srgb, var(--bad) 60%, var(--line)); }
+.fn-del { width: 26px; height: 26px; flex: none; border-radius: 8px; border: 0; background: transparent; color: var(--faint); font-size: 17px; line-height: 1; display: grid; place-items: center; }
+.fn-del:hover { color: var(--bad); background: var(--surface-2); }
+.fn-msg { margin: -3px 0 2px 29px; color: var(--bad); font-size: 11.5px; line-height: 1.4; }
+.add-fn { height: 36px; border: 1px dashed var(--line-strong); border-radius: 10px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 550; }
+.add-fn:hover { color: var(--text); border-color: var(--accent); background: var(--surface-2); }
+.graph-hint { margin-top: auto; color: var(--faint); font-size: 11.5px; line-height: 1.6; }
+.graph-hint code { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.graph-card { display: flex; flex-direction: column; min-height: 380px; overflow: hidden; }
+.graph-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.range-label { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+.graph-btns { display: flex; gap: 5px; }
+.graph-btns button { height: 30px; min-width: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); color: var(--text-muted); font-size: 12.5px; font-weight: 600; }
+.graph-btns button:hover { color: var(--text); border-color: var(--line-strong); }
+.canvas-wrap { position: relative; flex: 1; min-height: 300px; background: color-mix(in srgb, var(--surface) 96%, #000); }
+html[data-theme="light"] .canvas-wrap { background: #fff; }
+#graphCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+#graphCanvas.dragging { cursor: grabbing; }
+.trace-box { position: absolute; top: 10px; left: 10px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--surface) 86%, transparent); border: 1px solid var(--line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-family: var(--mono); font-size: 11.5px; line-height: 1.55; pointer-events: none; max-width: calc(100% - 20px); }
+.trace-box b { color: var(--muted); font-weight: 500; }
+.trace-row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.trace-row i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+@media (max-width: 860px) {
+  .calc-layout { grid-template-columns: minmax(0, 1fr); }
+  .history-card { min-height: 0; }
+  .history-list { max-height: 220px; }
+  .graph-layout { grid-template-columns: minmax(0, 1fr); }
+  .graph-card { order: -1; min-height: 56vh; }
+  .graph-hint { display: none; }
+}
+@media (max-width: 480px) {
+  .app { padding: 12px 10px 56px; }
+  .calc-card { padding: 11px; }
+  .keypad { gap: 5px; }
+  .key { height: 44px; border-radius: 10px; font-size: 14.5px; }
+  .brand small { display: none; }
+  .tabs { width: 100%; }
+  .tab { flex: 1; }
+}
+</style>
+<script>
+(function () {
+  try {
+    if (window.parent && window.parent !== window && window.parent.document) {
+      var d = window.parent.document.documentElement;
+      var t = d.dataset.theme || "dark";
+      if (t === "system") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      document.documentElement.dataset.theme = t === "light" ? "light" : "dark";
+      var a = window.parent.getComputedStyle(d).getPropertyValue("--accent").trim();
+      if (/^#[0-9a-f]{6}$/i.test(a)) {
+        document.documentElement.style.setProperty("--accent", a);
+        document.documentElement.style.setProperty("--accent-rgb", [1, 3, 5].map(function (i) { return parseInt(a.slice(i, i + 2), 16); }).join(","));
+      }
+    }
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M8 6.5h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 14.5h.01M12 14.5h.01M16 14.5h.01M8 18h.01M12 18h.01M16 18h.01"/></svg></span>
+      <div><strong>Scientific Calculator</strong><small>Keypad, memory, history and graphs</small></div>
+    </div>
+    <div class="bar-tools">
+      <button id="angleBtn" class="angle-btn" type="button" title="Switch between degrees and radians" aria-label="Angle mode: degrees. Switch to radians.">DEG</button>
+      <div class="tabs" role="tablist" aria-label="Calculator mode">
+        <button class="tab active" type="button" role="tab" aria-selected="true" data-tab="calc">Calculator</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-tab="graph">Graphing</button>
+      </div>
+    </div>
+  </header>
+
+  <section id="calcView" role="tabpanel">
+    <div class="calc-layout">
+      <section class="card calc-card">
+        <div class="display">
+          <input id="expr" class="expr" type="text" placeholder="0" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="text" aria-label="Expression">
+          <div class="result" id="result" aria-live="polite">0</div>
+        </div>
+        <div class="memory-row" aria-label="Memory">
+          <button type="button" data-mem="mc" title="Clear memory">MC</button>
+          <button type="button" data-mem="mr" title="Recall memory">MR</button>
+          <button type="button" data-mem="m+" title="Add to memory">M+</button>
+          <button type="button" data-mem="m-" title="Subtract from memory">M−</button>
+          <button type="button" data-mem="ms" title="Store in memory">MS</button>
+        </div>
+        <div class="keypad" id="keypad"></div>
+      </section>
+      <aside class="card history-card">
+        <div class="card-head"><h2>History</h2><button id="clearHistory" class="ghost-btn" type="button">Clear</button></div>
+        <div id="historyList" class="history-list"></div>
+      </aside>
+    </div>
+  </section>
+
+  <section id="graphView" role="tabpanel" hidden>
+    <div class="graph-layout">
+      <aside class="card graph-side">
+        <div class="card-head"><h2>Functions</h2></div>
+        <div id="fnList" class="fn-list"></div>
+        <button id="addFn" class="add-fn" type="button">+ Add function</button>
+        <p class="graph-hint">Write functions of <b>x</b>, like <code>sin(x)</code> or <code>x^2 / 4 - 2</code>. Drag to pan, scroll to zoom, hover to trace. Click a colour dot to hide a curve.</p>
+      </aside>
+      <section class="card graph-card">
+        <div class="graph-toolbar">
+          <span class="range-label" id="rangeLabel"></span>
+          <div class="graph-btns">
+            <button type="button" data-view="in" title="Zoom in" aria-label="Zoom in">+</button>
+            <button type="button" data-view="out" title="Zoom out" aria-label="Zoom out">−</button>
+            <button type="button" data-view="fit" title="Fit the curves vertically">Fit Y</button>
+            <button type="button" data-view="reset" title="Reset the view">Reset</button>
+          </div>
+        </div>
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="graphCanvas" aria-label="Graph of the functions"></canvas>
+          <div id="traceBox" class="trace-box" hidden></div>
+        </div>
+      </section>
+    </div>
+  </section>
+</div>
+<script>
+(function () {
+  "use strict";
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const readJSON = (key, fallback) => { try { const v = JSON.parse(localStorage.getItem(key) || "null"); return v == null ? fallback : v; } catch { return fallback; } };
+  const writeJSON = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+  const escapeHtml = (text) => String(text == null ? "" : text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  /* ---------- expression engine (no eval) ---------- */
+  const factorial = (n) => {
+    if (!Number.isInteger(n) || n < 0) throw new Error("Factorial needs a whole number of 0 or more");
+    if (n > 170) return Infinity;
+    let r = 1; for (let i = 2; i <= n; i++) r *= i; return r;
+  };
+  const whole = (v, name) => { if (!Number.isInteger(v) || v < 0) throw new Error(name + " needs whole numbers of 0 or more"); return v; };
+  const gcd = (a, b) => { a = Math.abs(Math.round(a)); b = Math.abs(Math.round(b)); while (b) { const t = b; b = a % b; a = t; } return a; };
+
+  function evalExpression(source, scope = {}, angle = "DEG") {
+    let s = String(source == null ? "" : source).trim();
+    if (!s) throw new Error("Type a sum to work out");
+    s = s.replace(/×/g, "*").replace(/÷/g, "/").replace(/[−–]/g, "-")
+      .replace(/π/g, "pi").replace(/√/g, "sqrt").replace(/∛/g, "cbrt")
+      .replace(/²/g, "^2").replace(/³/g, "^3").replace(/∞/g, "Infinity");
+    let open = 0;
+    for (const ch of s) {
+      if (ch === "(") open += 1;
+      else if (ch === ")") { open -= 1; if (open < 0) throw new Error("Check the parentheses"); }
+    }
+    if (open > 0) s += ")".repeat(Math.min(open, 64));
+    if (s.length > 400) throw new Error("That expression is too long");
+
+    const toRad = (v) => (angle === "DEG" ? v * Math.PI / 180 : v);
+    const fromRad = (v) => (angle === "DEG" ? v * 180 / Math.PI : v);
+    const snap = (v) => (Math.abs(v) < 1e-12 ? 0 : v);
+    const need = (args, min, max, name) => {
+      if (args.length < min || args.length > max) throw new Error(name + " needs " + (min === max ? min : min + "–" + max) + " value" + (max === 1 ? "" : "s"));
+    };
+    const fun1 = (name, fn, check) => (args) => { need(args, 1, 1, name); if (check) check(args[0]); return fn(args[0]); };
+    const FUNCS = {
+      sin: fun1("sin", (x) => snap(Math.sin(toRad(x)))),
+      cos: fun1("cos", (x) => snap(Math.cos(toRad(x)))),
+      tan: fun1("tan", (x) => { const c = Math.cos(toRad(x)); if (Math.abs(c) < 1e-12) throw new Error("tan is undefined at this angle"); return snap(Math.sin(toRad(x)) / c); }),
+      sec: fun1("sec", (x) => { const c = Math.cos(toRad(x)); if (Math.abs(c) < 1e-12) throw new Error("sec is undefined at this angle"); return 1 / c; }),
+      csc: fun1("csc", (x) => { const sn = Math.sin(toRad(x)); if (Math.abs(sn) < 1e-12) throw new Error("csc is undefined at this angle"); return 1 / sn; }),
+      cot: fun1("cot", (x) => { const sn = Math.sin(toRad(x)); if (Math.abs(sn) < 1e-12) throw new Error("cot is undefined at this angle"); return snap(Math.cos(toRad(x)) / sn); }),
+      asin: fun1("asin", (x) => fromRad(Math.asin(x)), (x) => { if (x < -1 || x > 1) throw new Error("asin needs a value from −1 to 1"); }),
+      acos: fun1("acos", (x) => fromRad(Math.acos(x)), (x) => { if (x < -1 || x > 1) throw new Error("acos needs a value from −1 to 1"); }),
+      atan: fun1("atan", (x) => fromRad(Math.atan(x))),
+      atan2: (a) => { need(a, 2, 2, "atan2"); return fromRad(Math.atan2(a[0], a[1])); },
+      sinh: fun1("sinh", Math.sinh), cosh: fun1("cosh", Math.cosh), tanh: fun1("tanh", Math.tanh),
+      asinh: fun1("asinh", Math.asinh),
+      acosh: fun1("acosh", Math.acosh, (x) => { if (x < 1) throw new Error("acosh needs a value of 1 or more"); }),
+      atanh: fun1("atanh", Math.atanh, (x) => { if (x <= -1 || x >= 1) throw new Error("atanh needs a value between −1 and 1"); }),
+      ln: fun1("ln", Math.log, (x) => { if (x <= 0) throw new Error("ln needs a value above 0"); }),
+      log: (a) => { need(a, 1, 2, "log"); if (a[0] <= 0) throw new Error("log needs a value above 0"); if (a.length === 2) { if (a[1] <= 0 || a[1] === 1) throw new Error("log needs a base above 0 that is not 1"); return Math.log(a[0]) / Math.log(a[1]); } return Math.log10(a[0]); },
+      log10: fun1("log10", Math.log10, (x) => { if (x <= 0) throw new Error("log10 needs a value above 0"); }),
+      log2: fun1("log2", Math.log2, (x) => { if (x <= 0) throw new Error("log2 needs a value above 0"); }),
+      sqrt: fun1("sqrt", Math.sqrt, (x) => { if (x < 0) throw new Error("sqrt needs a value of 0 or more"); }),
+      cbrt: fun1("cbrt", Math.cbrt),
+      abs: fun1("abs", Math.abs), exp: fun1("exp", Math.exp),
+      floor: fun1("floor", Math.floor), ceil: fun1("ceil", Math.ceil),
+      round: (a) => { need(a, 1, 2, "round"); if (a.length === 2) { const p = 10 ** Math.round(a[1]); return Math.round(a[0] * p) / p; } return Math.round(a[0]); },
+      trunc: fun1("trunc", Math.trunc), sign: fun1("sign", Math.sign),
+      fact: fun1("fact", factorial),
+      min: (a) => { need(a, 1, 99, "min"); return Math.min(...a); },
+      max: (a) => { need(a, 1, 99, "max"); return Math.max(...a); },
+      hypot: (a) => { need(a, 1, 99, "hypot"); return Math.hypot(...a); },
+      pow: (a) => { need(a, 2, 2, "pow"); return Math.pow(a[0], a[1]); },
+      mod: (a) => { need(a, 2, 2, "mod"); if (a[1] === 0) throw new Error("Can't divide by zero"); return ((a[0] % a[1]) + a[1]) % a[1]; },
+      gcd: (a) => { need(a, 2, 2, "gcd"); return gcd(a[0], a[1]); },
+      lcm: (a) => { need(a, 2, 2, "lcm"); const g = gcd(a[0], a[1]); return g ? Math.abs(Math.round(a[0]) * Math.round(a[1])) / g : 0; },
+      nCr: (a) => { need(a, 2, 2, "nCr"); const n = whole(a[0], "nCr"), r = whole(a[1], "nCr"); if (r > n) throw new Error("nCr needs r no larger than n"); return Math.round(factorial(n) / (factorial(r) * factorial(n - r))); },
+      nPr: (a) => { need(a, 2, 2, "nPr"); const n = whole(a[0], "nPr"), r = whole(a[1], "nPr"); if (r > n) throw new Error("nPr needs r no larger than n"); return Math.round(factorial(n) / factorial(n - r)); }
+    };
+    const CONSTS = { pi: Math.PI, e: Math.E, tau: Math.PI * 2, phi: (1 + Math.sqrt(5)) / 2 };
+
+    let i = 0;
+    const len = s.length;
+    const skip = () => { while (i < len && /\s/.test(s[i])) i++; };
+    const peek = () => { skip(); return s[i]; };
+    const eat = (ch) => { if (s[i] !== ch) throw new Error("Check the expression near “" + s.slice(Math.max(0, i - 2), i + 6) + "”"); i++; };
+    const isAlpha = (ch) => /[a-zA-Z_]/.test(ch || "");
+    const isDigit = (ch) => /[0-9]/.test(ch || "");
+
+    function number() {
+      const m = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(s.slice(i));
+      if (!m) throw new Error("Expected a number near “" + s.slice(i, i + 6) + "”");
+      i += m[0].length;
+      return Number(m[0]);
+    }
+    function primary() {
+      skip();
+      const ch = s[i];
+      if (ch === undefined) throw new Error("The expression ends too early");
+      if (ch === "(") { i++; const v = expr(); skip(); eat(")"); return v; }
+      if (isDigit(ch) || (ch === "." && isDigit(s[i + 1]))) return number();
+      if (isAlpha(ch)) {
+        const start = i;
+        while (i < len && /[a-zA-Z0-9_]/.test(s[i])) i++;
+        const name = s.slice(start, i);
+        if (peek() === "(") {
+          i++;
+          const args = [];
+          if (peek() !== ")") {
+            for (;;) {
+              args.push(expr());
+              const c = peek();
+              if (c === ",") { i++; continue; }
+              if (c === ")") break;
+              throw new Error("Expected , or ) after a value");
+            }
+          }
+          eat(")");
+          const fn = FUNCS[name] || FUNCS[name.toLowerCase()];
+          if (!fn) throw new Error("“" + name + "” is not a function here");
+          return fn(args);
+        }
+        if (name === "Ans" || name === "ans") return S.ans;
+        if (Object.prototype.hasOwnProperty.call(CONSTS, name)) return CONSTS[name];
+        if (Object.prototype.hasOwnProperty.call(scope, name)) return scope[name];
+        if (name === "x") throw new Error("x only works on the Graphing tab");
+        throw new Error("Unknown name “" + name + "”");
+      }
+      throw new Error("Unexpected “" + ch + "”");
+    }
+    function postfix() {
+      let v = primary();
+      for (;;) {
+        const c = peek();
+        if (c === "!") { i++; v = factorial(v); }
+        else if (c === "%") { i++; v = v / 100; }
+        else break;
+      }
+      return v;
+    }
+    function power() {
+      let v = postfix();
+      if (peek() === "^") { i++; v = Math.pow(v, unary()); }
+      return v;
+    }
+    function unary() {
+      const c = peek();
+      if (c === "-") { i++; return -unary(); }
+      if (c === "+") { i++; return unary(); }
+      return power();
+    }
+    function term() {
+      let v = unary();
+      for (;;) {
+        const c = peek();
+        if (c === "*") { i++; v *= unary(); }
+        else if (c === "/") { i++; const r = unary(); if (r === 0) throw new Error("Can't divide by zero"); v /= r; }
+        else if (c === "(" || isAlpha(c)) { v *= unary(); }
+        else break;
+      }
+      return v;
+    }
+    function expr() {
+      let v = term();
+      for (;;) {
+        const c = peek();
+        if (c === "+") { i++; v += term(); }
+        else if (c === "-") { i++; v -= term(); }
+        else break;
+      }
+      return v;
+    }
+    const value = expr();
+    skip();
+    if (i < len) throw new Error("Unexpected “" + s.slice(i, i + 8) + "”");
+    if (typeof value !== "number") throw new Error("That did not give a number");
+    return value;
+  }
+
+  /* ---------- formatting ---------- */
+  function formatNumber(n, group = true) {
+    if (typeof n !== "number" || Number.isNaN(n)) return "NaN";
+    if (!Number.isFinite(n)) return n > 0 ? "∞" : "−∞";
+    if (Math.abs(n) < 1e-14) n = 0;
+    const abs = Math.abs(n);
+    if (abs !== 0 && (abs >= 1e12 || abs < 1e-9)) {
+      return n.toExponential(8).replace(/\.?0+e/, "e").replace("e+", "e").replace("-", "−");
+    }
+    const rounded = Number(n.toPrecision(12));
+    if (!Number.isFinite(rounded)) return "∞";
+    const neg = rounded < 0;
+    const parts = String(Math.abs(rounded)).split(".");
+    let head = parts[0];
+    if (group) head = head.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return (neg ? "−" : "") + head + (parts[1] ? "." + parts[1] : "");
+  }
+  const rawNumber = (n) => {
+    if (!Number.isFinite(n)) return String(n);
+    if (Math.abs(n) < 1e-14) return "0";
+    const abs = Math.abs(n);
+    if (abs >= 1e12 || abs < 1e-9) return n.toExponential(8).replace(/\.?0+e/, "e");
+    return String(Number(n.toPrecision(12)));
+  };
+
+  /* ---------- calculator state ---------- */
+  const savedHistory = readJSON("flash.calc.history.v1", []);
+  const S = {
+    angle: localStorage.getItem("flash.calc.angle") === "RAD" ? "RAD" : "DEG",
+    mem: Number(localStorage.getItem("flash.calc.mem") || 0) || 0,
+    ans: Number(localStorage.getItem("flash.calc.ans") || 0) || 0,
+    history: Array.isArray(savedHistory) ? savedHistory.slice(0, 40) : [],
+    evaluated: false,
+    second: false
+  };
+  const exprEl = $("#expr");
+  const resultEl = $("#result");
+  const angleBtn = $("#angleBtn");
+  const keypad = $("#keypad");
+  const historyList = $("#historyList");
+
+  const KEYS = [
+    { label: "2nd", act: "second", cls: "util" },
+    { label: "π", ins: "π", cls: "fn" },
+    { label: "e", ins: "e", cls: "fn" },
+    { label: "(", ins: "(", cls: "fn" },
+    { label: ")", ins: ")", cls: "fn" },
+    { label: "⌫", act: "back", cls: "util", aria: "Backspace" },
+    { label: "sin", ins: "sin(", cls: "fn", altLabel: "sin⁻¹", altIns: "asin(" },
+    { label: "cos", ins: "cos(", cls: "fn", altLabel: "cos⁻¹", altIns: "acos(" },
+    { label: "tan", ins: "tan(", cls: "fn", altLabel: "tan⁻¹", altIns: "atan(" },
+    { label: "7", ins: "7", cls: "num" }, { label: "8", ins: "8", cls: "num" }, { label: "9", ins: "9", cls: "num" },
+    { label: "ln", ins: "ln(", cls: "fn", altLabel: "eˣ", altIns: "e^(" },
+    { label: "log", ins: "log(", cls: "fn", altLabel: "10ˣ", altIns: "10^(" },
+    { label: "√", ins: "√(", cls: "fn", altLabel: "∛", altIns: "∛(" },
+    { label: "4", ins: "4", cls: "num" }, { label: "5", ins: "5", cls: "num" }, { label: "6", ins: "6", cls: "num" },
+    { label: "x²", ins: "^2", cls: "fn", altLabel: "x³", altIns: "^3" },
+    { label: "xʸ", ins: "^", cls: "fn" },
+    { label: "1/x", ins: "1/(", cls: "fn" },
+    { label: "1", ins: "1", cls: "num" }, { label: "2", ins: "2", cls: "num" }, { label: "3", ins: "3", cls: "num" },
+    { label: "|x|", ins: "abs(", cls: "fn" },
+    { label: "n!", ins: "!", cls: "fn" },
+    { label: "%", ins: "%", cls: "fn" },
+    { label: "0", ins: "0", cls: "num" }, { label: ".", ins: ".", cls: "num" },
+    { label: "±", act: "neg", cls: "fn", aria: "Change sign" },
+    { label: "÷", ins: "÷", cls: "op", aria: "Divide" },
+    { label: "×", ins: "×", cls: "op", aria: "Multiply" },
+    { label: "−", ins: "−", cls: "op", aria: "Minus" },
+    { label: "+", ins: "+", cls: "op", aria: "Plus" },
+    { label: "AC", act: "clear", cls: "util ac", aria: "Clear all" },
+    { label: "=", act: "equals", cls: "eq", aria: "Equals" }
+  ];
+  keypad.innerHTML = KEYS.map((k, index) => `<button class="key ${k.cls}" type="button" tabindex="-1" data-key="${index}"${k.aria ? ` aria-label="${k.aria}"` : ""}>${k.label}</button>`).join("");
+
+  function refreshChips() {
+    angleBtn.textContent = S.angle;
+    angleBtn.setAttribute("aria-label", "Angle mode: " + (S.angle === "DEG" ? "degrees" : "radians") + ". Switch to " + (S.angle === "DEG" ? "radians" : "degrees") + ".");
+  }
+  function setResult(text, mode) {
+    resultEl.textContent = text;
+    resultEl.className = "result" + (mode ? " " + mode : "");
+  }
+  function livePreview() {
+    const value = exprEl.value;
+    if (!value.trim()) { setResult("0", ""); return; }
+    try {
+      const n = evalExpression(value, {}, S.angle);
+      setResult(formatNumber(n), "final");
+    } catch {
+      setResult("", "");
+    }
+  }
+  function saveCalc() {
+    try {
+      localStorage.setItem("flash.calc.angle", S.angle);
+      localStorage.setItem("flash.calc.mem", String(S.mem));
+      localStorage.setItem("flash.calc.ans", String(S.ans));
+    } catch {}
+  }
+  function evaluate() {
+    const source = exprEl.value;
+    if (!source.trim()) return;
+    try {
+      const n = evalExpression(source, {}, S.angle);
+      if (Number.isNaN(n)) throw new Error("That has no numeric answer");
+      S.ans = n;
+      S.evaluated = true;
+      saveCalc();
+      setResult(formatNumber(n), "final");
+      refreshChips();
+      S.history.unshift({ expr: source.trim(), value: n, shown: formatNumber(n), at: Date.now() });
+      S.history = S.history.slice(0, 40);
+      writeJSON("flash.calc.history.v1", S.history);
+      renderHistory();
+    } catch (error) {
+      S.evaluated = false;
+      setResult(error.message || "Check the expression", "error");
+    }
+  }
+  function syncAfterEdit() {
+    S.evaluated = false;
+    livePreview();
+  }
+  function insert(text) {
+    let value = exprEl.value;
+    let start = exprEl.selectionStart ?? value.length;
+    let end = exprEl.selectionEnd ?? value.length;
+    if (S.evaluated) {
+      const continues = /^[+\-−×÷*/^%!)]/.test(text);
+      if (continues) { value = "Ans"; start = end = 3; }
+      else { value = ""; start = end = 0; }
+      exprEl.value = value;
+      S.evaluated = false;
+    }
+    exprEl.setRangeText(text, start, end, "end");
+    syncAfterEdit();
+    exprEl.focus();
+  }
+  function wrapOrInsert(open, close) {
+    let value = exprEl.value;
+    let start = exprEl.selectionStart ?? value.length;
+    let end = exprEl.selectionEnd ?? value.length;
+    if (S.evaluated) { value = ""; start = end = 0; exprEl.value = ""; S.evaluated = false; }
+    if (start !== end) {
+      const selected = value.slice(start, end);
+      exprEl.setRangeText(open + selected + close, start, end, "end");
+    } else {
+      exprEl.setRangeText(open + close, start, end, "start");
+      const pos = start + open.length;
+      exprEl.setSelectionRange(pos, pos);
+    }
+    syncAfterEdit();
+    exprEl.focus();
+  }
+  function backspace() {
+    if (S.evaluated) { clearAll(); return; }
+    const value = exprEl.value;
+    if (!value) return;
+    let start = exprEl.selectionStart ?? value.length;
+    let end = exprEl.selectionEnd ?? value.length;
+    if (start === end) { if (start === 0) return; start -= 1; }
+    exprEl.setRangeText("", start, end, "end");
+    syncAfterEdit();
+    exprEl.focus();
+  }
+  function clearAll() {
+    exprEl.value = "";
+    S.evaluated = false;
+    setResult("0", "");
+    exprEl.focus();
+  }
+  function negate() {
+    const value = exprEl.value.trim();
+    if (S.evaluated || !value) {
+      const base = S.evaluated ? rawNumber(S.ans) : "0";
+      exprEl.value = "-(" + base + ")";
+      S.evaluated = false;
+      syncAfterEdit();
+      exprEl.focus();
+      return;
+    }
+    exprEl.value = value.startsWith("-") ? value.slice(1) : "-" + value;
+    syncAfterEdit();
+    exprEl.focus();
+  }
+  function currentValue() {
+    const value = exprEl.value.trim();
+    if (S.evaluated && Number.isFinite(S.ans)) return S.ans;
+    if (!value) return 0;
+    return evalExpression(value, {}, S.angle);
+  }
+  function memoryAction(action) {
+    try {
+      if (action === "mc") S.mem = 0;
+      else if (action === "mr") insert(rawNumber(S.mem));
+      else if (action === "m+") S.mem += currentValue();
+      else if (action === "m-") S.mem -= currentValue();
+      else if (action === "ms") S.mem = currentValue();
+      if (action !== "mr") saveCalc();
+      refreshChips();
+      if (action === "mr") exprEl.focus();
+    } catch (error) {
+      setResult(error.message || "Check the expression", "error");
+    }
+  }
+  function toggleSecond() {
+    S.second = !S.second;
+    $$(".key", keypad).forEach((btn) => {
+      const def = KEYS[Number(btn.dataset.key)];
+      if (!def || !def.altLabel) return;
+      btn.textContent = S.second ? def.altLabel : def.label;
+      btn.classList.toggle("active-mode", S.second);
+    });
+  }
+  function renderHistory() {
+    if (!S.history.length) {
+      historyList.innerHTML = '<div class="history-empty"><strong>No sums yet</strong>Press = and your answers stay here.</div>';
+      return;
+    }
+    historyList.innerHTML = S.history.map((row, index) => `<button class="history-item" type="button" data-history="${index}"><span class="h-expr">${escapeHtml(row.expr)}</span><span class="h-res">= ${escapeHtml(row.shown || formatNumber(row.value))}</span></button>`).join("");
+  }
+
+  keypad.addEventListener("pointerdown", (event) => { if (event.target.closest("button")) event.preventDefault(); });
+  keypad.addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-key]");
+    if (!btn) return;
+    const def = KEYS[Number(btn.dataset.key)];
+    if (!def) return;
+    if (def.act === "second") { toggleSecond(); return; }
+    if (def.act === "back") { backspace(); return; }
+    if (def.act === "clear") { clearAll(); return; }
+    if (def.act === "equals") { evaluate(); return; }
+    if (def.act === "neg") { negate(); return; }
+    let text = def.ins;
+    if (S.second && def.altIns) text = def.altIns;
+    if (text === "1/(") { wrapOrInsert("1/(", ")"); return; }
+    if (text === "abs(") { wrapOrInsert("abs(", ")"); return; }
+    if (text.endsWith("(")) {
+      if (exprEl.selectionStart !== exprEl.selectionEnd) { wrapOrInsert(text, ")"); return; }
+      insert(text);
+      return;
+    }
+    insert(text);
+  });
+  $$(".memory-row button").forEach((btn) => {
+    btn.addEventListener("pointerdown", (event) => event.preventDefault());
+    btn.addEventListener("click", () => memoryAction(btn.dataset.mem));
+  });
+  historyList.addEventListener("click", (event) => {
+    const item = event.target.closest("[data-history]");
+    if (!item) return;
+    const row = S.history[Number(item.dataset.history)];
+    if (!row) return;
+    exprEl.value = row.expr;
+    S.evaluated = false;
+    livePreview();
+    exprEl.focus();
+    const end = exprEl.value.length;
+    exprEl.setSelectionRange(end, end);
+  });
+  $("#clearHistory").addEventListener("click", () => {
+    S.history = [];
+    writeJSON("flash.calc.history.v1", S.history);
+    renderHistory();
+  });
+  angleBtn.addEventListener("click", () => {
+    S.angle = S.angle === "DEG" ? "RAD" : "DEG";
+    saveCalc();
+    refreshChips();
+    if (!S.evaluated) livePreview();
+    scheduleDraw();
+  });
+  exprEl.addEventListener("input", () => {
+    S.evaluated = false;
+    livePreview();
+  });
+  exprEl.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); evaluate(); }
+    else if (event.key === "Escape") { event.preventDefault(); clearAll(); }
+  });
+
+  /* ---------- graphing ---------- */
+  const PALETTE = ["#ff5c35", "#4f9dff", "#34d399", "#f5c451", "#c084fc", "#f472b6"];
+  try {
+    const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    if (/^#[0-9a-f]{6}$/i.test(accent)) PALETTE[0] = accent;
+  } catch {}
+  const COLOR_SLOTS = 6;
+  const G = { fns: [], view: { xMin: -10, xMax: 10, yMin: -8, yMax: 8 }, hover: null, drag: null, pointers: new Map(), pinch: null, ready: false, raf: 0 };
+  const fnList = $("#fnList");
+  const canvas = $("#graphCanvas");
+  const canvasWrap = $("#canvasWrap");
+  const traceBox = $("#traceBox");
+  const rangeLabel = $("#rangeLabel");
+
+  function loadGraph() {
+    const saved = readJSON("flash.calc.graph.v1", null);
+    if (saved && Array.isArray(saved.fns) && saved.fns.length) {
+      G.fns = saved.fns.slice(0, 8).map((fn, index) => ({
+        id: "f" + Date.now().toString(36) + index,
+        slot: Number.isInteger(fn.slot) ? ((fn.slot % COLOR_SLOTS) + COLOR_SLOTS) % COLOR_SLOTS : index % COLOR_SLOTS,
+        expr: typeof fn.expr === "string" ? fn.expr : "",
+        visible: fn.visible !== false
+      }));
+    } else {
+      G.fns = [
+        { id: "f1", slot: 0, expr: "sin(x)", visible: true },
+        { id: "f2", slot: 1, expr: "x^2 / 4 - 2", visible: true }
+      ];
+    }
+  }
+  const saveGraph = () => writeJSON("flash.calc.graph.v1", { fns: G.fns.map((fn) => ({ slot: fn.slot, expr: fn.expr, visible: fn.visible })) });
+  function nextSlot() {
+    const used = new Set(G.fns.map((fn) => fn.slot));
+    for (let i = 0; i < COLOR_SLOTS; i++) if (!used.has(i)) return i;
+    return G.fns.length % COLOR_SLOTS;
+  }
+  const fnColor = (fn) => PALETTE[fn.slot % PALETTE.length];
+  function fnCheck(fn) {
+    if (!fn.expr.trim()) return "";
+    try { evalExpression(fn.expr, { x: 0.37 }, "RAD"); return ""; }
+    catch (error) { return error.message || "Check the expression"; }
+  }
+  function renderFnList() {
+    fnList.innerHTML = G.fns.map((fn) => {
+      const msg = fnCheck(fn);
+      return `<div class="fn-row" data-fn="${fn.id}"><button class="fn-dot" type="button" style="--c:${fnColor(fn)}" aria-pressed="${fn.visible}" aria-label="Show or hide this function" title="Show or hide"></button><span class="fn-eq">y =</span><input class="fn-input${msg ? " bad" : ""}" value="${escapeHtml(fn.expr)}" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Function of x" placeholder="x^2"><button class="fn-del" type="button" aria-label="Remove function" title="Remove">×</button></div>${msg ? `<div class="fn-msg">${escapeHtml(msg)}</div>` : ""}`;
+    }).join("");
+  }
+  function updateRangeLabel() {
+    const f = (v) => formatNumber(Number(v.toPrecision(4)), false);
+    rangeLabel.textContent = `x: ${f(G.view.xMin)} → ${f(G.view.xMax)}   y: ${f(G.view.yMin)} → ${f(G.view.yMax)}`;
+  }
+  function niceStep(range, pixels) {
+    const target = Math.max(2, pixels / 92);
+    const raw = range / target;
+    const mag = 10 ** Math.floor(Math.log10(raw));
+    const norm = raw / mag;
+    const mult = norm < 1.5 ? 1 : norm < 3.5 ? 2 : norm < 7.5 ? 5 : 10;
+    return mult * mag;
+  }
+  function tickLabel(v, step) {
+    if (Math.abs(v) < step * 1e-6) return "0";
+    const abs = Math.abs(v);
+    if (abs >= 1e6 || abs < 1e-4) return v.toExponential(1).replace("e+", "e").replace("-", "−");
+    const digits = Math.max(0, Math.min(8, -Math.floor(Math.log10(step))));
+    return String(Number(v.toFixed(digits))).replace("-", "−");
+  }
+  function drawGraph() {
+    if (!G.ready) return;
+    const rect = canvasWrap.getBoundingClientRect();
+    const W = Math.floor(rect.width), H = Math.floor(rect.height);
+    if (W < 2 || H < 2) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const v = G.view;
+    const light = document.documentElement.dataset.theme === "light";
+    const colors = light
+      ? { grid: "rgba(20,25,40,.07)", gridStrong: "rgba(20,25,40,.15)", axis: "rgba(20,25,40,.38)", label: "rgba(20,25,40,.55)" }
+      : { grid: "rgba(255,255,255,.055)", gridStrong: "rgba(255,255,255,.11)", axis: "rgba(255,255,255,.34)", label: "rgba(255,255,255,.55)" };
+    const sx = (x) => ((x - v.xMin) / (v.xMax - v.xMin)) * W;
+    const sy = (y) => H - ((y - v.yMin) / (v.yMax - v.yMin)) * H;
+
+    const xStep = niceStep(v.xMax - v.xMin, W);
+    const yStep = niceStep(v.yMax - v.yMin, H);
+
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = colors.grid;
+    ctx.beginPath();
+    const xMinor = xStep / 5, yMinor = yStep / 5;
+    for (let x = Math.ceil(v.xMin / xMinor) * xMinor; x <= v.xMax; x += xMinor) {
+      if (Math.abs(Math.round(x / xStep) * xStep - x) < xMinor * 1e-3) continue;
+      const px = Math.round(sx(x)) + .5;
+      ctx.moveTo(px, 0); ctx.lineTo(px, H);
+    }
+    for (let y = Math.ceil(v.yMin / yMinor) * yMinor; y <= v.yMax; y += yMinor) {
+      if (Math.abs(Math.round(y / yStep) * yStep - y) < yMinor * 1e-3) continue;
+      const py = Math.round(sy(y)) + .5;
+      ctx.moveTo(0, py); ctx.lineTo(W, py);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = colors.gridStrong;
+    ctx.beginPath();
+    for (let x = Math.ceil(v.xMin / xStep) * xStep; x <= v.xMax; x += xStep) {
+      const px = Math.round(sx(x)) + .5;
+      ctx.moveTo(px, 0); ctx.lineTo(px, H);
+    }
+    for (let y = Math.ceil(v.yMin / yStep) * yStep; y <= v.yMax; y += yStep) {
+      const py = Math.round(sy(y)) + .5;
+      ctx.moveTo(0, py); ctx.lineTo(W, py);
+    }
+    ctx.stroke();
+
+    const axisX = sy(0), axisY = sx(0);
+    ctx.strokeStyle = colors.axis;
+    ctx.beginPath();
+    if (v.yMin <= 0 && v.yMax >= 0) { ctx.moveTo(0, Math.round(axisX) + .5); ctx.lineTo(W, Math.round(axisX) + .5); }
+    if (v.xMin <= 0 && v.xMax >= 0) { ctx.moveTo(Math.round(axisY) + .5, 0); ctx.lineTo(Math.round(axisY) + .5, H); }
+    ctx.stroke();
+
+    ctx.fillStyle = colors.label;
+    ctx.font = "11px " + getComputedStyle(document.body).fontFamily;
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    const labelY = Math.min(H - 18, Math.max(4, axisX + 5));
+    for (let x = Math.ceil(v.xMin / xStep) * xStep; x <= v.xMax; x += xStep) {
+      if (Math.abs(x) < xStep * 1e-6) continue;
+      const px = sx(x);
+      if (px < 18 || px > W - 18) continue;
+      ctx.fillText(tickLabel(x, xStep), px, labelY);
+    }
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    const labelX = Math.min(W - 5, Math.max(34, axisY - 6));
+    for (let y = Math.ceil(v.yMin / yStep) * yStep; y <= v.yMax; y += yStep) {
+      if (Math.abs(y) < yStep * 1e-6) continue;
+      const py = sy(y);
+      if (py < 12 || py > H - 12) continue;
+      ctx.fillText(tickLabel(y, yStep), labelX, py);
+    }
+
+    const hoverX = G.hover && !G.drag ? G.hover.x : null;
+    for (const fn of G.fns) {
+      if (!fn.visible || !fn.expr.trim()) continue;
+      let error = false;
+      ctx.strokeStyle = fnColor(fn);
+      ctx.lineWidth = 2.2;
+      ctx.lineJoin = "round"; ctx.lineCap = "round";
+      ctx.beginPath();
+      let pen = false, prevPy = 0;
+      for (let px = 0; px <= W; px += 1.25) {
+        const x = v.xMin + (px / W) * (v.xMax - v.xMin);
+        let y;
+        try { y = evalExpression(fn.expr, { x }, "RAD"); } catch { error = true; break; }
+        if (!Number.isFinite(y) || Math.abs(y) > 1e9) { pen = false; continue; }
+        const py = sy(y);
+        if (!Number.isFinite(py) || Math.abs(py) > H * 60) { pen = false; continue; }
+        if (!pen) { ctx.moveTo(px, py); pen = true; }
+        else if (Math.abs(py - prevPy) > H * 2.5) { ctx.moveTo(px, py); }
+        else ctx.lineTo(px, py);
+        prevPy = py;
+      }
+      if (!error) ctx.stroke();
+    }
+
+    if (hoverX != null) {
+      const hx = sx(hoverX);
+      ctx.save();
+      ctx.strokeStyle = colors.axis;
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(hx, 0); ctx.lineTo(hx, H); ctx.stroke();
+      ctx.restore();
+      const rows = [];
+      for (const fn of G.fns) {
+        if (!fn.visible || !fn.expr.trim()) continue;
+        let y = null;
+        try { y = evalExpression(fn.expr, { x: hoverX }, "RAD"); } catch {}
+        const shown = y != null && Number.isFinite(y);
+        if (shown) {
+          const py = sy(y);
+          if (py >= -20 && py <= H + 20) {
+            ctx.fillStyle = fnColor(fn);
+            ctx.beginPath(); ctx.arc(hx, py, 4.2, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 1; ctx.stroke();
+          }
+        }
+        rows.push(`<div class="trace-row"><i style="background:${fnColor(fn)}"></i><span>${shown ? formatNumber(Number(y.toPrecision(6)), false) : "undefined"}</span></div>`);
+      }
+      traceBox.innerHTML = `<div><b>x =</b> ${formatNumber(Number(hoverX.toPrecision(6)), false)}</div>${rows.join("")}`;
+      traceBox.hidden = false;
+    } else {
+      traceBox.hidden = true;
+    }
+    updateRangeLabel();
+  }
+  function scheduleDraw() {
+    if (G.raf) return;
+    G.raf = requestAnimationFrame(() => { G.raf = 0; drawGraph(); });
+  }
+  function resetView(keepX = false) {
+    if (!G.ready) return;
+    const rect = canvasWrap.getBoundingClientRect();
+    const W = Math.max(1, rect.width), H = Math.max(1, rect.height);
+    const aspect = H / W;
+    if (keepX) {
+      const cy = (G.view.yMin + G.view.yMax) / 2;
+      const spanY = (G.view.xMax - G.view.xMin) * aspect;
+      G.view.yMin = cy - spanY / 2; G.view.yMax = cy + spanY / 2;
+    } else {
+      const spanX = 20, spanY = spanX * aspect;
+      G.view = { xMin: -spanX / 2, xMax: spanX / 2, yMin: -spanY / 2, yMax: spanY / 2 };
+    }
+    drawGraph();
+  }
+  function zoomAt(fx, fy, factor) {
+    const v = G.view;
+    if (factor <= 0 || !Number.isFinite(factor)) return;
+    const spanX = v.xMax - v.xMin, spanY = v.yMax - v.yMin;
+    if (spanX * factor < 1e-7 || spanX * factor > 1e9) return;
+    const wx = v.xMin + fx * spanX, wy = v.yMax - fy * spanY;
+    v.xMin = wx - (wx - v.xMin) * factor; v.xMax = wx + (v.xMax - wx) * factor;
+    v.yMin = wy - (wy - v.yMin) * factor; v.yMax = wy + (v.yMax - wy) * factor;
+    drawGraph();
+  }
+  function fitY() {
+    const v = G.view;
+    const values = [];
+    for (const fn of G.fns) {
+      if (!fn.visible || !fn.expr.trim()) continue;
+      for (let k = 0; k <= 160; k++) {
+        const x = v.xMin + (v.xMax - v.xMin) * (k / 160);
+        try { const y = evalExpression(fn.expr, { x }, "RAD"); if (Number.isFinite(y) && Math.abs(y) < 1e6) values.push(y); } catch {}
+      }
+    }
+    if (!values.length) return;
+    values.sort((a, b) => a - b);
+    const lo = values[Math.floor(values.length * 0.02)], hi = values[Math.ceil(values.length * 0.98) - 1];
+    let span = hi - lo;
+    if (!(span > 1e-6)) span = Math.max(1, Math.abs(hi) * 0.2 || 1);
+    const mid = (lo + hi) / 2;
+    const pad = span * 0.18;
+    G.view.yMin = mid - span / 2 - pad; G.view.yMax = mid + span / 2 + pad;
+    drawGraph();
+  }
+  function refreshGraph() {
+    renderFnList();
+    saveGraph();
+    scheduleDraw();
+  }
+  fnList.addEventListener("input", (event) => {
+    const input = event.target.closest(".fn-input");
+    if (!input) return;
+    const row = input.closest("[data-fn]");
+    const fn = G.fns.find((f) => f.id === row.dataset.fn);
+    if (!fn) return;
+    fn.expr = input.value;
+    saveGraph();
+    const msg = fnCheck(fn);
+    input.classList.toggle("bad", !!msg);
+    const next = row.nextElementSibling;
+    const old = next && next.classList.contains("fn-msg") ? next : null;
+    if (msg) {
+      if (old) old.textContent = msg;
+      else row.insertAdjacentHTML("afterend", `<div class="fn-msg">${escapeHtml(msg)}</div>`);
+    } else if (old) old.remove();
+    scheduleDraw();
+  });
+  fnList.addEventListener("click", (event) => {
+    const row = event.target.closest("[data-fn]");
+    if (!row) return;
+    const fn = G.fns.find((f) => f.id === row.dataset.fn);
+    if (!fn) return;
+    if (event.target.closest(".fn-dot")) {
+      fn.visible = !fn.visible;
+      refreshGraph();
+      G.hover = null; traceBox.hidden = true;
+      scheduleDraw();
+    } else if (event.target.closest(".fn-del")) {
+      G.fns = G.fns.filter((f) => f.id !== fn.id);
+      if (!G.fns.length) G.fns.push({ id: "f" + Date.now().toString(36), slot: 0, expr: "", visible: true });
+      refreshGraph();
+    }
+  });
+  fnList.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || !event.target.closest(".fn-input")) return;
+    event.preventDefault();
+    event.target.blur();
+    scheduleDraw();
+  });
+  $("#addFn").addEventListener("click", () => {
+    if (G.fns.length >= 8) return;
+    const id = "f" + Date.now().toString(36);
+    G.fns.push({ id, slot: nextSlot(), expr: "", visible: true });
+    renderFnList();
+    const input = fnList.querySelector(`[data-fn="${id}"] .fn-input`);
+    if (input) input.focus();
+    scheduleDraw();
+  });
+  $$(".graph-btns button").forEach((btn) => btn.addEventListener("click", () => {
+    const action = btn.dataset.view;
+    if (action === "in") zoomAt(0.5, 0.5, 0.8);
+    else if (action === "out") zoomAt(0.5, 0.5, 1.25);
+    else if (action === "fit") fitY();
+    else if (action === "reset") resetView();
+  }));
+
+  function canvasPoint(event) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top, w: Math.max(1, rect.width), h: Math.max(1, rect.height) };
+  }
+  const worldX = (px, w) => G.view.xMin + (px / w) * (G.view.xMax - G.view.xMin);
+  canvas.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    try { canvas.setPointerCapture(event.pointerId); } catch {}
+    const p = canvasPoint(event);
+    G.pointers.set(event.pointerId, p);
+    if (G.pointers.size === 2) {
+      const pts = [...G.pointers.values()];
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+      G.pinch = { dist, view: { ...G.view }, mid: { x: (pts[0].x + pts[1].x) / 2 / p.w, y: (pts[0].y + pts[1].y) / 2 / p.h } };
+      G.drag = null;
+    } else {
+      G.drag = { id: event.pointerId, start: p, view: { ...G.view }, moved: false };
+    }
+    G.hover = null;
+    scheduleDraw();
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    const p = canvasPoint(event);
+    if (G.pointers.has(event.pointerId)) {
+      G.pointers.set(event.pointerId, p);
+      if (G.pinch && G.pointers.size === 2) {
+        const pts = [...G.pointers.values()];
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+        const spanX = (G.pinch.view.xMax - G.pinch.view.xMin) * (G.pinch.dist / dist);
+        if (spanX > 1e-6 && spanX < 1e9) {
+          const base = G.pinch.view;
+          const wx = base.xMin + G.pinch.mid.x * (base.xMax - base.xMin);
+          const wy = base.yMax - G.pinch.mid.y * (base.yMax - base.yMin);
+          G.view.xMin = wx - G.pinch.mid.x * spanX; G.view.xMax = G.view.xMin + spanX;
+          const spanY = spanX * (p.h / p.w);
+          G.view.yMax = wy + G.pinch.mid.y * spanY; G.view.yMin = G.view.yMax - spanY;
+          scheduleDraw();
+        }
+        return;
+      }
+      if (G.drag && G.drag.id === event.pointerId) {
+        const dx = p.x - G.drag.start.x, dy = p.y - G.drag.start.y;
+        if (!G.drag.moved && Math.hypot(dx, dy) > 3) { G.drag.moved = true; canvas.classList.add("dragging"); }
+        if (G.drag.moved) {
+          const base = G.drag.view;
+          const kx = (base.xMax - base.xMin) / p.w, ky = (base.yMax - base.yMin) / p.h;
+          G.view.xMin = base.xMin - dx * kx; G.view.xMax = base.xMax - dx * kx;
+          G.view.yMin = base.yMin + dy * ky; G.view.yMax = base.yMax + dy * ky;
+          G.hover = null;
+          scheduleDraw();
+        }
+        return;
+      }
+    }
+    if (G.pointers.size === 0) {
+      G.hover = { x: worldX(p.x, p.w) };
+      scheduleDraw();
+    }
+  });
+  function endPointer(event) {
+    if (!G.pointers.has(event.pointerId)) return;
+    G.pointers.delete(event.pointerId);
+    if (G.pointers.size < 2) G.pinch = null;
+    if (G.drag && G.drag.id === event.pointerId) {
+      const p = canvasPoint(event);
+      if (!G.drag.moved) G.hover = { x: worldX(p.x, p.w) };
+      G.drag = null;
+      canvas.classList.remove("dragging");
+      scheduleDraw();
+    }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("pointerleave", () => {
+    if (!G.drag && !G.pointers.size) { G.hover = null; traceBox.hidden = true; scheduleDraw(); }
+  });
+  canvas.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const p = canvasPoint(event);
+    const factor = Math.exp(event.deltaY * (event.deltaMode === 1 ? 0.04 : 0.0014));
+    zoomAt(p.x / p.w, p.y / p.h, factor);
+  }, { passive: false });
+  canvas.addEventListener("dblclick", () => resetView());
+
+  /* ---------- tabs ---------- */
+  function showTab(tab) {
+    $$(".tab").forEach((btn) => {
+      const on = btn.dataset.tab === tab;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-selected", String(on));
+    });
+    $("#calcView").hidden = tab !== "calc";
+    $("#graphView").hidden = tab !== "graph";
+    if (tab === "graph") {
+      G.ready = true;
+      requestAnimationFrame(() => resetView(true));
+    }
+  }
+  $$(".tab").forEach((btn) => btn.addEventListener("click", () => showTab(btn.dataset.tab)));
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => { if (G.ready && !$("#graphView").hidden) scheduleDraw(); }).observe(canvasWrap);
+  }
+  window.addEventListener("resize", () => { if (G.ready && !$("#graphView").hidden) scheduleDraw(); });
+
+  /* ---------- start ---------- */
+  refreshChips();
+  renderHistory();
+  livePreview();
+  loadGraph();
+  renderFnList();
+  exprEl.focus();
+})();
+</script>
+</body>
+</html>

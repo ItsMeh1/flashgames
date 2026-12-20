@@ -49,7 +49,7 @@
   // for them. Reloadable modules (QuickQ, Social, Admin) are also removed
   // from the DOM and global scope when their page is left.
   const FEATURE_SCRIPTS = {
-    plus: { src: './assets/js/plus.js?v=20261217-p5', global: 'FlashPlus', styles: ['./assets/css/plus.css?v=20261217-p6'] },
+    plus: { src: './assets/js/plus.js?v=20261218-tools1', global: 'FlashPlus', styles: ['./assets/css/plus.css?v=20261217-p6'] },
     auth: { src: './assets/js/auth.js?v=20261216-lazy1', global: 'FlashAuth', reloadable: true },
     extras: { src: './assets/js/extras.js?v=20261216-lazy1', global: 'FlashExtras', reloadable: true },
     quickq: { src: './assets/js/quickq.js?v=20261216-lazy1', global: 'QuickQ', reloadable: true, styles: ['./assets/css/quickq.css?v=20261216-lazy1', './assets/css/chat.css?v=20261216-lazy1'] },
@@ -352,8 +352,8 @@
     });
   }
   function scheduleLucide() {
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => loadLucide(), { timeout: 1200 });
-    else setTimeout(loadLucide, 250);
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => loadLucide(), { timeout: 600 });
+    else setTimeout(loadLucide, 200);
   }
 
   function toast(title, message, type = 'info') {
@@ -820,7 +820,7 @@
     const list = (window.FlashEagler?.load && await window.FlashEagler.load().catch(() => []))
       || window.FlashEagler?.defaults?.()
       || [];
-    state.eaglerClients = list.filter(Boolean);
+    state.eaglerClients = list.filter((client) => client && !isHiddenEaglerRuntime(client));
     return state.eaglerClients;
   }
 
@@ -867,7 +867,7 @@
       const ids = JSON.parse(localStorage.getItem('flashgames.recent') || '[]');
       const byId = new Map();
       for (const game of gamesUniverse()) byId.set(String(game.id), game);
-      for (const game of state.installed) if (!byId.has(String(game.id))) byId.set(String(game.id), game);
+      for (const game of state.installed) if (!isHiddenEaglerRuntime(game) && !byId.has(String(game.id))) byId.set(String(game.id), game);
       return ids.map((id) => byId.get(String(id))).filter(Boolean).slice(0, 8);
     } catch { return []; }
   }
@@ -889,7 +889,7 @@
       const url = g.rawUrl || g.url;
       if (url) byUrl.set(url, g);
     }
-    return games.map((game) => {
+    return games.filter((game) => !isHiddenEaglerRuntime(game)).map((game) => {
       const url = game.rawUrl || game.url || '';
       const catalog = byId.get(String(game.id)) || (url ? byUrl.get(url) : null);
       return gameCard(catalog || game, true);
@@ -912,8 +912,9 @@
     const target = $('#gamesView'); if (!target) return;
     if (state.gamesSection === 'store') { renderStore(); return; }
     target.dataset.storeMode = 'mine';
-    const count = state.installed.length;
-    const games = sortGames(state.installed);
+    const installedVisible = state.installed.filter((game) => !isHiddenEaglerRuntime(game));
+    const count = installedVisible.length;
+    const games = sortGames(installedVisible);
     const shown = games.slice(0, GRID_BATCH);
     const rest = count - shown.length;
     target.innerHTML = `${gamesSwitchHtml()}<div class="page-head"><div><h1>Your games</h1><p>${count ? `${count} installed — every one cached locally and launched offline.` : 'Nothing installed yet — install once, play forever offline.'}</p></div><button class="btn" data-games-section="store">${icon('compass')} Browse all games</button></div><div class="game-grid">${libraryCards(shown) || emptyState('Your library is empty', 'Install any game from the collection and it stays available offline.', 'library')}</div>${rest > 0 ? `<div class="load-more-wrap"><button class="btn" id="loadAllInstalled">${icon('chevrons-down')} Show ${rest} more</button></div>` : ''}`;
@@ -1177,22 +1178,55 @@
     target.innerHTML = emptyState('Social is offline', 'Reconnect to load friends, messages and calls.', 'users');
   }
 
+  /* ---------- Tools hub ----------
+   * AI and Browse now live beside the new tools under one Tools page. Each
+   * tool is its own static page; the ones with a frame keep the app's slim
+   * back bar so a tool never traps the user away from the hub. */
+  const TOOL_FRAMES = {
+    'tools-ide': { src: './tools/ide.html?v=20261219-tools5', title: 'Code IDE', glyph: 'code-2', allow: 'language-model' },
+    'tools-ai': { src: './ai/index.html', title: 'AI', glyph: 'sparkles', allow: 'language-model' },
+    'tools-browse': { src: './browse/flashnext.html', title: 'Browse', glyph: 'compass', allow: '' },
+    'tools-calc': { src: './tools/calculator.html?v=20261219-tools5', title: 'Scientific Calculator', glyph: 'calculator', allow: '' },
+    'tools-search': { src: './tools/credible.html?v=20261219-tools4', title: 'Credible Search', glyph: 'book-open-check', allow: 'language-model' }
+  };
+  const TOOL_CARDS = [
+    { route: 'tools-ide', name: 'Code IDE', glyph: 'code-2', size: 'wide', blurb: 'VS Code in the browser on a small Wanix Linux machine. A real shell with node, npm, git and Python preinstalled.', tags: ['Wanix Linux', 'node + npm', 'VS Code'] },
+    { route: 'tools-search', name: 'Credible Search', glyph: 'book-open-check', size: 'wide', blurb: 'Ask any question and get a report built from credible sources, with numbered citations you can open.', tags: ['Cited report', 'Expert mode'] },
+    { route: 'tools-ai', name: 'AI', glyph: 'sparkles', size: 'third', blurb: 'Chat with the local AI, the same assistant as before.', tags: ['Prompt API'] },
+    { route: 'tools-browse', name: 'Browse', glyph: 'compass', size: 'third', blurb: 'FlashNext, the built-in browser with its own tunnel and tabs.', tags: ['Built-in browser'] },
+    { route: 'tools-calc', name: 'Scientific Calculator', glyph: 'calculator', size: 'third', blurb: 'A full scientific keypad with history and a graphing canvas you can zoom and drag.', tags: ['Graphing', 'History'] }
+  ];
+  function isToolRoute(route) { return route === 'tools' || Object.prototype.hasOwnProperty.call(TOOL_FRAMES, route); }
   // The sections that are a whole app in a frame rather than a painted page.
-  const FRAME_ROUTES = new Set(['ai', 'browse', 'social']);
-  function renderFrame(target, src, title, allow) {
-    if (!target) return;
-    if (target.dataset.shell === '1') return;
-    target.dataset.shell = '1';
-    const allowAttr = allow ? ` allow="${esc(allow)}"` : '';
-    target.innerHTML = `<div class="app-frame"><iframe src="${src}" title="${title}" loading="eager"${allowAttr} referrerpolicy="no-referrer"></iframe></div>`;
+  const FRAME_ROUTES = new Set(['social', ...Object.keys(TOOL_FRAMES)]);
+  function navKey(route) { return route === 'tools' || route.startsWith('tools-') ? 'tools' : route; }
+
+  function renderTools() {
+    const target = $('#toolsView'); if (!target) return;
+    const frame = TOOL_FRAMES[state.route];
+    if (frame) {
+      const allowAttr = frame.allow ? ` allow="${frame.allow}"` : '';
+      target.innerHTML = `<div class="tool-frame"><div class="tool-frame-bar"><button class="tool-back" type="button" data-route="tools">${icon('arrow-left')}<span>All tools</span></button><span class="tool-frame-title">${icon(frame.glyph)}<span>${esc(frame.title)}</span></span></div><div class="app-frame"><iframe src="${frame.src}" title="${esc(frame.title)}" loading="eager"${allowAttr} referrerpolicy="no-referrer"></iframe></div></div>`;
+      return;
+    }
+    const cards = TOOL_CARDS.map((tool) => `<button class="tool-card tool-card--${tool.size}" type="button" data-route="${tool.route}"><span class="tool-card-top"><span class="tool-card-icon">${icon(tool.glyph)}</span><span class="tool-card-arrow">${icon('arrow-up-right')}</span></span><span class="tool-card-name">${esc(tool.name)}</span><span class="tool-card-blurb">${esc(tool.blurb)}</span><span class="tool-card-tags">${tool.tags.map((tag) => `<span>${esc(tag)}</span>`).join('')}</span></button>`).join('');
+    target.innerHTML = `<div class="tools-page"><header class="tools-head"><div class="tools-kicker">${icon('wrench')} Tools</div><h1>Small apps, one place.</h1><p>Code, browse, calculate and research without leaving Flash Games. Every tool runs in this browser.</p></header><div class="tools-grid">${cards}</div></div>`;
+    refreshIcons(target);
   }
 
-  // Chrome delegates the built-in Prompt API to a same-origin frame by default;
-  // the attribute keeps that true if this page is ever served from another origin.
-  function renderAI() { renderFrame($('#aiView'), './ai/index.html', 'AI', 'language-model'); }
-
-  // Browse is the browser shell kept beside this app, framed like AI.
-  function renderBrowse() { renderFrame($('#browseView'), './browse/flashnext.html', 'Browse'); }
+  // A report in Credible Search can hand a source to the Browse tool. The
+  // framed FlashNext page opens it in a new tab once its API is on the frame.
+  function openBrowseUrl(url) {
+    const clean = String(url || '');
+    if (!/^https?:\/\//i.test(clean)) return;
+    if (state.route !== 'tools-browse') setRoute('tools-browse');
+    const send = (tries = 0) => {
+      const win = $('#toolsView iframe')?.contentWindow;
+      if (win && typeof win.__flashOpenNewTab === 'function') { try { win.__flashOpenNewTab(clean); } catch {} return; }
+      if (tries < 80) setTimeout(() => send(tries + 1), 150);
+    };
+    send();
+  }
 
   /* ---------- about:blank entry points ----------
    * The cloak is only useful if it can be reached. Three doors lead to it:
@@ -1444,7 +1478,7 @@
   // custom clients, then the rest of the archive.
   const EG_PICKS = [
     'bedrock', '26.4', '26.3', '26.2', '26.3-stable', '26.2-se', '1.21', '1.21-se',
-    '1.20-se', '1.19-se', 'horizon-26-3', 'up-1-21-11-17-wasm',
+    '1.20-se', '1.19-se', 'horizon-26-3', 'up-1-21-11-17-wasm', 'incari',
     'chromium-26-2', 'schematica-18', 'lunar-26-2', 'dawn-26-2', 'oneclient-26-2',
     'pixelclient-112', 'pixelclient-18', 'astra-112', 'astra-18', 'resent-5',
     'tuffclient', 'shadownet', 'wurstx',
@@ -1493,8 +1527,10 @@
     const name = String(client.name || '').trim();
     const family = String(client.groupName || '');
     if (family === 'Clients' || family === 'Modpacks') return true;
+    const tags = (client.tags || []).join(' ');
     if (/^(?:eaglercraftx?|eaglercraft)?\s*v?\d+(?:\.\d+)*[\s\w.+-]*$/i.test(name)
-      && !/client|mod|forge|pack|lite|explore|magic|tech|aether|jei|immersive|create|evil|tung/i.test(name)) return false;
+      && !/client|mod|forge|pack|lite|explore|magic|tech|aether|jei|immersive|create|evil|tung/i.test(name)
+      && !/\bmods?\b|fabric/i.test(tags)) return false;
     return EG_MODDED_TEXT.test(`${name} ${(client.tags || []).join(' ')} ${family}`) || EG_MODDED_NAME.test(name);
   }
   // Official update key art, one 450x600 poster per Java version family —
@@ -1634,10 +1670,18 @@
     });
   }
 
+  // Chromium Client and OneClient use fast streaming pages, but they are
+  // separate modded clients, not Speed Edition builds. The sheet marks them
+  // `se: false`; this id guard also covers old cached manifests that still
+  // carry the old flag or no flag at all.
+  // Incari is packed the same way but is not an EaglercraftX SE build, so it
+  // has no Fabric mod-picker flow.
+  const EG_SE_EXCLUDED = new Set(['chromium-26-2', 'oneclient-26-2', 'incari']);
   // A Speed Edition build streams its payloads from a sibling parts folder,
   // so it opens fast and stays small on a low-end device. The sheet marks
   // one with `se`; the file name covers a build the sheet forgot to mark.
   function egSe(client) {
+    if (client.se === false || EG_SE_EXCLUDED.has(egPickKey(client.id))) return false;
     if (client.se === true) return true;
     return /[-.]fast\.html?(?:$|[?#])/i.test(String(client.file || client.url || ''));
   }
@@ -1910,14 +1954,15 @@
     shadownet: ['eaglercraft.dev', 'https://eaglercraft.dev/'],
     tuffclient: ['eaglercraft.dev', 'https://eaglercraft.dev/'],
     wurstx: ['WurstX', ''],
-    'horizon-26-3': ['Horizon', '']
+    'horizon-26-3': ['Horizon', ''],
+    incari: ['Incari', 'https://incariclient.org/']
   };
   function egCreditTag(client) {
     if (!client) return '';
     const file = String(client.file || client.rawUrl || client.url || '');
     // Library rows carry an eagler- prefix; the table is keyed by the raw id.
     const key = String(client.id || '').replace(/^eagler-/, '');
-    // A port packaged as a Speed Edition page (OneClient) still credits its
+    // A port packaged as a fast streaming page (OneClient) still credits its
     // maker: the table wins over the "ours" check below.
     const explicit = EG_CREDITS[client.id] || EG_CREDITS[key];
     const ours = client.se === true || /-fast\.html(?:$|[?#])/i.test(file)
@@ -1973,7 +2018,8 @@
       `<p class="eg2-desc">${esc(client.description || 'A community Eaglercraft client that runs right in this browser.')}</p>` +
       `<div class="eg2-sep"></div>${versions}${runtimeRow}` +
       musicRow +
-      `<div class="eg2-actions"><button class="eg2-launch" type="button" data-game-action="play" data-game-id="${esc(client.id)}">${icon('play')}<span>Launch game</span></button>` +
+      `<div class="eg2-actions"><button class="eg2-launch" type="button" data-game-action="play" data-game-id="${esc(client.id)}">${icon('play')}<span>Launch</span></button>` +
+      (isSeClientGame(client) ? `<button class="eg2-mods" type="button" data-eg-mods data-game-id="${esc(client.id)}" aria-label="Mods and modpacks" title="Mods and modpacks">${icon('package')}<span>Mods</span></button>` : '') +
       `<button class="eg2-gear" type="button" data-eg-gear data-game-id="${esc(client.id)}" aria-label="Launch settings" title="Launch settings">${icon('settings-2')}</button></div>` +
       egCreditTag(client) +
       `<p class="eg2-note">${icon('play')}${runtime === 'window' ? 'Opens in its own about:blank window at full speed, outside this page\u2019s frame.' : standalone ? 'Runs inside this page. Bedrock is the heaviest build here, so give the first load a moment.' : 'Runs inside this page, with the build fetched only when you launch it.'}</p>` +
@@ -2119,6 +2165,13 @@
       }
     });
     detail.addEventListener('click', (event) => {
+      const modsButton = event.target.closest('[data-eg-mods]');
+      if (modsButton) {
+        const game = egNova.clients.find((item) => item.id === modsButton.dataset.gameId);
+        if (game && seModsAvailableFor(game)) openSeModsModal({ game, options: { runtime: egNova.runtime } });
+        else if (game) toast('Mods need 26.2 SE', 'This SE version has no Fabric build here. Launch 26.2 SE to pick mods.', 'info');
+        return;
+      }
       const gear = event.target.closest('[data-eg-gear]');
       if (gear) {
         const game = egNova.clients.find((item) => item.id === gear.dataset.gameId);
@@ -2361,7 +2414,7 @@
     document.body.classList.toggle('nav-condensed', canCondense && y > 24);
   }
 
-  const ROUTE_VIEW_IDS = { home: 'homeView', eagler: 'eaglerView', games: 'gamesView', leaderboard: 'leaderboardView', quickq: 'quickqView', ai: 'aiView', browse: 'browseView', social: 'socialView', cloud: 'cloudView', updates: 'updatesView', profile: 'profileView', admin: 'adminView', settings: 'settingsView' };
+  const ROUTE_VIEW_IDS = { home: 'homeView', eagler: 'eaglerView', games: 'gamesView', leaderboard: 'leaderboardView', quickq: 'quickqView', tools: 'toolsView', 'tools-ide': 'toolsView', 'tools-ai': 'toolsView', 'tools-browse': 'toolsView', 'tools-calc': 'toolsView', 'tools-search': 'toolsView', social: 'socialView', cloud: 'cloudView', updates: 'updatesView', profile: 'profileView', admin: 'adminView', settings: 'settingsView' };
   const ROUTE_PREP = new Set(['eagler', 'games', 'leaderboard', 'quickq', 'social', 'cloud', 'updates', 'profile', 'admin', 'settings']);
   let routeSeq = 0;
   let mountedRoute = '';
@@ -2402,7 +2455,7 @@
       unloadFeature('admin');
     } else if (prev === 'games') {
       if (gridState.store.observer) { try { gridState.store.observer.disconnect(); } catch {} gridState.store.observer = null; }
-    } else if (prev === 'ai' || prev === 'browse') {
+    } else if (prev.startsWith('tools')) {
       view?.querySelectorAll('iframe').forEach((frame) => {
         try { frame.src = 'about:blank'; frame.remove(); } catch {}
       });
@@ -2549,8 +2602,7 @@
     else if (route === 'admin') paintView(renderAdmin);
     else if (route === 'games') paintView(renderGames);
     else if (route === 'eagler') paintView(renderEagler);
-    else if (route === 'ai') paintView(renderAI);
-    else if (route === 'browse') paintView(renderBrowse);
+    else if (isToolRoute(route)) paintView(renderTools);
     else if (route === 'cloud') paintView(renderCloud);
     else if (route === 'updates') paintView(renderUpdates);
     else paintView(renderHome);
@@ -2558,12 +2610,12 @@
   }
 
   function setRoute(route) {
-    const legacy = { library: 'games', store: 'games' };
+    const legacy = { library: 'games', store: 'games', ai: 'tools-ai', browse: 'tools-browse' };
     if (legacy[route]) {
-      state.gamesSection = route === 'library' ? 'mine' : 'store';
+      if (route === 'library' || route === 'store') state.gamesSection = route === 'library' ? 'mine' : 'store';
       route = legacy[route];
     }
-    const valid = ['home', 'eagler', 'games', 'leaderboard', 'quickq', 'ai', 'browse', 'social', 'cloud', 'updates', 'profile', 'admin', 'settings'];
+    const valid = ['home', 'eagler', 'games', 'leaderboard', 'quickq', 'tools', 'tools-ide', 'tools-ai', 'tools-browse', 'tools-calc', 'tools-search', 'social', 'cloud', 'updates', 'profile', 'admin', 'settings'];
     const next = valid.includes(route) ? route : 'home';
     const previous = mountedRoute;
     const sameRoute = previous === next && state.route === next;
@@ -2576,8 +2628,8 @@
     // Keep the query string intact: links like /?classlink.com must gain the
     // route hash without losing what they carried in.
     if (!window.__CLOAKED__ && location.hash !== `#${state.route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${state.route}`);
-    $$('.view').forEach((view) => view.classList.toggle('active', view.dataset.view === state.route));
-    $$('.nav-item, .dock-item').forEach((button) => button.classList.toggle('active', button.dataset.route === state.route));
+    $$('.view').forEach((view) => view.classList.toggle('active', view.id === ROUTE_VIEW_IDS[state.route]));
+    $$('.nav-item, .dock-item').forEach((button) => button.classList.toggle('active', button.dataset.route === navKey(state.route)));
     document.body.classList.toggle('frame-route', FRAME_ROUTES.has(state.route));
     syncNavCondense();
     if (!sameRoute) {
@@ -2826,7 +2878,7 @@
     // client with another id (eagler-*) would otherwise show twice.
     const urls = new Set(all.map((game) => absAsset(game.rawUrl || game.url)).filter(Boolean));
     return [...all, ...state.installed.filter((game) => {
-      if (ids.has(game.id)) return false;
+      if (isHiddenEaglerRuntime(game) || ids.has(game.id)) return false;
       const url = absAsset(game.rawUrl || game.url);
       return !url || !urls.has(url);
     })];
@@ -2934,7 +2986,7 @@
   }
 
   function rememberPlay(game) {
-    if (!game?.id) return;
+    if (!game?.id || isHiddenEaglerRuntime(game)) return;
     const recent = (() => {
       try { return JSON.parse(localStorage.getItem('flashgames.recent') || '[]'); }
       catch { return []; }
@@ -3440,8 +3492,630 @@
     return true;
   }
 
+  // Bedrock needs shared memory (cross-origin isolation), which only a
+  // worker-controlled page has. The worker installs after the first load, so
+  // reload once when Bedrock is launched instead of slowing every first visit.
+  const ISOLATED_LAUNCH_KEY = 'flashgames.isolated.launch';
+  const ISOLATED_TRIES_KEY = 'flashgames.isolated.tries';
+  function needsIsolation(game) {
+    return !!game && (game.standalone === true || game.id === 'bedrock' || game.id === 'eagler-bedrock');
+  }
+  async function reloadForIsolation(game, options = {}) {
+    if (window.__CLOAKED__ || !('serviceWorker' in navigator)) return false;
+    let tries = 0;
+    try { tries = Number(sessionStorage.getItem(ISOLATED_TRIES_KEY) || 0); } catch {}
+    if (tries >= 1) return false;
+    const go = () => {
+      try {
+        sessionStorage.setItem(ISOLATED_LAUNCH_KEY, JSON.stringify({
+          id: String(game.id || ''),
+          runtime: options.runtime === 'window' ? 'window' : '',
+          at: Date.now()
+        }));
+        sessionStorage.setItem(ISOLATED_TRIES_KEY, '1');
+      } catch {}
+      location.reload();
+    };
+    if (navigator.serviceWorker.controller) { go(); return true; }
+    let registration;
+    try {
+      registration = await Promise.race([
+        window.__swReg,
+        new Promise((resolve) => setTimeout(() => resolve(undefined), 10000))
+      ]);
+    } catch { registration = null; }
+    if (window.crossOriginIsolated) return false;
+    if (navigator.serviceWorker.controller) { go(); return true; }
+    // A first worker install can take several seconds on a slow connection.
+    // Wait for it to activate and claim this page before reloading into it.
+    if (!registration) return false;
+    toast('Preparing Bedrock', 'Reloading once to turn on shared memory for Bedrock…');
+    await new Promise((resolve) => {
+      if (navigator.serviceWorker.controller) { resolve(); return; }
+      let done = false;
+      const finish = () => {
+        if (done) return; done = true;
+        clearTimeout(timer); clearInterval(poll);
+        navigator.serviceWorker.removeEventListener('controllerchange', finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, 15000);
+      const poll = setInterval(() => { if (navigator.serviceWorker.controller) finish(); }, 200);
+      navigator.serviceWorker.addEventListener('controllerchange', finish);
+    });
+    if (window.crossOriginIsolated) return false;
+    if (navigator.serviceWorker.controller) { go(); return true; }
+    return false;
+  }
+  function takeIsolatedLaunch() {
+    let pending = null;
+    try {
+      pending = JSON.parse(sessionStorage.getItem(ISOLATED_LAUNCH_KEY) || 'null');
+      sessionStorage.removeItem(ISOLATED_LAUNCH_KEY);
+      if (window.crossOriginIsolated) sessionStorage.removeItem(ISOLATED_TRIES_KEY);
+    } catch {}
+    if (!pending || !pending.id) return null;
+    if (!(pending.at > 1e12 && Date.now() - pending.at < 30000)) return null;
+    return pending;
+  }
+  function resumeIsolatedLaunch(pending) {
+    if (!pending?.id) return;
+    const id = String(pending.id);
+    const launch = () => {
+      const game = state.eaglerClients.find((g) => String(g.id) === id || String(g.id) === `eagler-${id}`);
+      if (game) playGame(game, { runtime: pending.runtime === 'window' ? 'window' : '' });
+    };
+    if (state.eaglerClients.length) setTimeout(launch, 120);
+    else ensureEaglerClients().then(launch).catch(() => {});
+  }
+
+  /* ---------- Speed Edition mods: built-in 26.2 Fabric modpacks ---------- */
+
+  const SE_MODPACKS_KEY = 'flashgames.se.modpacks.v1';
+  const SE_RUNTIMES = {
+    chromium: {
+      id: 'eagler-chromium-26-2',
+      short: 'Chromium 26.2',
+      title: 'Chromium Client 26.2'
+    },
+    'fabric-se': {
+      short: '26.2 SE',
+      title: '26.2 SE'
+    }
+  };
+  // Only mods that really exist inside one of our two 26.2 Fabric builds are
+  // listed. Anything else cannot run on this page, so it is not offered.
+  const SE_MOD_CATALOG = [
+    { id: 'modmenu', slug: 'modmenu', title: 'Mod Menu', by: 'Prospector, LambdAurora', desc: 'Open the in-game list of mods and their settings.', cat: 'Utility', runtimes: ['fabric-se', 'chromium'], rec: true },
+    { id: 'fabric-api', slug: 'fabric-api', title: 'Fabric API', by: 'FabricMC', desc: 'Core library that most Fabric mods need.', cat: 'Library', runtimes: ['fabric-se', 'chromium'], rec: false },
+    { id: 'appleskin', slug: 'appleskin', title: 'AppleSkin', by: 'squeek502', desc: 'Shows hunger, saturation and food values.', cat: 'HUD', runtimes: ['fabric-se', 'chromium'], rec: true },
+    { id: 'gamma-utils', slug: 'gamma-utils', title: 'Gamma Utils', by: 'Sjouwer', desc: 'Fullbright and night vision toggles. Press G to light up the dark.', cat: 'Visuals', runtimes: ['fabric-se', 'chromium'], rec: true },
+    { id: 'ukus-armor-hud', slug: 'ukus-armor-hud', title: "Uku's Armor HUD", by: 'uku', desc: 'Shows your armor next to the hotbar, with durability.', cat: 'HUD', runtimes: ['fabric-se', 'chromium'], rec: false },
+    { id: 'fps-display', slug: 'fps-display', title: 'FPS Display', by: 'HoneyBerries', desc: 'Your FPS in the corner, coloured by how smooth the game is running.', cat: 'HUD', runtimes: ['fabric-se', 'chromium'], rec: true },
+    { id: 'tnt-timer', slug: 'tnt-timer', title: 'TNT Timer', by: 'o-Peepo', desc: 'Adds a timer above TNT that shows the time until it explodes.', cat: 'HUD', runtimes: ['fabric-se', 'chromium'], rec: false },
+    { id: 'sodium', slug: 'sodium', title: 'Sodium', by: 'Chromium', desc: "Chromium's built-in Sodium-style video settings, built for the browser. With Iris, the Sodium renderer is used. Not the desktop Sodium JAR.", cat: 'Performance', runtimes: ['chromium'], rec: true },
+    { id: 'iris', slug: 'iris', title: 'Iris Shaders', by: 'IrisShaders', desc: 'Load shader packs like Complementary. Needs Sodium. Heavy: about 2-3x lower FPS.', cat: 'Visuals', runtimes: ['chromium'], rec: true },
+    { id: 'litematica', slug: 'litematica', title: 'Litematica', by: 'masa', desc: 'Load schematics as a ghost build and place them block by block, with material lists and Easy Place.', cat: 'Building', runtimes: ['chromium'], rec: true },
+    { id: 'simple-voice-chat', slug: 'simple-voice-chat', title: 'Simple Voice Chat', by: 'henkelmax', desc: 'Proximity voice chat on servers that have Simple Voice Chat.', cat: 'Utility', runtimes: ['chromium'], rec: false },
+    { id: 'chromium-map', slug: '', title: 'Chromium Map', by: 'maz_35', desc: 'World map and minimap made for Chromium Client. M opens the map, N shows the minimap.', cat: 'Utility', runtimes: ['chromium'], rec: true },
+    { id: 'zoomx-smooth', slug: '', title: 'ZoomX Smooth', by: 'spunkyinsaan', desc: 'Smooth zoom. Press Z to zoom.', cat: 'Utility', runtimes: ['chromium'], rec: false },
+    { id: 'bactromod', slug: '', title: 'BactroMod', by: 'Bactrosaurus', desc: 'Fullbright, low fire and shield, no pumpkin blur, fog toggles and item scaling.', cat: 'Visuals', runtimes: ['chromium'], rec: false },
+    { id: 'combat-hitboxes', slug: '', title: 'Combat Hitboxes', by: 'sootysplash', desc: 'Hitbox rendering for timing hits and reach.', cat: 'PvP', runtimes: ['chromium'], rec: false },
+    { id: 'keycps', slug: '', title: 'KeyCPS', by: 'Lucas', desc: 'A clean keystrokes and CPS overlay: WASD, jump, sneak, sprint and mouse buttons.', cat: 'PvP', runtimes: ['chromium'], rec: false },
+    { id: 'betterf3', slug: '', title: 'BetterF3', by: 'cominixo, TreyRuffy', desc: 'A cleaner, customizable F3 debug screen.', cat: 'Utility', runtimes: ['chromium'], rec: false },
+    { id: 'inventoryhud', slug: '', title: 'Inventory HUD+', by: 'DmitryLovin', desc: 'Shows your inventory, armor and potion effects on the HUD.', cat: 'HUD', runtimes: ['chromium'], rec: false },
+    { id: 'shulkerboxtooltip', slug: '', title: 'Shulker Box Tooltip', by: 'MisterPeModder', desc: 'Preview shulker box and bundle contents in tooltips.', cat: 'Utility', runtimes: ['chromium'], rec: false },
+    { id: 'freelook', slug: '', title: 'Freelook', by: 'Celibistrial', desc: 'Hold a key to look around without changing the way you are moving.', cat: 'Utility', runtimes: ['chromium'], rec: false },
+    { id: 'mousetweaks', slug: '', title: 'Mouse Tweaks', by: 'YaLTeR', desc: 'Extra mouse actions for moving items in inventory screens.', cat: 'Utility', runtimes: ['chromium'], rec: false },
+    { id: 'logical-zoom', slug: '', title: 'Logical Zoom', by: 'LogicalGeekBoy', desc: 'Hold a key to zoom. Built into 26.2 SE.', cat: 'Utility', runtimes: ['fabric-se'], rec: false },
+    { id: 'autogg', slug: '', title: 'AutoGG', by: '', desc: 'Writes GG in chat automatically after a game. Built into 26.2 SE.', cat: 'Utility', runtimes: ['fabric-se'], rec: false },
+    { id: 'clear-fog', slug: '', title: 'Clear Fog', by: '', desc: 'Removes distance fog. Built into 26.2 SE.', cat: 'Visuals', runtimes: ['fabric-se'], rec: false },
+    { id: 'block-outline', slug: '', title: 'Block Outline Customizer', by: '', desc: 'Customize block outlines with colours, styles and presets. Built into 26.2 SE.', cat: 'Visuals', runtimes: ['fabric-se'], rec: false },
+    { id: 'cps-plus', slug: '', title: 'CPS Plus', by: '', desc: 'Shows clicks per second on screen. Built into 26.2 SE.', cat: 'HUD', runtimes: ['fabric-se'], rec: false },
+    { id: 'clean-keystrokes', slug: '', title: 'Clean Keystrokes', by: '', desc: 'Displays your keystrokes and mouse movement on screen. Built into 26.2 SE.', cat: 'HUD', runtimes: ['fabric-se'], rec: false }
+  ];
+  const seNormKey = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const SE_CATALOG_BY_ID = new Map(SE_MOD_CATALOG.map((item) => [item.id, item]));
+  const SE_CATALOG_BY_SLUG = new Map();
+  const SE_CATALOG_BY_TITLE = new Map();
+  for (const item of SE_MOD_CATALOG) {
+    if (item.slug) SE_CATALOG_BY_SLUG.set(seNormKey(item.slug), item);
+    SE_CATALOG_BY_TITLE.set(seNormKey(item.title), item);
+  }
+  let seModState = null;
+  let seModWired = false;
+  let seModLaunchBusy = false;
+  let seFabricClient = null;
+
+  function seKnownMod(mod) {
+    const id = String(mod?.id || '');
+    return (id && SE_CATALOG_BY_ID.get(id))
+      || (mod?.slug && SE_CATALOG_BY_SLUG.get(seNormKey(mod.slug)))
+      || SE_CATALOG_BY_TITLE.get(seNormKey(mod?.title || ''))
+      || null;
+  }
+  function cleanSeMod(mod) {
+    // Runtime support is owned by the catalog, never trusted from storage.
+    const known = seKnownMod(mod);
+    if (!known) return null;
+    return {
+      id: known.id,
+      slug: known.slug || '',
+      title: known.title,
+      by: known.by || '',
+      desc: known.desc || '',
+      icon: '',
+      cat: known.cat || '',
+      runtimes: known.runtimes.slice()
+    };
+  }
+  function seModLabel(mod) {
+    const runtimes = mod?.runtimes || [];
+    const chromium = runtimes.includes('chromium');
+    const fabric = runtimes.includes('fabric-se');
+    if (chromium && fabric) return 'Runs in both 26.2 builds';
+    if (chromium) return 'Chromium 26.2';
+    if (fabric) return '26.2 SE';
+    return 'Unavailable';
+  }
+  function loadSeModpacks() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SE_MODPACKS_KEY) || '[]');
+      if (!Array.isArray(raw)) return [];
+      return raw.filter((p) => p && typeof p === 'object' && p.id && Array.isArray(p.mods)).slice(0, 50).map((p) => {
+        const mods = Array.from(new Map(p.mods.map(cleanSeMod).filter(Boolean).map((m) => [m.id, m])).values());
+        return {
+          id: String(p.id),
+          name: String(p.name || 'My modpack').slice(0, 40),
+          mods,
+          createdAt: Number(p.createdAt) || Date.now(),
+          updatedAt: Number(p.updatedAt) || Date.now(),
+          playedAt: Number(p.playedAt) || 0
+        };
+      }).filter((p) => p.mods.length);
+    } catch { return []; }
+  }
+  function saveSeModpacks(list) {
+    try { localStorage.setItem(SE_MODPACKS_KEY, JSON.stringify(list.slice(0, 50))); } catch {}
+  }
+  function sePacksSorted(packs) {
+    return [...packs].sort((a, b) => (b.playedAt || 0) - (a.playedAt || 0) || (b.updatedAt || 0) - (a.updatedAt || 0) || a.name.localeCompare(b.name));
+  }
+  function seRuntimeForMods(mods) {
+    const list = Array.isArray(mods) ? mods : [];
+    if (!list.length) return { runtime: '', reason: 'empty', live: [], fabOnly: [], chrOnly: [] };
+    const allFabric = list.every((m) => (m.runtimes || []).includes('fabric-se'));
+    const allChromium = list.every((m) => (m.runtimes || []).includes('chromium'));
+    if (allFabric) return { runtime: 'fabric-se', reason: '', live: [], fabOnly: [], chrOnly: [] };
+    if (allChromium) return { runtime: 'chromium', reason: '', live: [], fabOnly: [], chrOnly: [] };
+    const live = list.filter((m) => !(m.runtimes || []).some((r) => r === 'fabric-se' || r === 'chromium'));
+    const fabOnly = list.filter((m) => (m.runtimes || []).includes('fabric-se') && !(m.runtimes || []).includes('chromium'));
+    const chrOnly = list.filter((m) => (m.runtimes || []).includes('chromium') && !(m.runtimes || []).includes('fabric-se'));
+    return { runtime: '', reason: live.length ? 'live' : 'mixed', live, fabOnly, chrOnly };
+  }
+  function seClientVersion(game) {
+    if (!game) return '';
+    const explicit = String(game.version || '').trim();
+    if (explicit) return explicit;
+    try { const value = egRecordVersion(game); if (value) return String(value); } catch {}
+    const match = `${game.id || ''} ${game.rawUrl || game.url || ''}`.match(/\b(1\.\d+(?:\.\d+)?|26\.\d+)\b/);
+    return match ? match[1] : '';
+  }
+  function seHasFabricFor(game) {
+    if (!game) return true;
+    const version = seClientVersion(game);
+    if (version) return /^26\.2(?:\D|$)/.test(version);
+    return /26-2|26\.2/.test(`${game.id || ''} ${game.rawUrl || game.url || ''}`);
+  }
+  function isSeClientGame(game) {
+    if (!game || game.standalone === true || game.zone === 'LUMIN') return false;
+    if (!isEaglerGame(game)) return false;
+    return egSe(game);
+  }
+  // Only the 26.2 SE entry opens the mod flow: it is the only SE version with
+  // a Fabric-enabled build on this site. Other SE versions launch as chosen.
+  function seModsAvailableFor(game) {
+    return isSeClientGame(game) && seHasFabricFor(game);
+  }
+  // The Fabric-enabled 26.2 client runs behind the 26.2 SE card. It is never
+  // shown as its own card, saved game, recent item or search result.
+  function isHiddenEaglerRuntime(game) {
+    if (!game) return false;
+    const id = String(game.id || '');
+    const url = String(game.rawUrl || game.url || game.file || '');
+    return id === 'eagler-26-2-fabric' || id === 'local-26-2-fabric-fast' || /26\.2-fabric-fast\.html/i.test(url);
+  }
+  function seFabricRuntimeClient() {
+    if (seFabricClient) return seFabricClient;
+    const raw = {
+      id: '26.2-fabric',
+      name: '26.2 SE mods',
+      version: '26.2',
+      file: './offline/26.2-fabric-fast.html',
+      image: './offline/official/versions/mc-26.2.jpg',
+      description: '26.2 SE with Fabric mods built in.',
+      tags: ['WASM', '26.2', 'Fabric', 'Mods', 'Mod Menu', 'Speed Edition'],
+      featured: true,
+      se: true,
+      group: 'group-26-2',
+      groupName: '26.2'
+    };
+    try { seFabricClient = window.FlashEagler?.normalize?.(raw) || null; } catch {}
+    if (!seFabricClient) {
+      const url = absAsset(raw.file);
+      seFabricClient = { ...raw, rawUrl: url, url, zone: 'EAGLERCRAFT', category: 'Eaglercraft', source: 'Eaglercraft', standalone: false };
+    }
+    return seFabricClient;
+  }
+  async function egResolveClient(id) {
+    let list = state.eaglerClients.length ? state.eaglerClients : (await ensureEaglerClients().catch(() => []));
+    const match = (item) => item && (item.id === id || item.id === `eagler-${String(id).replace(/^eagler-/, '')}`);
+    let hit = list.find(match);
+    if (!hit) {
+      const defaults = window.FlashEagler?.defaults?.() || [];
+      hit = defaults.find(match);
+      if (hit) state.eaglerClients = [...list, hit];
+    }
+    return hit || null;
+  }
+  async function ensureGameCached(game) {
+    // Cached files are keyed by URL, not by the Eaglercraft client id, so
+    // id-only lookups re-downloaded a client that was already installed.
+    const source = game.rawUrl || game.url || '';
+    const absSource = source ? absAsset(source) : '';
+    const findRecord = () => state.installed.find((g) =>
+      (absSource && absAsset(g.rawUrl || g.url) === absSource) || String(g.id) === String(game.id)) || null;
+    let cachedRecord = findRecord();
+    // Existence check only: never read the 50-100 MB page on the main thread
+    // just to find out whether it is installed.
+    let cachedOk = cachedRecord
+      ? await FlashGamesStore.hasCached(cachedRecord.rawUrl || cachedRecord.url || source).catch(() => false)
+      : (source ? await FlashGamesStore.hasCached(source).catch(() => false) : false);
+    if (!cachedOk && game.id) cachedOk = await FlashGamesStore.hasCached(game.id).catch(() => false);
+    if (!cachedOk) {
+      if (!window.FlashGamesStore) throw new Error('Local cache is not ready yet.');
+      toast('Preparing game', `Downloading ${game.name} for local playback…`);
+      await trackDownload(game, (progress) => FlashGamesStore.install(game, progress));
+      state.stats.installs += 1;
+      saveStats();
+      await loadInstalled();
+      rerenderRoute();
+      cachedRecord = findRecord();
+    }
+    return cachedRecord;
+  }
+  async function openSeModLaunch(game, options) {
+    if (seModLaunchBusy) return;
+    seModLaunchBusy = true;
+    try {
+      await ensureGameCached(game);
+    } catch (error) {
+      toast('Could not open game', error?.message || 'The game could not be downloaded.', 'error');
+      return;
+    } finally { seModLaunchBusy = false; }
+    const opened = openSeModsModal({ game, options });
+    if (!opened) playGame(game, { ...options, skipModFlow: true });
+  }
+
+  function openSeModsModal({ game = null, options = {} } = {}) {
+    const backdrop = $('#seModsBackdrop');
+    if (!backdrop) return false;
+    seModState = {
+      game, options: { ...options }, view: 'prompt', packId: '', pack: null,
+      packs: loadSeModpacks(), query: '', armedDelete: ''
+    };
+    backdrop.hidden = false;
+    wireSeModsModal();
+    renderSeModsModal();
+    setTimeout(() => { try { $('#seModsCard')?.focus(); } catch {} }, 30);
+    return true;
+  }
+  function seNextPackName() {
+    const names = new Set(loadSeModpacks().map((p) => p.name));
+    if (!names.has('My modpack')) return 'My modpack';
+    for (let i = 2; i < 100; i++) if (!names.has(`My modpack ${i}`)) return `My modpack ${i}`;
+    return 'My modpack';
+  }
+  function seStartEditingPack(pack) {
+    const st = seModState;
+    if (!st) return;
+    if (pack) {
+      const mods = pack.mods.map(cleanSeMod).filter(Boolean);
+      st.packId = pack.id;
+      st.pack = { name: pack.name, mods };
+    } else {
+      st.packId = '';
+      st.pack = { name: seNextPackName(), mods: [] };
+    }
+    st.view = 'editor';
+    st.query = '';
+    st.armedDelete = '';
+  }
+  function seCloseModal() {
+    const backdrop = $('#seModsBackdrop');
+    if (backdrop) backdrop.hidden = true;
+    const card = $('#seModsCard');
+    if (card) card.innerHTML = '';
+    seModState = null;
+  }
+  function seBackToPrompt() {
+    const st = seModState;
+    if (!st) return;
+    st.view = 'prompt';
+    st.pack = null;
+    st.packId = '';
+    st.query = '';
+    st.packs = loadSeModpacks();
+    st.armedDelete = '';
+    renderSeModsModal();
+  }
+  function seOpenEditorForPack(id) {
+    const st = seModState;
+    if (!st) return;
+    const pack = loadSeModpacks().find((p) => p.id === id);
+    if (!pack) { st.packs = loadSeModpacks(); renderSeModsModal(); return; }
+    st.packs = loadSeModpacks();
+    seStartEditingPack(pack);
+    renderSeModsModal();
+  }
+  function sePromptHtml() {
+    const st = seModState;
+    const game = st.game;
+    const packs = sePacksSorted(st.packs);
+    const packRows = packs.length ? packs.map((pack) => {
+      const rt = seRuntimeForMods(pack.mods);
+      const label = rt.runtime ? SE_RUNTIMES[rt.runtime].short : 'Needs fixing';
+      const armed = st.armedDelete === pack.id;
+      return `<div class="sem-pack">` +
+        `<div class="sem-pack-main"><strong>${esc(pack.name)}</strong><small>${pack.mods.length} mod${pack.mods.length === 1 ? '' : 's'} · ${esc(label)}</small></div>` +
+        `<div class="sem-pack-actions">` +
+        `<button class="btn sm" type="button" data-sem-pack-edit="${esc(pack.id)}">Edit</button>` +
+        `<button class="btn sm primary" type="button" data-sem-pack-play="${esc(pack.id)}" ${rt.runtime ? '' : 'disabled title="Open this pack to fix its mods"'}>${icon('play')} Play</button>` +
+        `<button class="btn sm${armed ? ' se-danger' : ''}" type="button" data-sem-pack-delete="${esc(pack.id)}">${armed ? 'Confirm delete' : 'Delete'}</button>` +
+        `</div></div>`;
+    }).join('') : `<p class="sem-empty sem-empty-sm">No saved modpacks yet. Pick mods to make one.</p>`;
+    return `<div class="sem-head">` +
+      `<div><p class="sem-kicker">Before you launch</p><h2 id="seModsTitle">${game ? esc(game.name) : '26.2 SE'}</h2></div>` +
+      `<button class="icon-btn" type="button" data-sem-close aria-label="Close">${icon('x')}</button>` +
+      `</div>` +
+      `<p class="sem-lead">Do you want mods in this client? Pick mods or a saved modpack, or play the normal SE client without mods.</p>` +
+      `<div class="sem-choice-grid">` +
+      `<button class="sem-choice" type="button" data-sem-normal>` +
+      `<span class="sem-choice-ic">${icon('play')}</span>` +
+      `<span><strong>No mods — play normal SE</strong><small>Starts ${esc(game?.name || '26.2 SE')} as it is.</small></span>` +
+      `</button>` +
+      `<button class="sem-choice is-mods" type="button" data-sem-choose>` +
+      `<span class="sem-choice-ic">${icon('package')}</span>` +
+      `<span><strong>Choose mods</strong><small>Pick mods for 26.2 and launch with them.</small></span>` +
+      `</button>` +
+      `</div>` +
+      `<div class="sem-packs"><div class="sem-packs-head"><span>Your modpacks</span><span class="sem-count">${packs.length}</span></div>${packRows}</div>` +
+      `<p class="sem-foot-note">Modpacks run in 26.2 with your chosen mods. No mods starts your normal 26.2 SE client.</p>`;
+  }
+  function seVisibleCatalog() {
+    const st = seModState;
+    const q = st.query.trim().toLowerCase();
+    const list = SE_MOD_CATALOG.filter((m) => !q || `${m.title} ${m.desc} ${m.cat} ${m.by}`.toLowerCase().includes(q));
+    return list.slice().sort((a, b) => (b.rec ? 1 : 0) - (a.rec ? 1 : 0) || a.title.localeCompare(b.title));
+  }
+  function seTileHtml(item) {
+    const st = seModState;
+    const added = st.pack.mods.some((m) => m.id === item.id);
+    const initial = esc(String(item.title || '?').trim().slice(0, 1).toUpperCase() || '?');
+    const tip = `${item.title}${item.by ? ` — ${item.by}` : ''}: ${item.desc || ''} (${seModLabel(item)})`;
+    const both = item.runtimes.includes('chromium') && item.runtimes.includes('fabric-se');
+    const tag = both ? '' : item.runtimes.includes('chromium') ? 'Chromium' : '26.2 SE';
+    return `<button class="sem-tile${added ? ' is-selected' : ''}" type="button" role="checkbox" aria-checked="${added}" data-sem-toggle="${esc(item.id)}" title="${esc(tip)}">` +
+      `<span class="sem-tile-check" aria-hidden="true">${icon('check')}</span>` +
+      (tag ? `<span class="sem-tile-tag" aria-hidden="true">${tag}</span>` : '') +
+      `<span class="sem-tile-icon" aria-hidden="true">${initial}</span>` +
+      `<span class="sem-tile-name">${esc(item.title)}</span>` +
+      `</button>`;
+  }
+  function seResultsHtml() {
+    const st = seModState;
+    const list = seVisibleCatalog();
+    if (!list.length) return `<p class="sem-empty sem-empty-sm">Nothing matches “${esc(st.query.trim())}”.</p>`;
+    return list.map(seTileHtml).join('');
+  }
+  function seEditorHtml() {
+    const st = seModState;
+    const count = st.pack.mods.length;
+    return `<div class="sem-head">` +
+      `<h2 id="seModsTitle">Mods for 26.2 SE</h2>` +
+      `<button class="icon-btn" type="button" data-sem-close aria-label="Close">${icon('x')}</button></div>` +
+      `<div class="sem-searchrow"><label class="sem-search">${icon('search')}<input id="semSearch" type="search" placeholder="Search mods…" autocomplete="off" spellcheck="false" value="${esc(st.query)}" aria-label="Search mods"></label></div>` +
+      `<div id="semResults" class="sem-results" role="group" aria-label="Mods">${seResultsHtml()}</div>` +
+      `<div class="sem-foot">` +
+      `<button class="sem-confirm" type="button" data-sem-launch id="semLaunch" ${count ? '' : 'disabled'}>Confirm</button>` +
+      `<button class="sem-back" type="button" data-sem-back>Back</button>` +
+      `</div>`;
+  }
+  function renderSeModsModal() {
+    const card = $('#seModsCard');
+    const st = seModState;
+    if (!card || !st) return;
+    card.className = 'modal-card se-mods-card' + (st.view === 'editor' ? ' is-editor' : '');
+    card.innerHTML = st.view === 'editor' ? seEditorHtml() : sePromptHtml();
+    refreshIcons(card);
+  }
+  function seRenderResults() {
+    const box = $('#semResults');
+    if (!box || !seModState) return;
+    box.innerHTML = seResultsHtml();
+    refreshIcons(box);
+  }
+  function seToggleMod(id, tile) {
+    const st = seModState;
+    if (!st) return;
+    const known = SE_CATALOG_BY_ID.get(id);
+    if (!known) return;
+    const at = st.pack.mods.findIndex((m) => m.id === id);
+    const added = at < 0;
+    if (added) {
+      if (st.pack.mods.length) {
+        const current = seRuntimeForMods(st.pack.mods);
+        const next = seRuntimeForMods([...st.pack.mods, cleanSeMod(known)]);
+        if (!next.runtime) {
+          const need = known.runtimes.includes('chromium') && !known.runtimes.includes('fabric-se') ? 'Chromium 26.2' : '26.2 SE';
+          toast('Pick mods from one build', `${known.title} runs in ${need}, but your pack is using ${current.runtime ? SE_RUNTIMES[current.runtime].short : 'the other build'}. Remove those mods first.`, 'warn');
+          return;
+        }
+      }
+      st.pack.mods.push(cleanSeMod(known));
+    } else {
+      st.pack.mods.splice(at, 1);
+    }
+    if (tile && tile.classList) {
+      tile.classList.toggle('is-selected', added);
+      tile.setAttribute('aria-checked', String(added));
+    }
+    const confirm = $('#semLaunch');
+    if (confirm) confirm.disabled = st.pack.mods.length === 0;
+  }
+  function seOnSearchInput(value) {
+    const st = seModState;
+    if (!st) return;
+    st.query = String(value || '');
+    seRenderResults();
+  }
+  function seSameMods(a, b) {
+    if (a.length !== b.length) return false;
+    const ids = new Set(a.map((m) => m.id));
+    return b.every((m) => ids.has(m.id));
+  }
+  function saveSeCurrentPack() {
+    const st = seModState;
+    if (!st) return null;
+    const cleaned = st.pack.mods.map(cleanSeMod).filter(Boolean);
+    if (!cleaned.length) { toast('Pick at least one mod', '', 'info'); return null; }
+    const now = Date.now();
+    const list = loadSeModpacks();
+    let entry = st.packId ? list.find((p) => p.id === st.packId) : null;
+    if (!entry) entry = list.find((p) => seSameMods(p.mods, cleaned));
+    if (!entry) {
+      entry = { id: 'mp-' + now.toString(36) + Math.random().toString(36).slice(2, 6), name: seNextPackName(), createdAt: now, playedAt: 0 };
+      list.push(entry);
+    }
+    entry.mods = cleaned;
+    entry.updatedAt = now;
+    saveSeModpacks(list);
+    st.packs = list;
+    st.packId = entry.id;
+    st.pack.name = entry.name;
+    return entry;
+  }
+  function seBumpPlayed(packId) {
+    if (!packId) return;
+    const list = loadSeModpacks();
+    const entry = list.find((p) => p.id === packId);
+    if (!entry) return;
+    entry.playedAt = Date.now();
+    saveSeModpacks(list);
+  }
+  async function seLaunchRuntime(runtime, options = {}) {
+    const info = SE_RUNTIMES[runtime];
+    if (!info) return;
+    const client = runtime === 'fabric-se' ? seFabricRuntimeClient() : await egResolveClient(info.id);
+    if (!client) {
+      toast('Client not found', `${info.title} is not ready yet. Reload the page and try again.`, 'error');
+      return;
+    }
+    const launchOptions = { ...options, skipModFlow: true };
+    delete launchOptions.server;
+    delete launchOptions.relayIndex;
+    playGame(client, launchOptions);
+  }
+  async function seLaunchPack(pack, saveFirst = false) {
+    const st = seModState;
+    if (!st) return;
+    const rt = seRuntimeForMods(pack.mods);
+    if (!rt.runtime) {
+      if (rt.reason === 'mixed') {
+        const fab = rt.fabOnly.map((m) => m.title).slice(0, 2).join(', ');
+        const chr = rt.chrOnly.map((m) => m.title).slice(0, 2).join(', ');
+        toast('Pick mods from one 26.2 build', `${fab ? `${fab} needs the 26.2 SE build. ` : ''}${chr ? `${chr} needs the Chromium build. ` : ''}Remove one group and try again.`, 'warn');
+      } else {
+        toast('Pick at least one mod', '', 'info');
+      }
+      return;
+    }
+    let entry = pack;
+    if (saveFirst) {
+      entry = saveSeCurrentPack();
+      if (!entry) return;
+    }
+    const options = { ...st.options };
+    seBumpPlayed(entry.id);
+    seCloseModal();
+    await seLaunchRuntime(rt.runtime, options);
+  }
+  function wireSeModsModal() {
+    if (seModWired) return;
+    const backdrop = $('#seModsBackdrop');
+    if (!backdrop) return;
+    seModWired = true;
+    backdrop.addEventListener('click', async (event) => {
+      if (!seModState) return;
+      if (event.target === backdrop) { seCloseModal(); return; }
+      if (event.target.closest('[data-sem-close]')) { seCloseModal(); return; }
+      if (event.target.closest('[data-sem-normal]')) {
+        const { game, options } = seModState;
+        seCloseModal();
+        if (game) playGame(game, { ...options, skipModFlow: true });
+        return;
+      }
+      if (event.target.closest('[data-sem-choose]') || event.target.closest('[data-sem-newpack]')) {
+        seStartEditingPack(null);
+        renderSeModsModal();
+        return;
+      }
+      if (event.target.closest('[data-sem-back]')) { seBackToPrompt(); return; }
+      const edit = event.target.closest('[data-sem-pack-edit]');
+      if (edit) { seOpenEditorForPack(edit.dataset.semPackEdit); return; }
+      const play = event.target.closest('[data-sem-pack-play]');
+      if (play) {
+        const pack = seModState.packs.find((p) => p.id === play.dataset.semPackPlay);
+        if (pack) await seLaunchPack(pack);
+        return;
+      }
+      const delPack = event.target.closest('[data-sem-pack-delete]');
+      if (delPack) {
+        const id = delPack.dataset.semPackDelete;
+        if (seModState.armedDelete !== id) { seModState.armedDelete = id; renderSeModsModal(); return; }
+        const list = loadSeModpacks().filter((p) => p.id !== id);
+        saveSeModpacks(list);
+        seModState.packs = list;
+        seModState.armedDelete = '';
+        toast('Modpack deleted', '', 'success');
+        renderSeModsModal();
+        return;
+      }
+      const toggle = event.target.closest('[data-sem-toggle]');
+      if (toggle) { seToggleMod(toggle.dataset.semToggle, toggle); return; }
+      if (event.target.closest('[data-sem-launch]')) { await seLaunchPack(seModState.pack, true); return; }
+    });
+    backdrop.addEventListener('input', (event) => {
+      if (!seModState) return;
+      if (event.target.id === 'semSearch') seOnSearchInput(event.target.value);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && seModState && $('#seModsBackdrop') && !$('#seModsBackdrop').hidden) {
+        event.preventDefault();
+        seCloseModal();
+      }
+    });
+  }
+
   async function playGame(game, options = {}) {
     if (!game) return;
+    if (!options.skipModFlow && seModsAvailableFor(game)) {
+      await openSeModLaunch(game, options);
+      return;
+    }
+    if (needsIsolation(game) && !window.crossOriginIsolated) {
+      if (await reloadForIsolation(game, options)) return;
+    }
     // Minecraft launches hold a browser lock until the client stops; session
     // is true for other games, or null when the user backed out of a warning.
     const session = await allowHeavyLaunch(game);
@@ -3557,28 +4231,8 @@
     if (game.zone === 'LUMIN') return playOnlineGame(game);
     if (session && typeof session === 'object') session.kind = 'player';
     try {
-      // Cached files are keyed by URL, not by the Eaglercraft client id, so
-      // id-only lookups re-downloaded a client that was already installed.
       const source = game.rawUrl || game.url || '';
-      const absSource = source ? absAsset(source) : '';
-      const findRecord = () => state.installed.find((g) =>
-        (absSource && absAsset(g.rawUrl || g.url) === absSource) || String(g.id) === String(game.id)) || null;
-      let cachedRecord = findRecord();
-      // Existence check only: never read the 50-100 MB page on the main thread
-      // just to find out whether it is installed.
-      let cachedOk = cachedRecord
-        ? await FlashGamesStore.hasCached(cachedRecord.rawUrl || cachedRecord.url || source).catch(() => false)
-        : (source ? await FlashGamesStore.hasCached(source).catch(() => false) : false);
-      if (!cachedOk && game.id) cachedOk = await FlashGamesStore.hasCached(game.id).catch(() => false);
-      if (!cachedOk) {
-        toast('Preparing game', `Downloading ${game.name} for local playback…`);
-        await trackDownload(game, (progress) => FlashGamesStore.install(game, progress));
-        state.stats.installs += 1;
-        saveStats();
-        await loadInstalled();
-        rerenderRoute();
-        cachedRecord = findRecord();
-      }
+      const cachedRecord = await ensureGameCached(game);
       const prep = {};
       if (options.server) prep.server = options.server;
       if (Number.isInteger(options.relayIndex)) prep.relayIndex = options.relayIndex;
@@ -6196,32 +6850,10 @@
   async function initUpdateFlow() {
     if (!('serviceWorker' in navigator) || window.__CLOAKED__) return;
     hadControllerAtBoot = !!navigator.serviceWorker.controller;
-    // The app's worker adds the isolation headers, but a page that loaded
-    // before the worker has none. Reload once after it takes control, so the
-    // player frame can run Horizon, whose threads need shared memory.
-    if (!window.crossOriginIsolated) {
-      const key = 'flashgames.isolating', triesKey = 'flashgames.isolating.tries';
-      const at = Number(sessionStorage.getItem(key)) || 0;
-      const tries = Number(sessionStorage.getItem(triesKey)) || 0;
-      // Two tries; a slow first reload must not lock the app out of isolation.
-      if (tries < 2 && !(at > 1e12 && Date.now() - at < 15000)) {
-        const isolate = () => {
-          if (window.crossOriginIsolated) return;
-          try {
-            sessionStorage.setItem(key, String(Date.now()));
-            sessionStorage.setItem(triesKey, String(tries + 1));
-          } catch {}
-          location.reload();
-        };
-        const isolateWhenIdle = () => runWhenPlayerClosed(isolate);
-        if (navigator.serviceWorker.controller) isolateWhenIdle();
-        else navigator.serviceWorker.addEventListener('controllerchange', isolateWhenIdle, { once: true });
-        return;
-      }
-      // Isolation is unavailable after two tries (an old browser or a proxy).
-      // Keep the update flow running instead of leaving the page unreachable
-      // for every future release.
-    } else {
+    // Normal pages run fine before the worker takes control. Bedrock reloads
+    // into isolation only when it is launched (see reloadForIsolation), so a
+    // first visit no longer reloads itself.
+    if (window.crossOriginIsolated) {
       try { sessionStorage.removeItem('flashgames.isolating'); sessionStorage.removeItem('flashgames.isolating.tries'); } catch {}
     }
     let registration = null;
@@ -6687,7 +7319,7 @@
     const dlDock = document.createElement('div');
     dlDock.id = 'dlDock'; dlDock.className = 'dl-dock'; dlDock.hidden = true;
     document.body.appendChild(dlDock);
-    document.addEventListener('click', handleClick); document.addEventListener('keydown', handleGlobalKeys); window.addEventListener('hashchange', () => setRoute(location.hash.replace('#', '') || 'home')); window.addEventListener('pagehide', (event) => { if (!event.persisted) { clearPlayerLive(); releaseEaglerLock(); } }); window.addEventListener('scroll', syncNavCondense, { passive: true }); window.addEventListener('resize', () => requestAnimationFrame(syncNavCondense), { passive: true }); window.addEventListener('flashgames:library-changed', async () => { await loadInstalled(); rerenderRoute(); renderProfile(); });
+    document.addEventListener('click', handleClick); document.addEventListener('keydown', handleGlobalKeys); window.addEventListener('hashchange', () => setRoute(location.hash.replace('#', '') || 'home')); window.addEventListener('message', (event) => { if (event.origin !== location.origin) return; const data = event.data || {}; if (data.type === 'flash:open-browse') openBrowseUrl(data.url); }); window.addEventListener('pagehide', (event) => { if (!event.persisted) { clearPlayerLive(); releaseEaglerLock(); } }); window.addEventListener('scroll', syncNavCondense, { passive: true }); window.addEventListener('resize', () => requestAnimationFrame(syncNavCondense), { passive: true }); window.addEventListener('flashgames:library-changed', async () => { await loadInstalled(); rerenderRoute(); renderProfile(); });
     // Initialize mermaid early so it's ready when articles render
     if (window.mermaid) {
       mermaid.initialize({ startOnLoad: false, theme: 'dark', themeVariables: { primaryColor: '#ff5c35', primaryTextColor: '#fff', primaryBorderColor: '#ff5c35', lineColor: '#9aa1b2', secondaryColor: '#1a1a2e', tertiaryColor: '#2a2a3e' }, suppressErrors: true, logLevel: 'error' });
@@ -6762,11 +7394,13 @@
       } catch {}
       if (!state.games.length) { try { state.games = await FlashData.localGames(); } catch {} }
       renderProfile(); renderNotifications(); updateAdminVisibility(); setRoute(state.route);
+      const pendingLaunch = takeIsolatedLaunch();
       scheduleLucide();
+      if (pendingLaunch) resumeIsolatedLaunch(pendingLaunch);
       // Only the small Plus bundle: it backs Leaderboard, Profile and Settings.
       const warmNextPages = () => prefetchFeature('plus');
-      if (typeof requestIdleCallback === 'function') requestIdleCallback(warmNextPages, { timeout: 3500 });
-      else setTimeout(warmNextPages, 1600);
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(warmNextPages, { timeout: 2000 });
+      else setTimeout(warmNextPages, 900);
     } catch (error) { console.error('Flash Games initialization failed:', error); toast('Startup error', error.message || 'Flash Games could not finish loading.', 'error'); renderHome(); }
   }
 

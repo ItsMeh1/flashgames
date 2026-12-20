@@ -593,17 +593,15 @@ input, select, textarea { color: var(--text); }
 input::placeholder, textarea::placeholder { color: var(--faint); }
 .update-card { border-radius: 18px; background: var(--surface); border-color: var(--line); }
 
-/* ---------- fullscreen app frames (AI, Browse, Social) ---------- */
+/* ---------- fullscreen app frames (Tools, Social) ---------- */
 body.frame-route { padding-top: calc(var(--shell-h) + 12px) !important; }
 html body.frame-route #app { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
-body.frame-route #aiView.active,
-body.frame-route #browseView.active,
+body.frame-route #toolsView.active,
 body.frame-route #socialView.active { height: calc(100dvh - var(--shell-h) - 12px); }
 
 /* The dock is visible up to 1020px, so framed apps clear it at every width. */
 @media (max-width: 1020px) {
-  body.frame-route #aiView.active,
-  body.frame-route #browseView.active,
+  body.frame-route #toolsView.active,
   body.frame-route #socialView.active { height: calc(100dvh - var(--shell-h) - 122px); }
 }
 

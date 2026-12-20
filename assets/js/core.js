@@ -953,7 +953,7 @@
   // read the cache instead of downloading the page again. Bump this when the
   // SE page changes in a way a cached copy must pick up. The parts keep their
   // own VERSION, so a page-only repair does not re-download the asset pack.
-  const SE_PAGE_VERSION = '20261217-se6';
+  const SE_PAGE_VERSION = '20261218-se7';
   const SE_PAGE_RE = /\/offline\/[^/]+-fast\.html(?:$|[?#])/i;
   const isSePage = (url) => SE_PAGE_RE.test(clean(url));
 
@@ -1759,14 +1759,15 @@
    * version's title screen from Mojang. Nothing illustrated stands in. */
   const EAGLER_BUNDLED = [
     { id: 'bedrock', name: 'Eaglercraft Bedrock', version: 'Bedrock', file: './offline/bedrock/cronus.html', image: './offline/official/logos/bedrock.png', description: 'The Bedrock edition in your browser: the same menus, worlds, controls and add-ons as on phones and consoles. It runs in the player like every other build, with worlds saved on this device.', tags: ['Bedrock', 'WASM', 'Add-ons'], featured: true, standalone: true, logo: true, logoLight: true },
+    { id: 'incari', name: 'Incari Client', version: '26.4', file: './offline/incari-fast.html', image: './offline/official/logos/incari.png', description: "Incari Client: an open-source Eaglercraft client on the newest Minecraft release (26.4). Join servers from 1.8 up, play singleplayer in the tab, and use 28 PvP and quality-of-life modules. It plays in this player like the other builds: its game parts stream from a local folder, so it starts in a moment and keeps your worlds on this device.", tags: ['WASM', '26.4', 'Incari', 'Mods'], featured: true, category: 'Clients', group: 'group-incari', groupName: 'Incari', logo: true },
     { id: '26.4', name: '26.4 SE', version: '26.4', file: './offline/26.4-fast.html', image: './offline/official/versions/mc-26.4.jpg', description: "The newest Minecraft version as a Speed Edition build: the client and its assets stream in from a sibling folder, and the game starts while they arrive. Nothing is held in the page, so it starts sooner and keeps less memory than the single file.", tags: ['WASM', '26.4', 'Speed Edition'], featured: true },
     { id: 'flashclient-v1', name: 'FlashClient v1', version: '26.4', file: './offline/flashclient-v1-fast.html', image: './offline/official/versions/mc-26.4.jpg', description: "Our own 26.4 build, tuned for speed: parts stream from disk and HiDPI screens draw about 1 MP. Joins servers that accept 26.4; Bayside 1.21.11 needs its 1.21 build.", tags: ['26.4', 'FlashClient', 'WASM', 'Speed Edition'], featured: true, group: 'group-flashclient', groupName: 'FlashClient' },
     { id: '26.3', name: '26.3 SE', version: '26.3', file: './offline/26.3-fast.html', image: './offline/official/versions/mc-26.3.jpg', description: "The latest Minecraft version, as a Speed Edition build: the runtime streams in parts, so it starts sooner and holds far less memory than the single file. It still runs on ArchMC.", tags: ['WASM', 'ArchMC 26.2', 'Vulkan'], featured: true },
-    { id: 'chromium-26-2', name: 'Chromium Client 26.2', version: '26.2', file: './offline/chromium-26.2-fast.html', image: './offline/official/logos/chromium.png', description: "Chromium Client for Minecraft 26.2 with 60+ Fabric mods built in, including Litematica for schematics, Sodium and Iris shaders. A Speed Edition build: the wasm starts first and the 158 MB asset pack streams in three chunks, so the page stays small and a second launch reads it from disk.", tags: ['WASM', '26.2', 'Chromium', 'Mods', 'Schematics', 'Litematica'], featured: true, se: true, group: 'group-26-2', groupName: '26.2' },
+    { id: 'chromium-26-2', name: 'Chromium Client 26.2', version: '26.2', file: './offline/chromium-26.2-fast.html', image: './offline/official/logos/chromium.png', description: "Chromium Client for Minecraft 26.2 with 60+ Fabric mods built in, including Litematica for schematics, Sodium and Iris shaders. The wasm starts first and the 158 MB asset pack streams in three chunks, so the page stays small and a second launch reads it from disk.", tags: ['WASM', '26.2', 'Chromium', 'Mods', 'Schematics', 'Litematica'], featured: true, se: false, group: 'group-26-2', groupName: '26.2' },
     { id: 'schematica-18', name: 'Schematica 1.8.8', version: '1.8.8', file: './offline/schematica-1.8.8.html', image: './offline/official/logos/schematica.png', description: "Schematica ported into EaglercraftX 1.8.8 by DhyeyBG: import and export .schematic builds, and show a see-through ghost overlay to build them. It reads .schematic files only, so convert .litematic files first. A small 15 MB single-file WASM-GC build with no account that used about 100 MB of JS heap in testing.", tags: ['WASM', '1.8.8', 'Mods', 'Schematics', 'Schematica'], featured: true, logo: true, group: 'schematica', groupName: 'Schematica' },
     { id: 'lunar-26-2', name: 'Lunar 26.2', version: '26.2', file: './offline/lunar-26.2.html', image: './offline/official/logos/lunar.svg', description: "Lunar Client as an unofficial 26.2 port by the Chromium Client team: its own title screen, HUD and mods, with worlds saved on this device.", tags: ['WASM', '26.2', 'Lunar', 'Mods'], featured: true, group: 'group-26-2', groupName: '26.2' },
     { id: 'dawn-26-2', name: 'Dawn 26.2', version: '26.2', file: './offline/dawn-26.2.html', image: './offline/official/logos/dawn.svg', description: "Dawn Client as an unofficial 26.2 port by the Chromium Client team. It runs in the player like every other build, with worlds saved on this device.", tags: ['WASM', '26.2', 'Dawn', 'Mods'], featured: true, group: 'group-26-2', groupName: '26.2' },
-    { id: 'oneclient-26-2', name: 'OneClient 26.2', version: '26.2', file: './offline/oneclient-26.2-fast.html', image: './offline/official/logos/oneclient.png', description: "OneClient as an unofficial 26.2 port by the Chromium Client team, with 69 mods built in. A Speed Edition build: the game streams in parts, so the page stays small and a second launch reads it from disk.", tags: ['WASM', '26.2', 'OneClient', 'Mods'], featured: true, group: 'group-26-2', groupName: '26.2' },
+    { id: 'oneclient-26-2', name: 'OneClient 26.2', version: '26.2', file: './offline/oneclient-26.2-fast.html', image: './offline/official/logos/oneclient.png', description: "OneClient as an unofficial 26.2 port by the Chromium Client team, with 69 mods built in. The game streams in parts, so the page stays small and a second launch reads it from disk.", tags: ['WASM', '26.2', 'OneClient', 'Mods'], featured: true, se: false, group: 'group-26-2', groupName: '26.2' },
     { id: '1.21', name: '1.21.11', version: '1.21.11', file: './offline/1.21.html', image: './offline/official/versions/mc-1.21.jpg', description: 'The 1.21.11 client. ArchMC now runs 26.2, so this one disconnects there.', tags: ['1.21', '1.21.11'], featured: false },
     { id: '26.3-stable', name: '26.3 Stable', version: '26.3', file: './offline/26.3-stable-fast.html', image: './offline/official/versions/mc-26.3.jpg', description: 'The latest Minecraft version in a fast & stable client.', tags: ['26.3', 'Stable', 'HiDPI', 'WebGPU'], featured: true, perf: true },
     { id: 'pixelclient-112', name: 'PixelClient 1.12.2', version: '1.12.2', file: './offline/PixelClient 1.12.2 WASM.html', image: './offline/official/logos/pixelclient.svg', description: 'PixelClient: an Eaglercraft client with 20+ built-in mods, on 1.8.8 and 1.12.', tags: ['WASM', '1.12.2', 'Mods'], featured: true, group: 'pixelclient', groupName: 'PixelClient', logo: true },
@@ -1809,6 +1810,7 @@
       tags: Array.isArray(entry.tags) ? entry.tags.map(clean).filter(Boolean) : ['Eaglercraft'],
       featured: entry.featured === true,
       perf: entry.perf === true,
+      se: entry.se === false ? false : entry.se === true ? true : undefined,
       standalone: entry.standalone === true,
       group: clean(entry.group),
       groupName: clean(entry.groupName),
@@ -1857,13 +1859,14 @@
     if (eaglerPromise) return eaglerPromise;
     eaglerPromise = (async () => {
       await migrateLegacyEaglerCache();
+      const keep = (c) => c && c.id !== 'eagler-26-2-fabric' && !/26\.2-fabric-fast\.html/i.test(c.rawUrl || c.url || '');
       try {
         // No cache-buster: the worker serves the saved manifest at once and
         // refreshes it in the background, so the page opens without a wait.
         const r = await fetch(EAGLER_MANIFEST_URL, { headers: { Accept: 'application/json' } });
         if (r.ok) {
           const data = await r.json();
-          const parsed = (Array.isArray(data) ? data : data.clients || []).map(normalizeEaglerClient).filter(Boolean);
+          const parsed = (Array.isArray(data) ? data : data.clients || []).map(normalizeEaglerClient).filter(keep);
           if (parsed.length) {
             try { localStorage.setItem(EAGLER_CACHE_KEY, JSON.stringify({ clients: parsed, at: Date.now() })); } catch {}
             return parsed;
@@ -1874,7 +1877,8 @@
       try {
         const stored = JSON.parse(localStorage.getItem(EAGLER_CACHE_KEY) || 'null');
         const cached = Array.isArray(stored?.clients) ? stored.clients : [];
-        if (cached.length) return cached.map(normalizeEaglerClient).filter(Boolean);
+        const kept = cached.map(normalizeEaglerClient).filter(keep);
+        if (kept.length) return kept;
       } catch {}
       return EAGLER_BUNDLED.map(normalizeEaglerClient).filter(Boolean);
     })();
@@ -1890,7 +1894,7 @@
   window.FlashEagler = Object.freeze({
     load: loadEaglerClients,
     migrate: migrateLegacyEaglerCache,
-    defaults: () => EAGLER_BUNDLED.map(normalizeEaglerClient).filter(Boolean),
+    defaults: () => EAGLER_BUNDLED.map(normalizeEaglerClient).filter((c) => c && c.id !== 'eagler-26-2-fabric'),
     normalize: normalizeEaglerClient
   });
 

@@ -2,7 +2,7 @@
   "title": "Eaglercraft",
   "subtitle": "Every client from the All of Eaglercraft archive — one library, one click.",
   "generatedFrom": "https://github.com/MilkdromedaStudios/all-of-eaglercraft/blob/main/filename-map.json",
-  "updatedAt": "2026-12-17",
+  "updatedAt": "2026-12-19",
   "clients": [
     {
       "id": "bedrock",
@@ -20,6 +20,25 @@
       "standalone": true,
       "logo": true,
       "logoLight": true
+    },
+    {
+      "id": "incari",
+      "name": "Incari Client",
+      "version": "26.4",
+      "file": "./offline/incari-fast.html",
+      "image": "./offline/official/logos/incari.png",
+      "description": "Incari Client: an open-source Eaglercraft client on the newest Minecraft release (26.4). Join servers from 1.8 up, play singleplayer in the tab, and use 28 PvP and quality-of-life modules. It plays in this player like the other builds: its game parts stream from a local folder, so it starts in a moment and keeps your worlds on this device.",
+      "tags": [
+        "WASM",
+        "26.4",
+        "Incari",
+        "Mods"
+      ],
+      "featured": true,
+      "category": "Clients",
+      "group": "group-incari",
+      "groupName": "Incari",
+      "logo": true
     },
     {
       "id": "26.4",
@@ -62,7 +81,7 @@
       "version": "26.2",
       "file": "./offline/chromium-26.2-fast.html",
       "image": "./offline/official/logos/chromium.png",
-      "description": "Chromium Client for Minecraft 26.2 with 60+ Fabric mods built in, including Litematica for schematics, Sodium and Iris shaders. A Speed Edition build: the wasm starts first and the 158 MB asset pack streams in three chunks, so the page stays small and a second launch reads it from disk.",
+      "description": "Chromium Client for Minecraft 26.2 with 60+ Fabric mods built in, including Litematica for schematics, Sodium and Iris shaders. The wasm starts first and the 158 MB asset pack streams in three chunks, so the page stays small and a second launch reads it from disk.",
       "tags": [
         "WASM",
         "26.2",
@@ -72,7 +91,7 @@
         "Litematica"
       ],
       "featured": true,
-      "se": true,
+      "se": false,
       "group": "group-26-2",
       "groupName": "26.2"
     },
@@ -135,7 +154,7 @@
       "version": "26.2",
       "file": "./offline/oneclient-26.2-fast.html",
       "image": "./offline/official/logos/oneclient.png",
-      "description": "OneClient as an unofficial 26.2 port by the Chromium Client team, with 69 mods built in. A Speed Edition build: the game streams in parts, so the page stays small and a second launch reads it from disk.",
+      "description": "OneClient as an unofficial 26.2 port by the Chromium Client team, with 69 mods built in. The game streams in parts, so the page stays small and a second launch reads it from disk.",
       "tags": [
         "WASM",
         "26.2",
@@ -143,6 +162,7 @@
         "Mods"
       ],
       "featured": true,
+      "se": false,
       "group": "group-26-2",
       "groupName": "26.2"
     },

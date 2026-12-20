@@ -294,6 +294,24 @@ def parts_folder(out_path):
     return os.path.join(os.path.dirname(out_path), stem + "-parts")
 
 
+def existing_fallback(out_path, fallback):
+    """Use a fallback page that exists next to the packed page, not a 404."""
+    folder = os.path.dirname(out_path) or "."
+    if os.path.exists(os.path.join(folder, fallback)):
+        return fallback
+    stem = os.path.splitext(os.path.basename(out_path))[0]
+    if stem.endswith("-fast"):
+        stem = stem[:-5]
+    candidates = [stem + ".html"]
+    version = stem.split("-")[0]
+    if version and version != stem:
+        candidates.append(version + ".html")
+    for name in candidates:
+        if name != fallback and os.path.exists(os.path.join(folder, name)):
+            return name
+    return fallback
+
+
 def write_part(parts_dir, name, data):
     path = os.path.join(parts_dir, name)
     with open(path, "wb") as handle:
@@ -307,9 +325,10 @@ def pack_inline(src_path, out_path, fallback):
     os.makedirs(parts_dir, exist_ok=True)
     written = {}
     moved = 0
+    asset_size = 0
 
     def swap(match):
-        nonlocal moved
+        nonlocal moved, asset_size
         payload_id = match.group(1).decode()
         declared = int(match.group(2))
         name = PARTS.get(payload_id)
@@ -318,6 +337,8 @@ def pack_inline(src_path, out_path, fallback):
         data = b64(match.group(3))
         if len(data) != declared:
             raise SystemExit(f"{src_path}: {payload_id} decoded to {len(data)} bytes, declared {declared}")
+        if payload_id == "eag-inline-assets":
+            asset_size = len(data)
         part = gz(data) if name in GZIP_NAMES else data
         part_name = name + ".gz" if name in GZIP_NAMES else name
         written[part_name] = write_part(parts_dir, part_name, part)
@@ -343,6 +364,10 @@ def pack_inline(src_path, out_path, fallback):
     page, guards = patch_decode(page.decode("utf-8", "surrogateescape"))
     if not guards:
         raise SystemExit(f"{src_path}: decodePayload not found")
+    if asset_size:
+        page, worker = patch_262_server_worker(page, os.path.basename(parts_dir), asset_size)
+        if not worker:
+            raise SystemExit(f"{src_path}: 26.2 server worker asset patch not found")
     page, gates = gate_boot(page)
     if not gates:
         raise SystemExit(f"{src_path}: boot module not found")
@@ -350,6 +375,50 @@ def pack_inline(src_path, out_path, fallback):
     with open(out_path, "w", encoding="utf-8", errors="surrogateescape") as handle:
         handle.write(page)
     return os.path.getsize(out_path), parts_dir, written, moved
+
+
+def patch_262_server_worker(page, parts_dir, asset_size):
+    """Let the singleplayer server worker read the split asset part.
+
+    The page normally pastes the base64 assets into the worker Blob.  A Speed
+    Edition page has an empty node and the bytes live in `parts_dir`, so give
+    the worker the part URL and load it with a sync XHR instead.  This is the
+    26.2 (and 26.2 Fabric) bootstrap shape; older clients keep their own.
+    """
+    old_node = '    serverAssetNode ? serverAssetNode.textContent : "",'
+    at = page.find(old_node)
+    if at < 0:
+        return page, 0
+    page = page[:at] + f'    new URL("{parts_dir}/assets.epk?v={PART_VERSION}", window.__flashGameBase || document.baseURI).href,' + page[at + len(old_node):]
+    start = page.find('`;\\n  var assetBuffer = null;\\n  function decodeAsset() {')
+    if start < 0:
+        return page, 0
+    stop = page.find('  self.fetch = function (input, init) {', start)
+    if stop < 0:
+        raise SystemExit("26.2 server worker: fetch wrapper not found")
+    worker = (
+        '`;\n'
+        '  var assetBuffer = null;\n'
+        '  function decodeAsset() {\n'
+        '    if (assetBuffer) return assetBuffer;\n'
+        '    // Speed Edition: the assets are a part file, not base64 in this document.\n'
+        '    // Read it in this worker (a sync request) instead of decoding empty text.\n'
+        '    var bytes = (function () {\n'
+        '      var request = new OriginalXHR();\n'
+        '      request.open("GET", encoded, false);\n'
+        '      request.responseType = "arraybuffer";\n'
+        '      request.send(null);\n'
+        '      if (request.status !== 200 && request.status !== 0) throw new Error("SE asset part: HTTP " + request.status);\n'
+        '      return new Uint8Array(request.response);\n'
+        '    })();\n'
+        '    encoded = "";\n'
+        f'    if (bytes.length !== {asset_size}) throw new Error("inline server asset size mismatch");\n'
+        '    assetBuffer = bytes.buffer;\n'
+        '    return assetBuffer;\n'
+        '  }\n'
+    )
+    escaped = worker.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
+    return page[:start] + escaped + page[stop:], 1
 
 
 # Chromium Client's inline payloads share one set of ids and names, so one
@@ -637,6 +706,92 @@ def gate_fast_boot(page):
     return page[:start] + held + page[end + len("</script>"):], 1
 
 
+def patch_chromium_boot(text):
+    """Keep the boot overlay alive through harmless login-tunnel errors and show real progress."""
+    swaps = [
+        (
+            '\t\t\t\twindow.__err = "ERROR: " + (ev && ev.message) + " @ " + (ev && ev.filename) + ":" + (ev && ev.lineno);',
+            '\t\t\t\tvar __em = String((ev && ev.message) || "") + " " + String((ev && ev.filename) || "") + " " + String((ev && ev.error && (ev.error.stack || ev.error.message)) || "");\n'
+            '\t\t\t\tif (/epoxy|closure invoked recursively|after being dropped|wbindgen/i.test(__em)) { try { window.__log.push("W:ignored tunnel error"); } catch (x) {} return; }\n'
+            '\t\t\t\twindow.__err = "ERROR: " + (ev && ev.message) + " @ " + (ev && ev.filename) + ":" + (ev && ev.lineno);',
+        ),
+        (
+            '  if (window.__eaglerGameReady === true && !readyAt) { readyAt = Date.now(); cap = 0.7; setTarget(0.64, "Loading resources\\u2026"); }\n'
+            '  /* older builds without the bridge: reveal the game shortly after it is ready */\n'
+            '  if (readyAt && !lastBridge && Date.now() - readyAt > 6000) finish();',
+            '  if (window.__eaglerGameReady === true && !readyAt) { readyAt = Date.now(); cap = 0.99; setTarget(0.92, "Opening the title screen\\u2026"); }\n'
+            '  /* older builds without the bridge: reveal the game shortly after it is ready */\n'
+            '  if (readyAt && !lastBridge && Date.now() - readyAt > 2000) finish();',
+        ),
+        (
+            ' function bootWrap(pct, text) {\n'
+            '  try { if (bootFn) bootFn(pct, text); } catch (e) {}\n'
+            '  if (typeof pct === "number") {\n'
+            '   var t = String(text || "");\n'
+            '   if (/^Downloading assets|^Decompressing/i.test(t)) t = "Loading textures and sounds\\u2026";\n'
+            '   else if (/^Initializing filesystem|filesystem/i.test(t)) t = "Opening your worlds\\u2026";\n'
+            '   else if (!t || /Chromium Client|^Starting Minecraft/i.test(t)) t = "Starting Minecraft 26.2\\u2026";\n'
+            '   setTarget(0.5 + Math.max(0, Math.min(100, pct)) / 100 * 0.1, t); cap = 0.63;\n'
+            '  }\n'
+            ' }',
+            ' function bootWrap(pct, text) {\n'
+            '  try { if (bootFn) bootFn(pct, text); } catch (e) {}\n'
+            '  if (typeof pct === "number") {\n'
+            '   var n = Math.max(0, Math.min(100, pct));\n'
+            '   var raw = String(text || "");\n'
+            '   var t = raw;\n'
+            '   if (/^Downloading assets/i.test(raw)) t = raw.replace(/^Downloading assets/, "Downloading textures and sounds");\n'
+            '   else if (/^Decompressing/i.test(raw)) t = "Loading textures and sounds\\u2026";\n'
+            '   else if (/^Initializing filesystem|filesystem/i.test(raw)) t = "Opening your worlds\\u2026";\n'
+            '   else if (!raw || /Chromium Client/i.test(raw)) t = "Starting Minecraft 26.2\\u2026";\n'
+            '   var v = n <= 30 ? 0.30 + (n / 30) * 0.18 : n <= 60 ? 0.48 + ((n - 30) / 30) * 0.15 : 0.63 + ((n - 60) / 40) * 0.01;\n'
+            '   setTarget(v, t); cap = 0.64;\n'
+            '  }\n'
+            ' }',
+        ),
+        (
+            '  if (m.indexOf("compileStreaming path OK") >= 0) setTarget(0.44, "Starting the engine\\u2026");\n'
+            '  else if (m.indexOf("Wasm compiled") >= 0 || m.indexOf("Wasm + shared") >= 0) setTarget(0.48, "Starting the engine\\u2026");\n'
+            '  else if (m.indexOf("wasm compiled + instantiated") >= 0) setTarget(0.5, "Starting Minecraft 26.2\\u2026");',
+            '  if (m.indexOf("compileStreaming path OK") >= 0) setTarget(0.36, "Starting the engine\\u2026");\n'
+            '  else if (m.indexOf("Wasm compiled") >= 0 || m.indexOf("Wasm + shared") >= 0) setTarget(0.40, "Starting the engine\\u2026");\n'
+            '  else if (m.indexOf("wasm compiled + instantiated") >= 0) setTarget(0.44, "Starting Minecraft 26.2\\u2026");',
+        ),
+        (
+            '\t\t\t\tif (!ready) ready = new Promise(function (resolve) {\n'
+            '\t\t\t\t\tvar finished = false;\n'
+            '\t\t\t\t\tfunction done(ok) {\n'
+            '\t\t\t\t\t\tif (finished) return;\n'
+            '\t\t\t\t\t\tfinished = true;\n'
+            '\t\t\t\t\t\tvar v = window.__chromiumPackData && window.__chromiumPackData.version;\n'
+            '\t\t\t\t\t\tif (ok && v) { try { localStorage.setItem(KEY, v); } catch (e) { } }\n'
+            '\t\t\t\t\t\twindow.__chromiumPackData = null;\n'
+            '\t\t\t\t\t\tresolve();\n'
+            '\t\t\t\t\t}\n'
+            '\t\t\t\t\tsetTimeout(function () { done(false); }, 45000); // never hold the game back for long',
+            '\t\t\t\tif (!ready) ready = new Promise(function (resolve) {\n'
+            '\t\t\t\t\tvar released = false, finished = false;\n'
+            '\t\t\t\t\tfunction release() { if (!released) { released = true; resolve(); } }\n'
+            '\t\t\t\t\tfunction done(ok) {\n'
+            '\t\t\t\t\t\tif (finished) return;\n'
+            '\t\t\t\t\t\tfinished = true;\n'
+            '\t\t\t\t\t\tvar v = window.__chromiumPackData && window.__chromiumPackData.version;\n'
+            '\t\t\t\t\t\tif (ok && v) { try { localStorage.setItem(KEY, v); } catch (e) { } }\n'
+            '\t\t\t\t\t\twindow.__chromiumPackData = null;\n'
+            '\t\t\t\t\t\trelease();\n'
+            '\t\t\t\t\t}\n'
+            '\t\t\t\t\tsetTimeout(release, 6000); // start the game even if the packs are still arriving',
+        ),
+    ]
+    for old, new in swaps:
+        if new in text:
+            continue
+        if old not in text:
+            raise SystemExit("chromium boot patch anchor not found: " + old[:70])
+        text = text.replace(old, new, 1)
+    return text
+
+
 def pack_inline_fast(src_path, out_path, *, version, label, packs_path=None):
     """Raw Brotli parts, chunked asset pack, early wasm start for inline-payload clients."""
     src = open(src_path, "rb").read()
@@ -708,6 +863,8 @@ def pack_inline_fast(src_path, out_path, *, version, label, packs_path=None):
     text, gates = gate_fast_boot(text)
     if not gates:
         raise SystemExit(f"{src_path}: boot module not found")
+    if label == "Chromium Client":
+        text = patch_chromium_boot(text)
 
     with open(out_path, "w", encoding="utf-8", errors="surrogateescape") as handle:
         handle.write(text)
@@ -1003,6 +1160,7 @@ def main(argv):
     elif b"eag-inline-" in head and b"data-raw-size" in head:
         size, parts_dir, written, moved = pack_inline_br(src_path, out_path, fallback)
     elif b"eag-inline-" in head:
+        fallback = existing_fallback(out_path, fallback)
         size, parts_dir, written, moved = pack_inline(src_path, out_path, fallback)
     elif b"assetsURI = [" in open(src_path, "rb").read(64 * 1024 * 1024):
         limit = 1 if os.environ.get("SE_FIRST_ONLY") == "1" else None
