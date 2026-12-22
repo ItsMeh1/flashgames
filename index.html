@@ -14,8 +14,8 @@
 <script>window.lucide = window.lucide || { createIcons() {}, __flashFallback: true };</script>
 <script>(() => { const root = document.documentElement; try { const ui = localStorage.getItem('flashgames.ui'); const savedDesign = localStorage.getItem('flashgames.design'); root.dataset.ui = ui === 'classic' ? 'classic' : 'v2'; root.dataset.design = ['legacy', 'flash', 'latest'].includes(savedDesign) ? savedDesign : (ui === 'classic' ? 'legacy' : 'latest'); const theme = localStorage.getItem('flashgames.theme') || 'dark'; root.dataset.theme = theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme; const accent = localStorage.getItem('flashgames.accent'); if (/^#[0-9a-f]{6}$/i.test(accent || '')) { root.style.setProperty('--accent', accent); root.style.setProperty('--accent-rgb', [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16)).join(', ')); } const bg = localStorage.getItem('flashgames.bg'); if (/^#[0-9a-f]{6}$/i.test(bg || '')) { root.style.setProperty('--bg', bg); root.classList.add('has-custom-bg'); } } catch { root.dataset.ui = 'v2'; } })();</script>
 <link rel="stylesheet" href="./assets/css/styles.css?v=20261216-lazy1">
-<link rel="stylesheet" href="./assets/css/shell.css?v=20261216-lazy1">
-<link rel="stylesheet" href="./assets/css/experience.css?v=20261218-tools1">
+<link rel="stylesheet" href="./assets/css/shell.css?v=20261222-ai1">
+<link rel="stylesheet" href="./assets/css/experience.css?v=20261222-ai1">
 <script>
 window.__swReg = (!window.__CLOAKED__ && 'serviceWorker' in navigator)
   ? new Promise((resolve) => {
@@ -35,7 +35,8 @@ window.__swReg = (!window.__CLOAKED__ && 'serviceWorker' in navigator)
       <button class="nav-item" data-route="games"><i data-lucide="gamepad-2"></i><span>Games</span></button>
       <button class="nav-item" data-route="leaderboard"><i data-lucide="trophy"></i><span>Leaderboard</span></button>
       <button class="nav-item" data-route="quickq"><i data-lucide="swords"></i><span>QuickQ</span></button>
-      <button class="nav-item" data-route="tools"><i data-lucide="wrench"></i><span>Tools</span></button>
+      <button class="nav-item" data-route="ai"><i data-lucide="sparkles"></i><span>AI</span></button>
+      <button class="nav-item" data-route="browse"><i data-lucide="compass"></i><span>Browse</span></button>
       <button class="nav-item" data-route="social"><i data-lucide="users"></i><span>Social</span></button>
       <button class="nav-item" data-route="cloud"><i data-lucide="cloud"></i><span>Cloud</span></button>
       <button class="nav-item" data-route="updates"><i data-lucide="history"></i><span>Updates</span></button>
@@ -55,7 +56,8 @@ window.__swReg = (!window.__CLOAKED__ && 'serviceWorker' in navigator)
   <section class="view" id="eaglerView" data-view="eagler"></section>
   <section class="view" id="gamesView" data-view="games"></section>
   <section class="view" id="quickqView" data-view="quickq"></section>
-  <section class="view" id="toolsView" data-view="tools"></section>
+  <section class="view" id="aiView" data-view="ai"></section>
+  <section class="view" id="browseView" data-view="browse"></section>
   <section class="view" id="socialView" data-view="social"></section>
   <section class="view" id="cloudView" data-view="cloud"></section>
   <section class="view" id="updatesView" data-view="updates"></section>
@@ -100,7 +102,8 @@ window.__swReg = (!window.__CLOAKED__ && 'serviceWorker' in navigator)
   <button class="dock-item" data-route="games"><i data-lucide="store"></i><span>Games</span></button>
   <button class="dock-item" data-route="leaderboard"><i data-lucide="trophy"></i><span>Ranks</span></button>
   <button class="dock-item" data-route="quickq"><i data-lucide="swords"></i><span>QuickQ</span></button>
-  <button class="dock-item" data-route="tools"><i data-lucide="wrench"></i><span>Tools</span></button>
+  <button class="dock-item" data-route="ai"><i data-lucide="sparkles"></i><span>AI</span></button>
+  <button class="dock-item" data-route="browse"><i data-lucide="compass"></i><span>Browse</span></button>
   <button class="dock-item" data-route="social"><i data-lucide="users"></i><span>Social</span></button>
   <button class="dock-item" data-route="settings"><i data-lucide="settings-2"></i><span>Settings</span></button>
     <button class="dock-item" id="mobileProfile" data-route="profile"><i data-lucide="user-round"></i><span>Profile</span></button>
@@ -187,6 +190,6 @@ window.__swReg = (!window.__CLOAKED__ && 'serviceWorker' in navigator)
 <script defer src="./assets/js/heavy-core.js?v=20261216-perf2"></script>
 <script defer src="./assets/js/core.js?v=20261219-incari4"></script>
 <script defer src="./assets/js/island.js"></script>
-<script defer src="./assets/js/app.js?v=20261219-incari5"></script>
+<script defer src="./assets/js/app.js?v=20261222-ai3"></script>
 </body>
 </html>

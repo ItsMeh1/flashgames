@@ -23,11 +23,6 @@
 .fp-badge-slot { position: relative; display: flex; justify-content: center; height: 0; }
 .fp-badge-slot.has-badge { height: auto; margin-top: 12px; z-index: 2; }
 
-/* ---------- avatar rings ---------- */
-.avatar.fp-ring-pro, #profileAvatar.fp-ring-pro { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #2563eb; }
-.avatar.fp-ring-max, #profileAvatar.fp-ring-max { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #facc15; }
-.fp-name-gold { color: #facc15; }
-
 .fp-avatar {
   --a: #60a5fa; --b: #93c5fd;
   position: relative; overflow: hidden;

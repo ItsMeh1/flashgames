@@ -1,5 +1,7 @@
-/* Flash Plus — plans, badges, XP, leagues, leaderboard and the custom navbar.
- * Local-first: the plan, XP and navbar live on this device; when an account is
+/* Flash Plus — badges, XP, leagues, leaderboard and the custom navbar.
+ * Flash is 100% free: every feature is open to everyone, with no paid plans
+ * and no button or dropdown limits.
+ * Local-first: XP and the navbar live on this device; when an account is
  * signed in they are also written to `users/{uid}` (best effort). The
  * leaderboard reads a small public row per player from `fg_leaderboard`,
  * ordered by this week's XP, and always shows the local player. */
@@ -13,22 +15,6 @@
   const icons = (root = document) => { try { window.lucide?.createIcons?.({ root, attrs: { 'stroke-width': 1.8 } }); } catch {} };
   const toast = (t, m, k = 'success') => { try { window.FlashUI?.toast?.(t, m, k); } catch {} };
 
-  /* ---------- plans ---------- */
-
-  const PLANS = {
-    free: {
-      id: 'free', name: 'Free', rank: 0, price: '$0',
-      boost: 1, navMax: 10, groups: 1, badge: '', color: '#8b93a7'
-    },
-    pro: {
-      id: 'pro', name: 'Pro', rank: 1, price: '$4/mo',
-      boost: 1.25, navMax: 16, groups: 4, badge: 'PRO', color: '#2563eb'
-    },
-    max: {
-      id: 'max', name: 'Max', rank: 2, price: '$9/mo',
-      boost: 1.5, navMax: 24, groups: 12, badge: 'ULTRA', color: '#e8a308'
-    }
-  };
   const roleTitles = { owner: 'OWNER', admin: 'ADMIN', moderator: 'MOD' };
 
   /* ---------- storage ---------- */
@@ -73,15 +59,15 @@
   }
 
   const blank = () => ({
-    version: 1, plan: 'free', xp: 0, weekXp: 0, week: weekKey(), league: 0,
+    version: 1, xp: 0, weekXp: 0, week: weekKey(), league: 0,
     streak: 0, lastDay: '', remote: { role: '', verified: false }
   });
   let data = Object.assign(blank(), readJSON(PKEY, {}));
   // Stored data can come from an older build or a hand-edited profile. Keep
   // every field in range so the leaderboard and profile cannot throw on a
-  // missing league or a bad plan name.
+  // missing league.
   function normalizeData() {
-    if (!PLANS[data.plan]) data.plan = 'free';
+    delete data.plan; // Flash is free: old profiles may still carry a plan name.
     if (!data.remote || typeof data.remote !== 'object') data.remote = { role: '', verified: false };
     data.xp = Math.max(0, Number(data.xp) || 0);
     data.weekXp = Math.max(0, Number(data.weekXp) || 0);
@@ -96,43 +82,26 @@
   // rank the player. Never zero it here: that ranked everyone last and
   // demoted the whole board on every reload.
 
-  function save() { writeJSON(PKEY, data); paintChrome(); }
+  function save() { writeJSON(PKEY, data); }
 
-  const plan = () => PLANS[data.plan] || PLANS.free;
   const league = () => LEAGUES[data.league] || LEAGUES[0];
 
-  function tierOf(planId, role, verified) {
+  function tierOf(role, verified) {
     const r = String(role || '').toLowerCase();
     if (r === 'owner') return { key: 'owner', label: roleTitles.owner, tone: 'red', check: true };
     if (r === 'admin') return { key: 'admin', label: roleTitles.admin, tone: 'orange', check: true };
     if (r === 'moderator') return { key: 'mod', label: roleTitles.moderator, tone: 'blue', check: true };
     if (roleTitles[r]) return { key: r, label: roleTitles[r], tone: 'role', check: true };
-    if (planId === 'max') return { key: 'max', label: PLANS.max.badge, tone: 'yellow', check: true };
-    if (planId === 'pro') return { key: 'pro', label: PLANS.pro.badge, tone: 'blue', check: true };
     if (verified) return { key: 'verified', label: 'VERIFIED', tone: 'blue', check: true };
     return null;
   }
-  function tier() { return tierOf(data.plan, data.remote?.role, data.remote?.verified); }
+  function tier() { return tierOf(data.remote?.role, data.remote?.verified); }
 
   function badgeMarkup(t, cls = '') {
     return `<span class="fp-badge fp-badge--${t.tone} ${cls}" title="${esc(t.label)}">${t.check ? icon('badge-check', 'fp-badge-check') : ''}<b>${esc(t.label)}</b></span>`;
   }
   function badgeHTML(cls = '') { const t = tier(); return t ? badgeMarkup(t, cls) : ''; }
-  function badgeFor(row) { const t = tierOf(row.plan, row.role, row.verified); return t ? badgeMarkup(t, 'fp-badge--row') : ''; }
-
-  function setPlan(id, quiet = false) {
-    if (!PLANS[id]) return;
-    data.plan = id;
-    save();
-    enforceNavLimits();
-    pushSoon();
-    if (window.__flashFirebase?.auth?.currentUser && window.__flashFirebase?.db) {
-      window.__flashFirebase.db.collection('users').doc(window.__flashFirebase.auth.currentUser.uid)
-        .set({ plan: id, planAt: Date.now() }, { merge: true }).catch(() => {});
-    }
-    enhanceProfile(); renderLeaderboard();
-    if (!quiet) toast(`${PLANS[id].name} is active`, id === 'free' ? 'Back to the free plan.' : `${PLANS[id].price} · billed locally in this demo.`, 'success');
-  }
+  function badgeFor(row) { const t = tierOf(row.role, row.verified); return t ? badgeMarkup(t, 'fp-badge--row') : ''; }
 
   /* ---------- XP + streak ---------- */
 
@@ -144,7 +113,7 @@
     const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
     data.streak = data.lastDay === yesterday ? (data.streak || 0) + 1 : 1;
     data.lastDay = today;
-    data.xp += (XP_FOR.daily || 0) * 1; // daily visit XP (no plan boost on the streak bonus)
+    data.xp += XP_FOR.daily || 0; // daily visit XP
     data.weekXp += XP_FOR.daily;
     return true;
   }
@@ -152,7 +121,7 @@
   function award(reason = 'play', amount = null) {
     if (data.week !== weekKey()) settleSeason();
     const base = amount ?? XP_FOR[reason] ?? 5;
-    const gained = Math.max(1, Math.round(base * plan().boost));
+    const gained = Math.max(1, Math.round(base));
     data.xp += gained;
     data.weekXp += gained;
     save();
@@ -228,7 +197,7 @@
       .filter((row) => !row.week || row.week === data.week)
       .filter((row) => !uid || row.uid !== uid)
       .map((row) => ({ ...row, me: false }));
-    rows.push({ uid, name: myName(), photo: myPhoto(), xp: data.weekXp || 0, me: true, plan: data.plan, role: data.remote?.role, verified: data.remote?.verified });
+    rows.push({ uid, name: myName(), photo: myPhoto(), xp: data.weekXp || 0, me: true, role: data.remote?.role, verified: data.remote?.verified });
     rows.sort((a, b) => b.xp - a.xp || a.name.localeCompare(b.name));
     let lastXp = null; let lastRank = 0;
     rows.forEach((row, i) => {
@@ -257,7 +226,6 @@
             xp: Number(u.weekXp) || 0,
             week: u.week || '',
             league: Number(u.league) || 0,
-            plan: u.plan || 'free',
             role: String(u.role || '').toLowerCase(),
             verified: !!u.verified
           };
@@ -283,9 +251,7 @@
     try {
       const snap = await db.collection('users').doc(user.uid).get();
       const row = snap.exists ? snap.data() || {} : {};
-      const remotePlan = ['pro', 'max', 'free'].includes(row.plan) ? row.plan : '';
       data.remote = { role: String(row.role || '').toLowerCase(), verified: !!row.verified || !!row.ultra };
-      if (remotePlan && remotePlan !== data.plan) data.plan = remotePlan;
       if (Number.isFinite(Number(row.xp))) data.xp = Math.max(data.xp, Number(row.xp));
       if (row.week === data.week && Number.isFinite(Number(row.weekXp))) data.weekXp = Math.max(data.weekXp, Number(row.weekXp));
       if (Number.isFinite(Number(row.league))) data.league = Math.min(LEAGUES.length - 1, Math.max(0, Number(row.league)));
@@ -307,12 +273,12 @@
     const db = window.__flashFirebase?.db;
     if (!user || !db) return;
     db.collection('users').doc(user.uid).set({
-      plan: data.plan, xp: data.xp, weekXp: data.weekXp, week: data.week,
+      xp: data.xp, weekXp: data.weekXp, week: data.week,
       league: data.league, leagueName: league().name, streak: data.streak, xpUpdatedAt: Date.now()
     }, { merge: true }).catch(() => {});
     // The public row the leaderboard reads. No email, no bio, no saves.
     db.collection('fg_leaderboard').doc(user.uid).set({
-      name: myName(), photo: myPhoto(), plan: data.plan, role: String(data.remote?.role || ''),
+      name: myName(), photo: myPhoto(), role: String(data.remote?.role || ''),
       verified: !!data.remote?.verified, xp: data.xp, weekXp: data.weekXp, week: data.week,
       league: data.league, at: Date.now()
     }, { merge: true }).catch(() => {});
@@ -328,12 +294,6 @@
     if ($('#profileXp')) $('#profileXp').textContent = (data.xp || 0).toLocaleString();
     if ($('#profileLeague')) $('#profileLeague').textContent = league().name;
     if ($('#profileLeagueGlyph')) $('#profileLeagueGlyph').innerHTML = icon(league().glyph);
-    const avatar = $('#profileAvatar');
-    if (avatar) {
-      avatar.classList.remove('fp-ring-pro', 'fp-ring-max');
-      if (data.plan === 'max' || t?.tone === 'yellow') avatar.classList.add('fp-ring-max');
-      else if (data.plan === 'pro' || t?.tone === 'blue') avatar.classList.add('fp-ring-pro');
-    }
     const bio = $('#profileBio');
     if (bio && !bio.textContent.trim() && bio.hidden !== false) bio.hidden = true;
     const addBio = $('#profileAddBio');
@@ -422,7 +382,8 @@
     { r: 'games', label: 'Games', icon: 'gamepad-2' },
     { r: 'leaderboard', label: 'Leaderboard', icon: 'trophy' },
     { r: 'quickq', label: 'QuickQ', icon: 'swords' },
-    { r: 'tools', label: 'Tools', icon: 'wrench' },
+    { r: 'ai', label: 'AI', icon: 'sparkles' },
+    { r: 'browse', label: 'Browse', icon: 'compass' },
     { r: 'social', label: 'Social', icon: 'users' },
     { r: 'cloud', label: 'Cloud', icon: 'cloud' },
     { r: 'updates', label: 'Updates', icon: 'history' },
@@ -434,40 +395,55 @@
   if (!Array.isArray(nav.items) || !nav.items.length) nav = defaultNav();
 
   const navSave = () => writeJSON(NKEY, nav);
-  // Saved navbars from before the Tools hub still list AI and Browse. Merge
-  // them into one Tools button in place, so nobody keeps dead buttons or
-  // loses the whole bar to a missing page.
-  (() => {
+  // Saved navbars from the Tools hub list one Tools button instead of AI and
+  // Browse. Replace it with AI and Browse in place, drop dead or duplicate
+  // page buttons and empty groups, and add either page when the bar has
+  // neither, so nobody keeps dead buttons or loses the whole bar to a
+  // missing page.
+  function migrateNav() {
     let changed = false;
-    let haveTools = false;
-    const fix = (list) => {
+    const seen = new Set();
+    const clean = (list) => {
       const out = [];
       for (const item of list) {
         if (!item || typeof item !== 'object') { changed = true; continue; }
-        if (item.t === 'route' && (item.r === 'ai' || item.r === 'browse')) {
-          changed = true;
-          if (!haveTools) { out.push({ t: 'route', r: 'tools' }); haveTools = true; }
+        if (item.t === 'route') {
+          if (item.r === 'tools') {
+            changed = true;
+            for (const r of ['ai', 'browse']) {
+              if (!seen.has(r)) { seen.add(r); out.push({ t: 'route', r }); }
+            }
+            continue;
+          }
+          if (!routeById(item.r) || seen.has(item.r)) { changed = true; continue; }
+          seen.add(item.r);
+          out.push(item);
           continue;
         }
-        if (item.t === 'route' && item.r === 'tools') {
-          if (haveTools) { changed = true; continue; }
-          haveTools = true;
-        }
-        if (item.t === 'group' && Array.isArray(item.kids)) {
-          const kids = fix(item.kids);
-          if (kids.length !== item.kids.length || kids.some((kid, index) => kid !== item.kids[index])) { item.kids = kids; changed = true; }
-          if (!item.kids.length && out.every((x) => x.r !== 'tools')) { /* keep an emptied group out of the bar */ }
+        if (item.t === 'group') {
+          const kids = clean(Array.isArray(item.kids) ? item.kids : []);
+          if (!Array.isArray(item.kids) || kids.length !== item.kids.length) {
+            item.kids = kids;
+            changed = true;
+          }
+          if (!kids.length) { changed = true; continue; }
         }
         out.push(item);
       }
       return out;
     };
-    nav.items = fix(nav.items);
-    if (!haveTools) { nav.items.push({ t: 'route', r: 'tools' }); changed = true; }
+    nav.items = clean(nav.items);
+    const missing = ['ai', 'browse'].filter((r) => !seen.has(r));
+    if (missing.length) {
+      const at = nav.items.findIndex((item) => item.t === 'route' && item.r === 'social');
+      nav.items.splice(at < 0 ? nav.items.length : at, 0, ...missing.map((r) => ({ t: 'route', r })));
+      changed = true;
+    }
     if (changed) navSave();
-  })();
-  const navLimits = () => ({ max: plan().navMax, groups: plan().groups });
+  }
+  migrateNav();
   const countTop = () => nav.items.length;
+  const countGroups = () => nav.items.filter((item) => item.t === 'group').length;
 
   function label(item) {
     if (item.label) return item.label;
@@ -486,7 +462,7 @@
       return `<div class="fp-nav-group"><button class="nav-item fp-nav-group-btn" type="button" aria-haspopup="true">${icon(glyph(item))}<span>${esc(label(item))}</span>${icon('chevron-down', 'fp-caret')}</button><div class="fp-nav-menu" role="menu">${kids || '<span class="fp-nav-empty">Empty group</span>'}</div></div>`;
     }
     if (item.t === 'link') {
-      return `<a class="nav-item fp-nav-link" href="${esc(item.url || '#')}" target="_blank" rel="noopener">${icon(glyph(item))}<span>${esc(label(item))}</span></a>`;
+      return `<button class="nav-item fp-nav-link" type="button" data-nav-link="${esc(item.url || '')}" title="Opens in FlashNext">${icon(glyph(item))}<span>${esc(label(item))}</span></button>`;
     }
     return `<button class="nav-item" type="button" data-route="${esc(item.r)}">${icon(glyph(item))}<span>${esc(label(item))}</span></button>`;
   }
@@ -509,24 +485,12 @@
     bar.appendChild(admin);
     icons(bar);
     const active = (window.FlashRoutes?.current?.() || 'home');
-    const activeKey = active === 'tools' || active.startsWith('tools-') ? 'tools' : active;
-    $$('[data-route]', bar).forEach((btn) => btn.classList.toggle('active', btn.dataset.route === activeKey));
-  }
-
-  function paintChrome() {
-    const name = $('#headerName');
-    const avatar = $('#headerAvatar');
-    if (avatar) {
-      avatar.classList.toggle('fp-ring-pro', data.plan === 'pro');
-      avatar.classList.toggle('fp-ring-max', data.plan === 'max');
-    }
-    if (name) name.classList.toggle('fp-name-gold', data.plan === 'max');
+    $$('[data-route]', bar).forEach((btn) => btn.classList.toggle('active', btn.dataset.route === active));
   }
 
   /* ---------- navbar settings ---------- */
 
   function navSettingsHTML() {
-    const limits = navLimits();
     const rows = nav.items.map((item, i) => `
       <li class="fp-nav-row" data-index="${i}">
         <span class="fp-nav-drag">${icon(glyph(item))}</span>
@@ -540,7 +504,7 @@
       </li>`).join('');
     const remaining = ROUTES.filter((route) => !nav.items.some((item) => item.r === route.r) && !nav.items.some((item) => (item.kids || []).some((kid) => kid.r === route.r)));
     return `<section class="settings-group glass fp-nav-settings" id="fpNavSettings">
-      <div class="group-head"><div><h2>Navigation bar</h2></div><span class="ghost-hint">${countTop()}/${limits.max} buttons · ${plan().groups} ${plan().groups === 1 ? 'group slot' : 'group slots'} on ${plan().name}</span></div>
+      <div class="group-head"><div><h2>Navigation bar</h2></div><span class="ghost-hint">${countTop()} ${countTop() === 1 ? 'button' : 'buttons'} · ${countGroups()} ${countGroups() === 1 ? 'dropdown' : 'dropdowns'}</span></div>
       <div class="fp-nav-preview">${nav.items.map(navItemHTML).join('') || '<span class="fp-nav-empty">No buttons yet</span>'}</div>
       <ul class="fp-nav-rows">${rows || '<li class="fp-nav-empty">Add a button below.</li>'}</ul>
       <div class="fp-nav-add">
@@ -555,7 +519,7 @@
         <button class="btn" type="button" id="fpNavGroupPick">${icon('folder-plus')} Group pages…</button>
         <button class="btn" type="button" id="fpNavReset">${icon('rotate-ccw')} Reset</button>
       </div>
-      <p class="fp-note">${icon('info')} Hover a dropdown to open its menu. ${plan().id === 'free' ? 'Free allows 10 buttons and 1 dropdown — Pro adds 16 and 4.' : `Your ${plan().name} plan allows ${limits.max} buttons and ${limits.groups} dropdowns.`}</p>
+      <p class="fp-note">${icon('info')} Hover a dropdown to open its menu. Add as many buttons and dropdowns as you like.</p>
     </section>`;
   }
 
@@ -569,7 +533,6 @@
       : ROUTES.map((r) => ({ t: 'route', r: r.r }));
     let groupName = '';
     const groupPicks = new Set();
-    const groupLimit = plan().groups;
     const inDraft = (route) => draft.some((item) => item.t === 'route' ? item.r === route : (item.kids || []).some((kid) => kid.r === route));
     const topRoutes = () => draft.filter((item) => item.t === 'route');
     const groupCount = () => draft.filter((item) => item.t === 'group').length;
@@ -585,13 +548,13 @@
         </div>
         <div class="fp-wizard-list">${ROUTES.map((r) => `<label class="fp-check"><input type="checkbox" data-page="${r.r}" ${inDraft(r.r) ? 'checked' : ''}><span>${icon(r.icon)}<b>${r.label}</b></span></label>`).join('')}</div>
         <div class="fp-wizard-groups">
-          <div class="fp-wizard-groups-head"><strong>Dropdowns</strong><span>${groupCount()}/${groupLimit}</span></div>
+          <div class="fp-wizard-groups-head"><strong>Dropdowns</strong><span>${groupCount()}</span></div>
           ${draft.filter((item) => item.t === 'group').map((g, gi) => `<div class="fp-wizard-group-row"><span>${icon('folder')}<b>${esc(g.label)}</b><small>${(g.kids || []).length} items</small></span><button class="fp-mini danger" type="button" data-ungroup="${gi}" aria-label="Remove dropdown">${icon('x')}</button></div>`).join('')}
-          ${groupLimit > 0 && groupCount() < groupLimit ? `<div class="fp-wizard-group-add">
+          <div class="fp-wizard-group-add">
             <input id="fpWizardGroupName" maxlength="18" placeholder="Dropdown name" value="${esc(groupName)}">
             <div class="fp-wizard-group-picks">${topRoutes().map((item) => `<label class="fp-check fp-check--sm"><input type="checkbox" data-group-pick="${item.r}" ${groupPicks.has(item.r) ? 'checked' : ''}><span>${esc(label(item))}</span></label>`).join('') || '<span class="fp-nav-empty">Add pages first</span>'}</div>
             <button class="btn" type="button" id="fpWizardAddGroup">${icon('folder-plus')} Add dropdown</button>
-          </div>` : `<p class="fp-note">${icon('info')} ${groupLimit > 0 ? 'Dropdown limit reached. Remove one to make another.' : 'Dropdowns need Pro.'}</p>`}
+          </div>
         </div>
         <div class="fp-wizard-actions">
           <button class="btn" type="button" id="fpWizardAll">Select all</button>
@@ -640,7 +603,6 @@
         const name = String(groupName || '').trim().slice(0, 18) || 'More';
         const picks = [...groupPicks];
         if (picks.length < 2) { toast('Pick two or more', 'A dropdown needs at least two pages.', 'info'); return; }
-        if (groupCount() >= groupLimit) { toast('Dropdown limit', `${plan().name} allows ${groupLimit} dropdowns.`, 'info'); return; }
         const kids = draft.filter((item) => item.t === 'route' && picks.includes(item.r)).map((item) => ({ t: 'route', r: item.r }));
         draft = draft.filter((item) => !(item.t === 'route' && picks.includes(item.r)));
         draft.push({ t: 'group', label: name, icon: 'folder', kids });
@@ -669,9 +631,6 @@
 
   function openGroupPicker() {
     const choices = nav.items.map((item, i) => ({ i, name: label(item) }));
-    if (plan().groups <= 0) { toast('Groups need Pro', 'Upgrade to Pro to put pages in a dropdown.', 'info'); return; }
-    const existing = nav.items.filter((i) => i.t === 'group').length;
-    if (existing >= plan().groups) { toast('Group limit', `${plan().name} allows ${plan().groups} groups.`, 'info'); return; }
     const host = document.createElement('div');
     host.className = 'fp-wizard';
     host.innerHTML = `<section class="fp-wizard-card glass" role="dialog" aria-modal="true">
@@ -707,14 +666,12 @@
     $('#fpNavAddPage', next)?.addEventListener('click', () => {
       const route = $('#fpNavPage', next)?.value;
       if (!route) return;
-      if (countTop() >= plan().navMax) { toast('Bar is full', `${plan().name} allows ${plan().navMax} buttons.`, 'info'); return; }
       nav.items.push({ t: 'route', r: route }); navSave(); renderNav(); renderSettingsPanel();
     });
     $('#fpNavAddLink', next)?.addEventListener('click', () => {
       const labelText = String($('#fpNavLinkLabel', next)?.value || '').trim();
       const url = String($('#fpNavLinkUrl', next)?.value || '').trim();
       if (!labelText || !/^https?:\/\//i.test(url)) { toast('Check the link', 'Give it a name and a full https:// address.', 'info'); return; }
-      if (countTop() >= plan().navMax) { toast('Bar is full', `${plan().name} allows ${plan().navMax} buttons.`, 'info'); return; }
       nav.items.push({ t: 'link', label: labelText.slice(0, 18), url, icon: 'link' }); navSave(); renderNav(); renderSettingsPanel();
     });
     $('#fpNavGroupPick', next)?.addEventListener('click', openGroupPicker);
@@ -736,26 +693,6 @@
     }));
   }
 
-  // A downgrade must not leave a bar the plan does not allow: dissolve the
-  // extra groups (their items stay on the bar) and cut the tail.
-  function enforceNavLimits() {
-    const limits = navLimits();
-    let groups = nav.items.filter((item) => item.t === 'group').length;
-    if (groups > limits.groups) {
-      nav.items = nav.items.flatMap((item) => {
-        if (item.t !== 'group') return [item];
-        if (groups > limits.groups) {
-          groups -= 1;
-          return (item.kids || []).map((kid) => ({ t: kid.t, r: kid.r, label: kid.label, icon: kid.icon, url: kid.url }));
-        }
-        return [item];
-      });
-    }
-    if (nav.items.length > limits.max) nav.items = nav.items.slice(0, limits.max);
-    navSave();
-    renderNav();
-  }
-
   function moveItem(index, step) {
     const target = index + step;
     if (target < 0 || target >= nav.items.length) return;
@@ -766,6 +703,12 @@
 
   /* ---------- wiring ---------- */
 
+  // Custom navbar links open inside FlashNext, the built-in browser, instead
+  // of a new browser tab.
+  function openInFlashNext(url) {
+    if (url && typeof window.FlashRoutes?.openBrowse === 'function') window.FlashRoutes.openBrowse(url);
+  }
+
   let globalBound = false;
   let authUnsub = null;
   function bindGlobal() {
@@ -773,7 +716,7 @@
     globalBound = true;
     document.addEventListener('click', (event) => {
       const link = event.target.closest('[data-nav-link]');
-      if (link) { const url = link.dataset.navLink; if (url) window.open(url, '_blank', 'noopener'); return; }
+      if (link) { event.preventDefault(); openInFlashNext(link.dataset.navLink); return; }
       const routeBtn = event.target.closest('.fp-nav-menu-item[data-route]');
       if (routeBtn) { event.preventDefault(); window.FlashRoutes?.go?.(routeBtn.dataset.route); }
     });
@@ -837,7 +780,6 @@
     dayRoll();
     save();
     renderNav();
-    paintChrome();
     if (data.week !== weekKey()) settleSeason();
     $('#openProfile')?.addEventListener('click', () => setTimeout(enhanceProfile, 30));
     $('#mobileProfile')?.addEventListener('click', () => setTimeout(enhanceProfile, 30));
@@ -845,7 +787,7 @@
   }
 
   window.FlashPlus = Object.freeze({
-    plans: PLANS, plan, tier, setPlan, award, awardGame,
+    tier, award, awardGame,
     enhanceProfile, renderLeaderboard, renderNav, renderSettingsPanel,
     mount, unmount,
     nav: () => nav, resetNav: () => { nav = defaultNav(); nav.setup = true; navSave(); renderNav(); },

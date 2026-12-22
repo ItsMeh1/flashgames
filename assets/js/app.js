@@ -49,7 +49,7 @@
   // for them. Reloadable modules (QuickQ, Social, Admin) are also removed
   // from the DOM and global scope when their page is left.
   const FEATURE_SCRIPTS = {
-    plus: { src: './assets/js/plus.js?v=20261218-tools1', global: 'FlashPlus', styles: ['./assets/css/plus.css?v=20261217-p6'] },
+    plus: { src: './assets/js/plus.js?v=20261222-ai3', global: 'FlashPlus', styles: ['./assets/css/plus.css?v=20261221-free2'] },
     auth: { src: './assets/js/auth.js?v=20261216-lazy1', global: 'FlashAuth', reloadable: true },
     extras: { src: './assets/js/extras.js?v=20261216-lazy1', global: 'FlashExtras', reloadable: true },
     quickq: { src: './assets/js/quickq.js?v=20261216-lazy1', global: 'QuickQ', reloadable: true, styles: ['./assets/css/quickq.css?v=20261216-lazy1', './assets/css/chat.css?v=20261216-lazy1'] },
@@ -1178,50 +1178,32 @@
     target.innerHTML = emptyState('Social is offline', 'Reconnect to load friends, messages and calls.', 'users');
   }
 
-  /* ---------- Tools hub ----------
-   * AI and Browse now live beside the new tools under one Tools page. Each
-   * tool is its own static page; the ones with a frame keep the app's slim
-   * back bar so a tool never traps the user away from the hub. */
-  const TOOL_FRAMES = {
-    'tools-ide': { src: './tools/ide.html?v=20261219-tools5', title: 'Code IDE', glyph: 'code-2', allow: 'language-model' },
-    'tools-ai': { src: './ai/index.html', title: 'AI', glyph: 'sparkles', allow: 'language-model' },
-    'tools-browse': { src: './browse/flashnext.html', title: 'Browse', glyph: 'compass', allow: '' },
-    'tools-calc': { src: './tools/calculator.html?v=20261219-tools5', title: 'Scientific Calculator', glyph: 'calculator', allow: '' },
-    'tools-search': { src: './tools/credible.html?v=20261219-tools4', title: 'Credible Search', glyph: 'book-open-check', allow: 'language-model' }
-  };
-  const TOOL_CARDS = [
-    { route: 'tools-ide', name: 'Code IDE', glyph: 'code-2', size: 'wide', blurb: 'VS Code in the browser on a small Wanix Linux machine. A real shell with node, npm, git and Python preinstalled.', tags: ['Wanix Linux', 'node + npm', 'VS Code'] },
-    { route: 'tools-search', name: 'Credible Search', glyph: 'book-open-check', size: 'wide', blurb: 'Ask any question and get a report built from credible sources, with numbered citations you can open.', tags: ['Cited report', 'Expert mode'] },
-    { route: 'tools-ai', name: 'AI', glyph: 'sparkles', size: 'third', blurb: 'Chat with the local AI, the same assistant as before.', tags: ['Prompt API'] },
-    { route: 'tools-browse', name: 'Browse', glyph: 'compass', size: 'third', blurb: 'FlashNext, the built-in browser with its own tunnel and tabs.', tags: ['Built-in browser'] },
-    { route: 'tools-calc', name: 'Scientific Calculator', glyph: 'calculator', size: 'third', blurb: 'A full scientific keypad with history and a graphing canvas you can zoom and drag.', tags: ['Graphing', 'History'] }
-  ];
-  function isToolRoute(route) { return route === 'tools' || Object.prototype.hasOwnProperty.call(TOOL_FRAMES, route); }
   // The sections that are a whole app in a frame rather than a painted page.
-  const FRAME_ROUTES = new Set(['social', ...Object.keys(TOOL_FRAMES)]);
-  function navKey(route) { return route === 'tools' || route.startsWith('tools-') ? 'tools' : route; }
-
-  function renderTools() {
-    const target = $('#toolsView'); if (!target) return;
-    const frame = TOOL_FRAMES[state.route];
-    if (frame) {
-      const allowAttr = frame.allow ? ` allow="${frame.allow}"` : '';
-      target.innerHTML = `<div class="tool-frame"><div class="tool-frame-bar"><button class="tool-back" type="button" data-route="tools">${icon('arrow-left')}<span>All tools</span></button><span class="tool-frame-title">${icon(frame.glyph)}<span>${esc(frame.title)}</span></span></div><div class="app-frame"><iframe src="${frame.src}" title="${esc(frame.title)}" loading="eager"${allowAttr} referrerpolicy="no-referrer"></iframe></div></div>`;
-      return;
-    }
-    const cards = TOOL_CARDS.map((tool) => `<button class="tool-card tool-card--${tool.size}" type="button" data-route="${tool.route}"><span class="tool-card-top"><span class="tool-card-icon">${icon(tool.glyph)}</span><span class="tool-card-arrow">${icon('arrow-up-right')}</span></span><span class="tool-card-name">${esc(tool.name)}</span><span class="tool-card-blurb">${esc(tool.blurb)}</span><span class="tool-card-tags">${tool.tags.map((tag) => `<span>${esc(tag)}</span>`).join('')}</span></button>`).join('');
-    target.innerHTML = `<div class="tools-page"><header class="tools-head"><div class="tools-kicker">${icon('wrench')} Tools</div><h1>Small apps, one place.</h1><p>Code, browse, calculate and research without leaving Flash Games. Every tool runs in this browser.</p></header><div class="tools-grid">${cards}</div></div>`;
-    refreshIcons(target);
+  const FRAME_ROUTES = new Set(['ai', 'browse', 'social']);
+  function renderFrame(target, src, title, allow) {
+    if (!target) return;
+    if (target.dataset.shell === '1') return;
+    target.dataset.shell = '1';
+    const allowAttr = allow ? ` allow="${esc(allow)}"` : '';
+    target.innerHTML = `<div class="app-frame"><iframe src="${src}" title="${title}" loading="eager"${allowAttr} referrerpolicy="no-referrer"></iframe></div>`;
   }
 
-  // A report in Credible Search can hand a source to the Browse tool. The
-  // framed FlashNext page opens it in a new tab once its API is on the frame.
+  // Chrome delegates the built-in Prompt API to a same-origin frame by default;
+  // the attribute keeps that true if this page is ever served from another origin.
+  function renderAI() { renderFrame($('#aiView'), './ai/index.html', 'AI', 'language-model'); }
+
+  // Browse is the browser shell kept beside this app, framed like AI.
+  function renderBrowse() { renderFrame($('#browseView'), './browse/flashnext.html', 'Browse'); }
+
+  // A custom navbar link or a message from a framed page can hand a link to
+  // Browse. The framed FlashNext page opens it in its own tab once its API is
+  // on the frame.
   function openBrowseUrl(url) {
     const clean = String(url || '');
     if (!/^https?:\/\//i.test(clean)) return;
-    if (state.route !== 'tools-browse') setRoute('tools-browse');
+    if (state.route !== 'browse') setRoute('browse');
     const send = (tries = 0) => {
-      const win = $('#toolsView iframe')?.contentWindow;
+      const win = $('#browseView iframe')?.contentWindow;
       if (win && typeof win.__flashOpenNewTab === 'function') { try { win.__flashOpenNewTab(clean); } catch {} return; }
       if (tries < 80) setTimeout(() => send(tries + 1), 150);
     };
@@ -2414,7 +2396,7 @@
     document.body.classList.toggle('nav-condensed', canCondense && y > 24);
   }
 
-  const ROUTE_VIEW_IDS = { home: 'homeView', eagler: 'eaglerView', games: 'gamesView', leaderboard: 'leaderboardView', quickq: 'quickqView', tools: 'toolsView', 'tools-ide': 'toolsView', 'tools-ai': 'toolsView', 'tools-browse': 'toolsView', 'tools-calc': 'toolsView', 'tools-search': 'toolsView', social: 'socialView', cloud: 'cloudView', updates: 'updatesView', profile: 'profileView', admin: 'adminView', settings: 'settingsView' };
+  const ROUTE_VIEW_IDS = { home: 'homeView', eagler: 'eaglerView', games: 'gamesView', leaderboard: 'leaderboardView', quickq: 'quickqView', ai: 'aiView', browse: 'browseView', social: 'socialView', cloud: 'cloudView', updates: 'updatesView', profile: 'profileView', admin: 'adminView', settings: 'settingsView' };
   const ROUTE_PREP = new Set(['eagler', 'games', 'leaderboard', 'quickq', 'social', 'cloud', 'updates', 'profile', 'admin', 'settings']);
   let routeSeq = 0;
   let mountedRoute = '';
@@ -2455,7 +2437,7 @@
       unloadFeature('admin');
     } else if (prev === 'games') {
       if (gridState.store.observer) { try { gridState.store.observer.disconnect(); } catch {} gridState.store.observer = null; }
-    } else if (prev.startsWith('tools')) {
+    } else if (prev === 'ai' || prev === 'browse') {
       view?.querySelectorAll('iframe').forEach((frame) => {
         try { frame.src = 'about:blank'; frame.remove(); } catch {}
       });
@@ -2602,7 +2584,8 @@
     else if (route === 'admin') paintView(renderAdmin);
     else if (route === 'games') paintView(renderGames);
     else if (route === 'eagler') paintView(renderEagler);
-    else if (isToolRoute(route)) paintView(renderTools);
+    else if (route === 'ai') paintView(renderAI);
+    else if (route === 'browse') paintView(renderBrowse);
     else if (route === 'cloud') paintView(renderCloud);
     else if (route === 'updates') paintView(renderUpdates);
     else paintView(renderHome);
@@ -2610,12 +2593,12 @@
   }
 
   function setRoute(route) {
-    const legacy = { library: 'games', store: 'games', ai: 'tools-ai', browse: 'tools-browse' };
+    const legacy = { library: 'games', store: 'games', tools: 'home', 'tools-ide': 'home', 'tools-calc': 'home', 'tools-search': 'home', 'tools-ai': 'ai', 'tools-browse': 'browse' };
     if (legacy[route]) {
       if (route === 'library' || route === 'store') state.gamesSection = route === 'library' ? 'mine' : 'store';
       route = legacy[route];
     }
-    const valid = ['home', 'eagler', 'games', 'leaderboard', 'quickq', 'tools', 'tools-ide', 'tools-ai', 'tools-browse', 'tools-calc', 'tools-search', 'social', 'cloud', 'updates', 'profile', 'admin', 'settings'];
+    const valid = ['home', 'eagler', 'games', 'leaderboard', 'quickq', 'ai', 'browse', 'social', 'cloud', 'updates', 'profile', 'admin', 'settings'];
     const next = valid.includes(route) ? route : 'home';
     const previous = mountedRoute;
     const sameRoute = previous === next && state.route === next;
@@ -2629,7 +2612,7 @@
     // route hash without losing what they carried in.
     if (!window.__CLOAKED__ && location.hash !== `#${state.route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${state.route}`);
     $$('.view').forEach((view) => view.classList.toggle('active', view.id === ROUTE_VIEW_IDS[state.route]));
-    $$('.nav-item, .dock-item').forEach((button) => button.classList.toggle('active', button.dataset.route === navKey(state.route)));
+    $$('.nav-item, .dock-item').forEach((button) => button.classList.toggle('active', button.dataset.route === state.route));
     document.body.classList.toggle('frame-route', FRAME_ROUTES.has(state.route));
     syncNavCondense();
     if (!sameRoute) {
@@ -2670,7 +2653,7 @@
       }
     });
   }
-  window.FlashRoutes = Object.freeze({ go: (route) => setRoute(route), current: () => state.route });
+  window.FlashRoutes = Object.freeze({ go: (route) => setRoute(route), current: () => state.route, openBrowse: (url) => openBrowseUrl(url) });
   function openPanel(id) { const panel = document.getElementById(id); if (panel) panel.hidden = false; refreshIcons(panel || document); }
   function closePanel(id) { const panel = document.getElementById(id); if (panel) panel.hidden = true; }
   /* ---------- required legal acceptance ---------- */
