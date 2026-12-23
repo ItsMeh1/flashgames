@@ -1,7 +1,27 @@
 {
   "version": "5.5.5",
-  "build": "2",
+  "build": "3",
   "releases": [
+    {
+      "version": "5.5.5",
+      "build": "3",
+      "date": "December 23, 2026",
+      "description": "Build 3 replaces Schematica 1.8.8 with Litematica 26.4, the Eagler Litematica mod on Eaglercraft 26.4.",
+      "changes": [
+        {
+          "type": "edit",
+          "text": "Schematica 1.8.8 is out of the Eaglercraft library. Its card is now Litematica 26.4, under Modded, with the mod\u2019s own icon and a link to its GitHub page."
+        },
+        {
+          "type": "add",
+          "text": "Litematica 26.4 is Eaglercraft Litematica 1.9.3 by Markrules69, running on Eaglercraft 26.4. Open .litematic, .schem, .schematic and .nbt files to show a see-through hologram of the build, list the blocks it needs, find missing and wrong blocks, and use layers, Easy Place and creative tools. Press M or type /litematica in a world."
+        },
+        {
+          "type": "edit",
+          "text": "The build saves the mod in this site\u2019s 26.4 mods folder the first time it opens, so the Mods menu lists it enabled and 26.4 SE shows it too. A copy you already installed or changed is left alone. The old Schematica page is removed, and the service worker cache moves to v116 so old copies clear."
+        }
+      ]
+    },
     {
       "version": "5.5.5",
       "build": "2",

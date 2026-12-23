@@ -2,8 +2,8 @@
  * A cache-name bump is the release. When a new worker installs, it streams
  * real download progress to open pages, takes over, and reports ready so the
  * app can show its forced update screen and reload. */
-const RELEASE = { version: '5.5.5', build: '2' };
-const CACHE_NAME = 'flashgames-v115';
+const RELEASE = { version: '5.5.5', build: '3' };
+const CACHE_NAME = 'flashgames-v116';
 // Only the startup shell is installed up front. Every optional page, feature
 // script, stylesheet and data file is cached by the runtime handler the first
 // time that route asks for it.

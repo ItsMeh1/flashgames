@@ -1461,7 +1461,7 @@
   const EG_PICKS = [
     'bedrock', '26.4', '26.3', '26.2', '26.3-stable', '26.2-se', '1.21', '1.21-se',
     '1.20-se', '1.19-se', 'horizon-26-3', 'up-1-21-11-17-wasm', 'incari',
-    'chromium-26-2', 'schematica-18', 'lunar-26-2', 'dawn-26-2', 'oneclient-26-2',
+    'chromium-26-2', 'litematica-26-4', 'lunar-26-2', 'dawn-26-2', 'oneclient-26-2',
     'pixelclient-112', 'pixelclient-18', 'astra-112', 'astra-18', 'resent-5',
     'tuffclient', 'shadownet', 'wurstx',
     'up-archmc-eaglercraft-26-3', 'up-archmc-eaglercraft-26-2'
@@ -1657,8 +1657,9 @@
   // `se: false`; this id guard also covers old cached manifests that still
   // carry the old flag or no flag at all.
   // Incari is packed the same way but is not an EaglercraftX SE build, so it
-  // has no Fabric mod-picker flow.
-  const EG_SE_EXCLUDED = new Set(['chromium-26-2', 'oneclient-26-2', 'incari']);
+  // has no Fabric mod-picker flow. Litematica 26.4 is a 26.4 page that
+  // carries its own mod, not an SE build.
+  const EG_SE_EXCLUDED = new Set(['chromium-26-2', 'oneclient-26-2', 'incari', 'litematica-26-4']);
   // A Speed Edition build streams its payloads from a sibling parts folder,
   // so it opens fast and stays small on a low-end device. The sheet marks
   // one with `se`; the file name covers a build the sheet forgot to mark.
@@ -1924,7 +1925,7 @@
     '26-2': ['Eaglercraft', 'https://eaglercraft.com/'],
     '1-21': ['Eaglercraft', 'https://eaglercraft.com/'],
     'chromium-26-2': ['Chromium Client', 'https://chromiumclient.com/'],
-    'schematica-18': ['Schematica', 'https://github.com/DhyeyBG/SchematicaForEaglercraft'],
+    'litematica-26-4': ['Eaglercraft Litematica', 'https://github.com/mark-c-maker/Litematica-for-Eaglercraft-26.4'],
     'lunar-26-2': ['Chromium Client', 'https://chromiumclient.com/'],
     'dawn-26-2': ['Chromium Client', 'https://chromiumclient.com/'],
     'oneclient-26-2': ['Chromium Client', 'https://chromiumclient.com/'],

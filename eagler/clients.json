@@ -2,7 +2,7 @@
   "title": "Eaglercraft",
   "subtitle": "Every client from the All of Eaglercraft archive — one library, one click.",
   "generatedFrom": "https://github.com/MilkdromedaStudios/all-of-eaglercraft/blob/main/filename-map.json",
-  "updatedAt": "2026-12-19",
+  "updatedAt": "2026-12-23",
   "clients": [
     {
       "id": "bedrock",
@@ -96,23 +96,24 @@
       "groupName": "26.2"
     },
     {
-      "id": "schematica-18",
-      "name": "Schematica 1.8.8",
-      "version": "1.8.8",
-      "file": "./offline/schematica-1.8.8.html",
-      "image": "./offline/official/logos/schematica.png",
-      "description": "Schematica ported into EaglercraftX 1.8.8 by DhyeyBG: import and export .schematic builds, and show a see-through ghost overlay to build them. It reads .schematic files only, so convert .litematic files first. A small 15 MB single-file WASM-GC build with no account that used about 100 MB of JS heap in testing.",
+      "id": "litematica-26-4",
+      "name": "Litematica 26.4",
+      "version": "26.4",
+      "file": "./offline/litematica-26.4-fast.html",
+      "image": "./offline/official/logos/litematica.png",
+      "description": "Eaglercraft Litematica 1.9.3 by Markrules69, running on Eaglercraft 26.4: open .litematic, .schem, .schematic and .nbt files to show a see-through hologram of the build, list the blocks it needs, find missing and wrong blocks, and use layers, Easy Place and creative tools. Press M or type /litematica in a world. The mod is saved in this site's 26.4 mods folder when this build opens, so 26.4 SE shows it too.",
       "tags": [
         "WASM",
-        "1.8.8",
+        "26.4",
         "Mods",
         "Schematics",
-        "Schematica"
+        "Litematica"
       ],
       "featured": true,
       "logo": true,
-      "group": "schematica",
-      "groupName": "Schematica"
+      "se": false,
+      "group": "litematica",
+      "groupName": "Litematica"
     },
     {
       "id": "lunar-26-2",
